@@ -25,7 +25,10 @@ REEP_BRIDGES_URL = "https://reep.football/downloads/csv/bridges"
 CACHE_PATH = Path(".cache/reep_bridges.csv.gz")
 CACHE_TTL_SECONDS = 7 * 24 * 3600
 TARGET_PROVIDERS = {"opta", "fotmob", "soccerdonna", "transfermarkt", "wyscout", "sofascore"}
-NON_PLAYER_NAMESPACES = {"team", "verein", "match", "spiel", "competition", "wettbewerb", "coach", "trainer"}
+TEAM_NAMESPACES = {"team", "verein", "club"}
+MATCH_NAMESPACES = {"match", "spiel", "fixture"}
+COMP_NAMESPACES = {"competition", "wettbewerb", "league"}
+IGNORED_NAMESPACES = {"coach", "trainer", "referee", "stadium"}
 
 
 def _ensure_cache(cache_path: Path = CACHE_PATH, ttl: int = CACHE_TTL_SECONDS) -> Optional[Path]:
@@ -56,14 +59,26 @@ def _ensure_cache(cache_path: Path = CACHE_PATH, ttl: int = CACHE_TTL_SECONDS) -
 
 
 class ReepIndex:
-    """Índice en memoria para resolver IDs de jugadoras entre proveedores."""
+    """Índice en memoria para resolver IDs de jugadoras, equipos, partidos y competiciones entre proveedores."""
 
     def __init__(self, cache_path: Optional[Path] = None) -> None:
         self._ext_to_reep: Dict[tuple[str, str], str] = {}
         self._reep_to_prov: Dict[str, Dict[str, str]] = defaultdict(dict)
+        self._entity_ext_to_reep: Dict[tuple[str, str, str], str] = {}
+        self._entity_reep_to_prov: Dict[tuple[str, str], Dict[str, str]] = defaultdict(dict)
         path = _ensure_cache(cache_path or CACHE_PATH)
         if path:
             self._load(path)
+
+    @staticmethod
+    def _kind_for_ns(ns: str) -> str:
+        if ns in TEAM_NAMESPACES:
+            return "team"
+        if ns in MATCH_NAMESPACES:
+            return "match"
+        if ns in COMP_NAMESPACES:
+            return "competition"
+        return "player"
 
     def _load(self, path: Path) -> None:
         try:
@@ -74,15 +89,24 @@ class ReepIndex:
                     if prov not in TARGET_PROVIDERS:
                         continue
                     ns = (row.get("namespace") or "").strip().lower()
-                    if ns in NON_PLAYER_NAMESPACES:
+                    if ns in IGNORED_NAMESPACES:
                         continue
                     reep_id = (row.get("reep_id") or "").strip()
                     ext_id = (row.get("external_id") or "").strip()
                     if not reep_id or not ext_id:
                         continue
-                    self._ext_to_reep[(prov, ext_id)] = reep_id
-                    self._reep_to_prov[reep_id][prov] = ext_id
-            logger.info("Reep cargado: %d puentes indexados", len(self._ext_to_reep))
+                    kind = self._kind_for_ns(ns)
+                    if kind == "player":
+                        self._ext_to_reep[(prov, ext_id)] = reep_id
+                        self._reep_to_prov[reep_id][prov] = ext_id
+                    else:
+                        self._entity_ext_to_reep[(kind, prov, ext_id)] = reep_id
+                        self._entity_reep_to_prov[(kind, reep_id)][prov] = ext_id
+            logger.info(
+                "Reep cargado: %d jugadoras, %d entidades (equipos/partidos/ligas)",
+                len(self._ext_to_reep),
+                len(self._entity_ext_to_reep),
+            )
         except Exception as exc:
             logger.warning("Error leyendo snapshot Reep %s: %s", path, exc)
 
@@ -93,6 +117,24 @@ class ReepIndex:
         if not reep_id:
             return None
         return self._reep_to_prov[reep_id].get(target_provider.lower())
+
+    def resolve_entity(self, kind: str, source_provider: str, source_id: Any, target_provider: str) -> Optional[str]:
+        """Resuelve IDs de `team`, `match` o `competition` entre proveedores."""
+        if not source_id:
+            return None
+        reep_id = self._entity_ext_to_reep.get((kind, source_provider.lower(), str(source_id).strip()))
+        if not reep_id:
+            return None
+        return self._entity_reep_to_prov[(kind, reep_id)].get(target_provider.lower())
+
+    def resolve_team(self, source_provider: str, source_id: Any, target_provider: str) -> Optional[str]:
+        return self.resolve_entity("team", source_provider, source_id, target_provider)
+
+    def resolve_match(self, source_provider: str, source_id: Any, target_provider: str) -> Optional[str]:
+        return self.resolve_entity("match", source_provider, source_id, target_provider)
+
+    def resolve_competition(self, source_provider: str, source_id: Any, target_provider: str) -> Optional[str]:
+        return self.resolve_entity("competition", source_provider, source_id, target_provider)
 
     def resolve_player(self, player: Dict[str, Any], target_provider: str) -> Optional[str]:
         """Intenta resolver `target_provider` a partir de opta_id, fotmob_id, sd_id o tm_id."""

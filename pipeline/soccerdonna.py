@@ -540,19 +540,33 @@ class SoccerdonnaSync:
                 self.store.upsert(table, grupo, on_conflict=pk)
 
     def _procesar(self, p: Dict[str, Any], club: Optional[str]):
-        # Hasta MAX_CANDIDATAS fichas: la primera que confirme fecha/lugar de nacimiento, dorsal y club
+        # 1) Puente determinista Reep (si no tiene sd_id aún o para evitar búsqueda heurística)
         c, prof = None, None
-        for n, cand in enumerate(candidatas_jugadora(self.sd, p, club)):
-            if n >= MAX_CANDIDATAS:
-                break
-            ficha = self.sd.perfil(cand["slug"], cand["sd_id"])
-            if ficha and confirmar_perfil(p, cand, ficha, club):
-                c, prof = cand, ficha
-                break
+        sd_directo = p.get("sd_id")
+        if not sd_directo:
+            from .reep import get_reep_index
+            reep_sd = get_reep_index().resolve_player(p, "soccerdonna")
+            if reep_sd and reep_sd.isdigit():
+                sd_directo = int(reep_sd)
+        if sd_directo:
+            ficha = self.sd.perfil("player", int(sd_directo))
             if ficha:
-                logger.info(f"  Descartada {cand['name']} para {p['name']}: "
-                            f"nacimiento {ficha['datos'].get('Date of birth')} ({ficha['datos'].get('Place of birth')}) "
-                            f"≠ {p.get('birth_date')} ({p.get('place_of_birth')})")
+                c = {"slug": "player", "sd_id": int(sd_directo), "name": p.get("name", "")}
+                prof = ficha
+
+        # 2) Fallback heurístico: hasta MAX_CANDIDATAS fichas
+        if not c:
+            for n, cand in enumerate(candidatas_jugadora(self.sd, p, club)):
+                if n >= MAX_CANDIDATAS:
+                    break
+                ficha = self.sd.perfil(cand["slug"], cand["sd_id"])
+                if ficha and confirmar_perfil(p, cand, ficha, club):
+                    c, prof = cand, ficha
+                    break
+                if ficha:
+                    logger.info(f"  Descartada {cand['name']} para {p['name']}: "
+                                f"nacimiento {ficha['datos'].get('Date of birth')} ({ficha['datos'].get('Place of birth')}) "
+                                f"≠ {p.get('birth_date')} ({p.get('place_of_birth')})")
         if not c:
             self.totales["sin_emparejar"] += 1
             logger.info(f"  Sin emparejar: {p['name']} ({club})")

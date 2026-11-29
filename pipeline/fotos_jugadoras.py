@@ -47,7 +47,7 @@ def sincronizar_fotos_jugadoras(store: Store, fotmob: FotMobClient, sd: SDClient
     """`jugadoras`: filas de players (id, name, match_name, first_name, last_name, birth_date, photo_url, current_team_id).
     `clubes`: {team_id: nombre}. Sin `refrescar` solo se buscan las que no tienen foto de FotMob.
     `solo_fotmob`: sin foto en FotMob la jugadora se queda sin foto (no se usa Soccerdonna ni Opta)."""
-    totales = {"soccerdonna": 0, "fotmob": 0, "365scores": 0, "opta": 0, "sin_foto": 0}
+    totales = {"soccerdonna": 0, "fotmob": 0, "api_football": 0, "sofascore": 0, "365scores": 0, "opta": 0, "sin_foto": 0}
     filas: List[Dict[str, Any]] = []
     fotmob.cargar_asignados(store)
     for n, p in enumerate(jugadoras, 1):
@@ -57,11 +57,49 @@ def sincronizar_fotos_jugadoras(store: Store, fotmob: FotMobClient, sd: SDClient
         club = clubes.get(p.get("current_team_id"))
         url, fuente, fm_id = None, None, None
 
-        m = fotmob.buscar_jugador(p, club, liga_fotmob)
-        if m:
-            img = fotmob.image(FOTMOB_PLAYER_IMG.format(id=m["id"]))
-            url = store.upload(BUCKET_PLAYER_PHOTOS, f"{p['id']}.png", img, "image/png") if img else None
-            fuente, fm_id = "fotmob", (int(m["id"]) if img else None)
+        # 1) Puente determinista Reep (o fotmob_id ya conocido) antes de búsqueda heurística
+        reep_fm = p.get("fotmob_id")
+        if not reep_fm:
+            from .reep import get_reep_index
+            resolved = get_reep_index().resolve_player(p, "fotmob")
+            if resolved and resolved.isdigit():
+                reep_fm = int(resolved)
+        if reep_fm and fotmob.libre(reep_fm, p["id"]):
+            img = fotmob.image(FOTMOB_PLAYER_IMG.format(id=int(reep_fm)))
+            if img:
+                url = store.upload(BUCKET_PLAYER_PHOTOS, f"{p['id']}.png", img, "image/png")
+                fuente, fm_id = "fotmob", int(reep_fm)
+
+        # 2) Fallback heurístico en FotMob
+        if not url:
+            m = fotmob.buscar_jugador(p, club, liga_fotmob)
+            if m:
+                img = fotmob.image(FOTMOB_PLAYER_IMG.format(id=m["id"]))
+                url = store.upload(BUCKET_PLAYER_PHOTOS, f"{p['id']}.png", img, "image/png") if img else None
+                fuente, fm_id = "fotmob", (int(m["id"]) if img else None)
+
+        # 3) Fallback vía Reep → API-Football y Sofascore
+        if not url:
+            from .reep import get_reep_index
+            import urllib.request
+            idx = get_reep_index()
+            for prov, tpl in (
+                ("api_football", "https://media.api-sports.io/football/players/{id}.png"),
+                ("sofascore", "https://img.sofascore.com/api/v1/player/{id}/image"),
+            ):
+                ext_id = idx.resolve_player(p, prov)
+                if ext_id:
+                    try:
+                        req = urllib.request.Request(tpl.format(id=ext_id), headers={"User-Agent": "Mozilla/5.0"})
+                        with urllib.request.urlopen(req, timeout=10) as resp:
+                            img = resp.read()
+                        if img and len(img) > 500:
+                            url = store.upload(BUCKET_PLAYER_PHOTOS, f"{p['id']}.png", img, "image/png")
+                            if url:
+                                fuente = prov
+                                break
+                    except Exception:
+                        pass
 
         # Sin FotMob: se conserva la de Soccerdonna/Opta que ya tuviera
         if not url and actual and not refrescar:

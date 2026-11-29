@@ -11,9 +11,10 @@ Uso suelto:
 
 import argparse
 import logging
+import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 try:
@@ -30,6 +31,9 @@ from .storage import Store, get_supabase_client
 
 logger = logging.getLogger("fotos_jugadoras")
 LOTE = 25
+DEFAULT_BATCH_LIMIT = int(os.environ.get("PHOTO_BATCH_LIMIT", "450"))
+DEFAULT_COOLDOWN_DAYS = int(os.environ.get("PHOTO_COOLDOWN_DAYS", "30"))
+DEFAULT_MAX_SECONDS = int(os.environ.get("PHOTO_MAX_SECONDS", "2400"))
 
 
 def es_foto_fotmob(photo_url: Any) -> bool:
@@ -43,17 +47,40 @@ def now_iso() -> str:
 def sincronizar_fotos_jugadoras(store: Store, fotmob: FotMobClient, sd: SDClient,
                                 jugadoras: List[Dict[str, Any]], clubes: Dict[str, str],
                                 refrescar: bool = False, liga_fotmob: Optional[int] = None,
-                                solo_fotmob: bool = False) -> Dict[str, int]:
+                                solo_fotmob: bool = False,
+                                max_jugadoras: Optional[int] = DEFAULT_BATCH_LIMIT,
+                                cooldown_days: int = DEFAULT_COOLDOWN_DAYS,
+                                max_seconds: int = DEFAULT_MAX_SECONDS) -> Dict[str, int]:
     """`jugadoras`: filas de players (id, name, match_name, first_name, last_name, birth_date, photo_url, current_team_id).
     `clubes`: {team_id: nombre}. Sin `refrescar` solo se buscan las que no tienen foto de FotMob.
-    `solo_fotmob`: sin foto en FotMob la jugadora se queda sin foto (no se usa Soccerdonna ni Opta)."""
+    `solo_fotmob`: sin foto en FotMob la jugadora se queda sin foto (no se usa Soccerdonna ni Opta).
+    Procesa en lotes con cooldown (`photo_checked_at`) y tope de tiempo para no exceder el timeout de CI."""
     totales = {"soccerdonna": 0, "fotmob": 0, "api_football": 0, "sofascore": 0, "365scores": 0, "opta": 0, "sin_foto": 0}
     filas: List[Dict[str, Any]] = []
     fotmob.cargar_asignados(store)
-    for n, p in enumerate(jugadoras, 1):
+
+    cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=cooldown_days)).isoformat()
+    pendientes: List[Dict[str, Any]] = []
+    for p in jugadoras:
         actual = p.get("photo_url")
         if es_foto_fotmob(actual) and not refrescar:
             continue
+        checked_at = p.get("photo_checked_at")
+        if not refrescar and checked_at and str(checked_at) > cutoff_iso:
+            continue
+        pendientes.append(p)
+
+    # Prioridad: nunca comprobadas (photo_checked_at NULL) primero, luego las más antiguas
+    pendientes.sort(key=lambda p: (0 if not p.get("photo_checked_at") else 1, str(p.get("photo_checked_at") or "")))
+    if max_jugadoras and max_jugadoras > 0 and not refrescar:
+        pendientes = pendientes[:max_jugadoras]
+
+    started = time.monotonic()
+    for n, p in enumerate(pendientes, 1):
+        if max_seconds > 0 and (time.monotonic() - started) >= max_seconds:
+            logger.info(f"    Fotos: límite de tiempo ({max_seconds}s) alcanzado en {n - 1}/{len(pendientes)}")
+            break
+        actual = p.get("photo_url")
         club = clubes.get(p.get("current_team_id"))
         url, fuente, fm_id = None, None, None
 
@@ -123,14 +150,15 @@ def sincronizar_fotos_jugadoras(store: Store, fotmob: FotMobClient, sd: SDClient
         if url:
             # ?v= evita que el navegador muestre la foto anterior guardada en la misma ruta
             filas.append({"id": p["id"], "name": p["name"], "photo_url": f"{url}?v={int(time.time())}",
-                          "photo_updated_at": now_iso(), "fotmob_id": fm_id})
+                          "photo_updated_at": now_iso(), "photo_checked_at": now_iso(), "fotmob_id": fm_id})
             totales[fuente] += 1
         else:
+            filas.append({"id": p["id"], "name": p["name"], "photo_checked_at": now_iso()})
             totales["sin_foto"] += 1
         if len(filas) >= LOTE:
             store.upsert("players", filas)
             filas = []
-            logger.info(f"    Fotos: {n}/{len(jugadoras)} revisadas {totales}")
+            logger.info(f"    Fotos: {n}/{len(pendientes)} revisadas {totales}")
     if filas:
         store.upsert("players", filas)
     return totales
@@ -152,7 +180,7 @@ def jugadoras_objetivo(store: Store, comps: List[Dict[str, Any]]):
     dorsales = dorsales_actuales(store, comps)
     jugadoras = []
     for p in store.select_all("players", "id,name,match_name,first_name,last_name,birth_date,place_of_birth,photo_url,"
-                                  "current_team_id,country,citizenship,fotmob_id"):
+                                  "photo_checked_at,current_team_id,country,citizenship,fotmob_id"):
         p["shirt_number"] = dorsales.get(p["id"])
         p["current_team_id"] = p.get("current_team_id") if p.get("current_team_id") in clubes else ultimo.get(p["id"])
         if p["current_team_id"] in clubes:
@@ -165,7 +193,7 @@ def jugadoras_sin_club_sin_foto(store: Store, ids: Optional[List[str]] = None) -
     jugadoras_objetivo() solo mira las de los equipos de las competiciones actuales, así que estas nunca se buscaban.
     Sin club, buscar_jugador() solo las confirma con la fecha de nacimiento y un nombre muy parecido."""
     filas = store.select_all("players", "id,name,match_name,first_name,last_name,birth_date,place_of_birth,photo_url,"
-                                        "current_team_id,country,citizenship,fotmob_id")
+                                        "photo_checked_at,current_team_id,country,citizenship,fotmob_id")
     return [p for p in filas if not p.get("photo_url") and not p.get("current_team_id")
             and p.get("birth_date") and (not ids or p["id"] in ids)]
 
@@ -186,6 +214,7 @@ def main():
     parser.add_argument("--refresh-photos", action="store_true", help="Volver a buscar todas las fotos")
     parser.add_argument("--sin-club", action="store_true", help="Jugadoras sin foto y sin club actual (agentes libres)")
     parser.add_argument("--id", action="append", default=None, help="Con --sin-club: solo estas jugadoras")
+    parser.add_argument("--limit", type=int, default=DEFAULT_BATCH_LIMIT, help="Máximo de jugadoras por lote (0 = sin límite)")
     args = parser.parse_args()
     from .storage import competiciones_objetivo
     store = Store(get_supabase_client())
@@ -202,14 +231,14 @@ def main():
         activas = {l["code"] for l in store.select_all("sd_leagues", "code,enabled") if l.get("enabled")}
         todas_p = store.select_all(
             "players",
-            "id,name,match_name,first_name,last_name,birth_date,place_of_birth,photo_url,current_team_id,country,citizenship,fotmob_id,sd_league_code",
+            "id,name,match_name,first_name,last_name,birth_date,place_of_birth,photo_url,photo_checked_at,current_team_id,country,citizenship,fotmob_id,sd_league_code",
         )
         jugadoras = [p for p in todas_p if p.get("sd_league_code") in activas]
         equipos = store.select_all("teams", "id,name")
         clubes = {t["id"]: t["name"] for t in equipos}
     logger.info(f"Fotos: {len(jugadoras)} jugadoras")
     fotmob_comp_id = comps[-1]["fotmob_id"] if comps else None
-    logger.info(f"Fotos completado: {sincronizar_fotos_jugadoras(store, FotMobClient(), SDClient(), jugadoras, clubes, args.refresh_photos, fotmob_comp_id)}")
+    logger.info(f"Fotos completado: {sincronizar_fotos_jugadoras(store, FotMobClient(), SDClient(), jugadoras, clubes, args.refresh_photos, fotmob_comp_id, max_jugadoras=args.limit)}")
     try:
         from . import recortar_fotos
         recortar_fotos.main()

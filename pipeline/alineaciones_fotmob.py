@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import time
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
@@ -24,6 +25,128 @@ logger = logging.getLogger("alineaciones_fotmob")
 
 FOTMOB_MATCH_URL = "https://www.fotmob.com/api/matchDetails?matchId={id}"
 FOTMOB_TEAM_URL = "https://www.fotmob.com/api/teams?id={id}"
+API_FOOTBALL_LINEUPS_URL = "https://v3.football.api-sports.io/fixtures/lineups?fixture={id}"
+API_FOOTBALL_PLAYERS_URL = "https://v3.football.api-sports.io/fixtures/players?fixture={id}"
+
+
+def _fetch_api_football(url: str, api_key: str, timeout: int = 15) -> Optional[Dict[str, Any]]:
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"x-apisports-key": api_key, "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        logger.debug("Error API-Football %s: %s", url, exc)
+        return None
+
+
+def _api_football_to_lineups(
+    lineups_resp: Dict[str, Any],
+    players_resp: Optional[Dict[str, Any]],
+    idx: Any,
+    known_player_ids: set[str],
+    match_meta: Dict[str, Any],
+) -> Optional[Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]]:
+    teams_lu = lineups_resp.get("response") or []
+    if len(teams_lu) < 2:
+        return None
+
+    # Indexar ratings/stats por api_football player id si vino /fixtures/players
+    pstats_by_afid: Dict[int, Dict[str, Any]] = {}
+    for tb in (players_resp or {}).get("response") or []:
+        for entry in tb.get("players") or []:
+            af_pid = (entry.get("player") or {}).get("id")
+            st = (entry.get("statistics") or [{}])[0]
+            if af_pid:
+                pstats_by_afid[int(af_pid)] = st
+
+    score_rows: List[Dict[str, Any]] = []
+    stat_rows: List[Dict[str, Any]] = []
+    sides: Dict[str, Any] = {}
+
+    for side_idx, (side_key, team_id_key) in enumerate((("home", "home_team_id"), ("away", "away_team_id"))):
+        tb = teams_lu[side_idx]
+        team_id = match_meta.get(team_id_key)
+        players_out: List[Dict[str, Any]] = []
+
+        def _add(item: Dict[str, Any], place: Optional[int], is_starter: bool) -> None:
+            p = item.get("player") or {}
+            af_pid = p.get("id")
+            pid = idx.resolve("api_football", str(af_pid), "opta") if af_pid else None
+            if not pid:
+                pid = f"af_{af_pid}" if af_pid else None
+            pos = (p.get("pos") or "Player") if is_starter else "Substitute"
+            st = pstats_by_afid.get(int(af_pid)) if af_pid else None
+            rating = None
+            mins = 90 if is_starter else 0
+            goals = assists = yellows = 0
+            if st:
+                games = st.get("games") or {}
+                if games.get("minutes") is not None:
+                    mins = int(games.get("minutes") or 0)
+                try:
+                    rv = float(games.get("rating"))
+                    if 0.0 < rv <= 10.0:
+                        rating = round(rv, 2)
+                except (TypeError, ValueError):
+                    pass
+                goals = int((st.get("goals") or {}).get("total") or 0)
+                assists = int((st.get("goals") or {}).get("assists") or 0)
+                yellows = int((st.get("cards") or {}).get("yellow") or 0)
+
+            out_entry: Dict[str, Any] = {
+                "id": pid,
+                "name": p.get("name") or "",
+                "shirt": p.get("number"),
+                "pos": pos,
+                "side": None,
+                "place": place,
+            }
+            if rating is not None:
+                out_entry["rating"] = rating
+            players_out.append(out_entry)
+
+            if pid and pid in known_player_ids:
+                if rating is not None:
+                    score_rows.append({
+                        "match_id": match_meta["id"],
+                        "player_id": pid,
+                        "demarcacion": pos,
+                        "grupo_demarcacion": "General",
+                        "score_general": rating,
+                        "competition_id": match_meta.get("competition_id"),
+                        "season_id": match_meta.get("season_id"),
+                        "match_date": match_meta.get("match_date"),
+                    })
+                if is_starter or mins > 0 or rating is not None:
+                    stat_rows.append({
+                        "match_id": match_meta["id"],
+                        "player_id": pid,
+                        "team_id": team_id,
+                        "competition_id": match_meta.get("competition_id"),
+                        "season_id": match_meta.get("season_id"),
+                        "match_date": match_meta.get("match_date"),
+                        "formation": tb.get("formation"),
+                        "slot": place,
+                        "demarcacion": pos,
+                        "grupo_demarcacion": "General",
+                        "minutes_played": mins,
+                        "is_starter": is_starter,
+                        "goals": goals,
+                        "assists": assists,
+                        "yellow_cards": yellows,
+                    })
+
+        for place, item in enumerate(tb.get("startXI") or [], 1):
+            _add(item, place, True)
+        for item in tb.get("substitutes") or []:
+            _add(item, None, False)
+
+        sides[side_key] = {"formation": tb.get("formation"), "players": players_out}
+
+    return sides, score_rows, stat_rows
 
 
 def _fetch_json(url: str, timeout: int = 15) -> Optional[Dict[str, Any]]:
@@ -217,31 +340,49 @@ def completar_alineaciones_fotmob(store: Store, limit: int = 100) -> Dict[str, i
                 if fm_match_id:
                     break
 
-        if not fm_match_id:
+        af_key = os.environ.get("API_FOOTBALL_KEY", "").strip()
+        af_match_id = idx.resolve_match("opta", m["id"], "api_football") if af_key else None
+
+        if not fm_match_id and not af_match_id:
             stats["sin_puente"] += 1
             continue
 
-        details = _fetch_json(FOTMOB_MATCH_URL.format(id=fm_match_id))
-        time.sleep(0.35)
-        lineup = (details or {}).get("content", {}).get("lineup") or {}
-        home_lu = lineup.get("homeTeam")
-        away_lu = lineup.get("awayTeam")
-        if not home_lu or not away_lu:
-            stats["sin_alineacion"] += 1
-            continue
+        if fm_match_id:
+            details = _fetch_json(FOTMOB_MATCH_URL.format(id=fm_match_id))
+            time.sleep(0.35)
+            lineup = (details or {}).get("content", {}).get("lineup") or {}
+            home_lu = lineup.get("homeTeam")
+            away_lu = lineup.get("awayTeam")
+            if home_lu and away_lu:
+                home_payload, h_scores, h_stats = _side_to_lineup(
+                    home_lu, fm_to_player, idx, known_player_ids, m, m["home_team_id"]
+                )
+                away_payload, a_scores, a_stats = _side_to_lineup(
+                    away_lu, fm_to_player, idx, known_player_ids, m, m["away_team_id"]
+                )
+                updates.append({"id": m["id"], "lineups": {"home": home_payload, "away": away_payload}})
+                all_scores.extend(h_scores + a_scores)
+                all_stats.extend(h_stats + a_stats)
+                stats["actualizados"] += 1
+                stats["ratings"] += len(h_scores) + len(a_scores)
+                continue
 
-        home_payload, h_scores, h_stats = _side_to_lineup(
-            home_lu, fm_to_player, idx, known_player_ids, m, m["home_team_id"]
-        )
-        away_payload, a_scores, a_stats = _side_to_lineup(
-            away_lu, fm_to_player, idx, known_player_ids, m, m["away_team_id"]
-        )
+        # Fallback: API-Football si hay API_FOOTBALL_KEY y puente en Reep
+        if af_key and af_match_id:
+            af_lu = _fetch_api_football(API_FOOTBALL_LINEUPS_URL.format(id=af_match_id), af_key)
+            af_pl = _fetch_api_football(API_FOOTBALL_PLAYERS_URL.format(id=af_match_id), af_key)
+            parsed = _api_football_to_lineups(af_lu or {}, af_pl, idx, known_player_ids, m)
+            if parsed:
+                sides, sc_rows, st_rows = parsed
+                updates.append({"id": m["id"], "lineups": sides})
+                all_scores.extend(sc_rows)
+                all_stats.extend(st_rows)
+                stats["actualizados"] += 1
+                stats["ratings"] += len(sc_rows)
+                continue
 
-        updates.append({"id": m["id"], "lineups": {"home": home_payload, "away": away_payload}})
-        all_scores.extend(h_scores + a_scores)
-        all_stats.extend(h_stats + a_stats)
-        stats["actualizados"] += 1
-        stats["ratings"] += len(h_scores) + len(a_scores)
+        stats["sin_alineacion"] += 1
+        continue
 
     for row in updates:
         store.client.table("matches").update({"lineups": row["lineups"]}).eq("id", row["id"]).execute()

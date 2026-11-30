@@ -1,60 +1,106 @@
 /**
- * SPONDA Scouting Report Constants & Options
- * Extracted directly from SPONDA REPORT.xlsx
+ * SPONDA Scouting Report Constants, Enums, and Scoring Formulas
+ * Aligned with SPEC.md (§4, §6.1–6.3) and enums.json.
  */
+
+export type PillarName = "Technique" | "Game Vision" | "Decision Making" | "Pace" | "Strength";
+export type PositionCode = "GK" | "RB/LB" | "CB" | "DMF" | "MF" | "OMF" | "WIN" | "CF";
+export type ClubTierId = "T1" | "T2" | "T3" | "T4" | "T5" | "T6" | "T7";
+
+export interface PillarEntry {
+  pillar: PillarName;
+  value: number; // 1–10
+  score: number; // 0–100 via PILLAR_BLOCKS_TO_SCORE
+  dataScore?: number | null;
+  comment?: string;
+  consistencyNote?: string;
+}
+
+export interface VideoEntry {
+  url: string;
+  title: string;
+  isMain: boolean;
+  kind: "link" | "file";
+}
 
 export interface SpondaReportData {
   scoutName?: string;
-  ratingStars?: number; // 1 to 5, 0.5 step
-  bestPosition?: string[];
-  secondaryPositions?: string[];
+  ratingStars?: number;          // 0.5 to 5, step 0.5 (now)
+  ratingPotentialStars?: number; // 0.5 to 5, step 0.5 (potential)
+  bestPosition?: string[];       // [PositionCode]
+  secondaryPositions?: string[]; // max 3
   role?: string;
   reputation?: string;
   reputationPotential?: string;
   developmentPotential?: string;
   scoutingStatus?: string;
   typeOfPlayer?: string;
-  positionalProfile?: string;
-  tecTacTags?: string[];
-  debilities?: string[];
+  positionalProfile?: string;    // legacy single string
+  positionalProfiles?: string[]; // multi-select
+  pillars?: PillarEntry[];
+  scoutScore?: number;
+  dataScore?: number | null;
+  tecTacTags?: string[];         // flat list (backwards compatible)
+  tagLevels?: Record<string, 1 | 2 | 3>;
+  debilities?: string[];         // flat list (backwards compatible)
+  weaknessLevels?: Record<string, 1 | 2 | 3>;
   transferRisk?: string;
+  transferRiskReasons?: string[];
+  transferRiskOther?: string;
   scoutDecision?: string;
-  specialities?: string[];
-  clubsStatus?: string;
-  pros?: string;
-  cons?: string;
+  specialities?: string[];       // max 3
+  clubsStatus?: string;          // legacy
+  tierNow?: ClubTierId;
+  tierAlso?: ClubTierId[];
+  tierPotential?: ClubTierId;
+  pros?: string;                 // legacy newline string
+  cons?: string;                 // legacy newline string
+  prosList?: string[];           // bullet list
+  consList?: string[];           // bullet list
   scoutOpinion?: string;
-  videoUrl?: string;
+  videoUrl?: string;             // legacy main url
+  videos?: VideoEntry[];
 }
 
-export const SPONDA_ROLES = [
-  "Key Player",
-  "Starter",
-  "Bench",
-  "Depth",
-  "To Develop",
+export const SPONDA_ROLES = ["Key Player", "Starter", "Bench", "Depth", "To Develop"];
+export const SPONDA_REPUTATION = ["Regional", "National", "Global"];
+export const SPONDA_DEVELOPMENT_POTENTIAL = ["High", "Short", "Established", "Decreasing"];
+export const SPONDA_SCOUTING_STATUS = ["To Watch", "Monitoring", "Priority", "Signed", "Declined"];
+export const SPONDA_TRANSFER_RISK = ["Low", "Medium", "High"];
+export const SPONDA_TRANSFER_RISK_REASONS = ["Adaptation", "Language", "Injuries", "Contract"];
+export const SPONDA_SCOUT_DECISION = ["To Sign", "To Monitor", "To Decline"];
+
+export const SPONDA_PILLARS: PillarName[] = [
+  "Technique",
+  "Game Vision",
+  "Decision Making",
+  "Pace",
+  "Strength",
 ];
 
-export const SPONDA_REPUTATION = [
-  "Global",
-  "National",
-  "Regional",
-];
+export const PILLAR_BLOCKS_TO_SCORE: Record<number, number> = {
+  1: 15,
+  2: 30,
+  3: 42,
+  4: 52,
+  5: 62,
+  6: 70,
+  7: 78,
+  8: 85,
+  9: 92,
+  10: 98,
+};
 
-export const SPONDA_DEVELOPMENT_POTENTIAL = [
-  "High",
-  "Short",
-  "Established",
-  "Decreasing",
-];
-
-export const SPONDA_SCOUTING_STATUS = [
-  "Priority",
-  "To Watch",
-  "Monitoring",
-  "Declined",
-  "Signed",
-];
+export const PILLAR_WEIGHTS_BY_POSITION: Record<PositionCode, Record<PillarName, number>> = {
+  CB: { Technique: 15, "Game Vision": 15, "Decision Making": 25, Pace: 20, Strength: 25 },
+  "RB/LB": { Technique: 20, "Game Vision": 15, "Decision Making": 20, Pace: 30, Strength: 15 },
+  DMF: { Technique: 25, "Game Vision": 30, "Decision Making": 25, Pace: 10, Strength: 10 },
+  MF: { Technique: 30, "Game Vision": 25, "Decision Making": 25, Pace: 10, Strength: 10 },
+  OMF: { Technique: 30, "Game Vision": 30, "Decision Making": 20, Pace: 15, Strength: 5 },
+  WIN: { Technique: 30, "Game Vision": 15, "Decision Making": 15, Pace: 30, Strength: 10 },
+  CF: { Technique: 25, "Game Vision": 10, "Decision Making": 25, Pace: 20, Strength: 20 },
+  GK: { Technique: 20, "Game Vision": 20, "Decision Making": 25, Pace: 15, Strength: 20 },
+};
 
 export const SPONDA_TYPE_OF_PLAYER = [
   "Wide Player",
@@ -65,49 +111,31 @@ export const SPONDA_TYPE_OF_PLAYER = [
   "Physical Player",
 ];
 
-export const SPONDA_POSITIONAL_PROFILES: { group: string; options: string[] }[] = [
-  {
-    group: "Goalkeeper (GK)",
-    options: ["Classic GK", "Offensive GK", "Advanced GK"],
-  },
-  {
-    group: "Full-Back (RB/LB)",
-    options: [
-      "Attacking Full-Back",
-      "Defensive Full-Back",
-      "Balance Full-Back",
-      "Can Play Inverted",
-    ],
-  },
-  {
-    group: "Centre-Back (CB)",
-    options: ["Offensive CB", "Classic CB"],
-  },
-  {
-    group: "Defensive Midfield (DMF)",
-    options: ["Creative", "Stopper", "Box To Box", "Complete"],
-  },
-  {
-    group: "Midfield (MF)",
-    options: ["Controler", "Box To Box", "2nd Line Arrival"],
-  },
-  {
-    group: "Attacking Midfield (OMF)",
-    options: ["Classic 10", "Second Striker", "3 AMF Positions"],
-  },
-  {
-    group: "Winger (WIN)",
-    options: ["Classic Winger", "Inverted Winger"],
-  },
-  {
-    group: "Centre-Forward (CF)",
-    options: ["Classic Number 9", "False 9", "3 Attacking Positions"],
-  },
+export const SPONDA_POSITIONS: { code: PositionCode; label: string }[] = [
+  { code: "GK", label: "Goalkeeper" },
+  { code: "RB/LB", label: "Full-Back" },
+  { code: "CB", label: "Centre-Back" },
+  { code: "DMF", label: "Defensive Midfielder" },
+  { code: "MF", label: "Central Midfielder" },
+  { code: "OMF", label: "Attacking Midfielder" },
+  { code: "WIN", label: "Winger" },
+  { code: "CF", label: "Centre-Forward" },
 ];
 
-export const SPONDA_TEC_TAC_TAGS: { category: string; tags: string[] }[] = [
+export const SPONDA_POSITIONAL_PROFILES: Record<PositionCode, string[]> = {
+  GK: ["Classic GK", "Offensive GK"],
+  "RB/LB": ["Attacking Full-Back", "Defensive Full-Back", "Balance Full-Back"],
+  CB: ["Offensive CB", "Classic CB"],
+  DMF: ["Creative", "Stopper", "Box To Box", "Complete"],
+  MF: ["Controller", "Box To Box", "2nd Line Arrival"],
+  OMF: ["Classic 10", "Second Striker", "False Winger"],
+  WIN: ["Classic Winger", "Interior Winger"],
+  CF: ["Classic Number 9", "False 9"],
+};
+
+export const SPONDA_TEC_TAC_TAGS: { category: string; gkOnly?: boolean; tags: string[] }[] = [
   {
-    category: "01. ON THE BALL",
+    category: "01 On the ball",
     tags: [
       "Skill",
       "Oriented Reception",
@@ -120,24 +148,21 @@ export const SPONDA_TEC_TAC_TAGS: { category: string; tags: string[] }[] = [
       "Tight-Space Dribbling",
       "First Control Offensive",
       "Ball Protector",
-      "Weak-Foot dominant",
+      "Weak-Foot Dominant",
       "Magic Pass",
-      "Long pass",
-      "Magic foot",
-      "Penetring the area",
+      "Long Pass",
+      "Magic Foot",
+      "Penetrating the Area",
       "Long Shooter",
-      "Back pass into de area",
+      "Cut-Back into the Area",
       "Goal Hunter",
       "First-Touch Passer",
       "Header",
       "Crosser",
-      "MF Passer",
-      "Ground Balls",
-      "Penalty Specialist",
     ],
   },
   {
-    category: "02. OFF THE BALL",
+    category: "02 Off the ball",
     tags: [
       "Runs in Behind",
       "Blind-Side Movement",
@@ -158,16 +183,15 @@ export const SPONDA_TEC_TAC_TAGS: { category: string; tags: string[] }[] = [
       "Defensive Anticipation",
       "Defensive Covering",
       "Tracking Back",
-      "Aerial Balls",
     ],
   },
   {
-    category: "03. GAME INTELLIGENCE",
+    category: "03 Game intelligence",
     tags: [
       "Decision Making Constancy",
       "Game Vision",
       "Spatial Awareness",
-      "Wants the ball",
+      "Wants the Ball",
       "Tactical Adaptability",
       "Risk Assessment",
       "Transitions",
@@ -175,45 +199,45 @@ export const SPONDA_TEC_TAC_TAGS: { category: string; tags: string[] }[] = [
     ],
   },
   {
-    category: "04. PERSONALITY",
-    tags: [
-      "Leader",
-      "Veteran",
-      "Key Moments Decisive",
-      "Team Player",
-      "Top Star",
-    ],
+    category: "04 Personality",
+    tags: ["Leader", "Veteran", "Key Moments Decisive", "Team Player", "Top Star"],
   },
   {
-    category: "GOALKEEPER SPECIFIC",
-    tags: ["GK 1V1", "Advanced GK", "Aerial Balls"],
+    category: "GK",
+    gkOnly: true,
+    tags: ["Aerial Balls", "MF Passer", "GK 1v1", "Ground Balls", "Penalty Specialist", "Advanced GK"],
   },
 ];
 
-export const SPONDA_DEBILITIES = [
-  "Aerial Balls",
-  "Balls behind defense",
-  "Limited Passer",
-  "Penalties",
-  "Defensive 1v1",
-  "Slow Transitions",
-  "Weak-Foot Reliance",
-  "Inconsistent Decision Making",
-  "Physical Stamina",
-  "Tactical Rigidity",
+export const SPONDA_WEAKNESS_GROUPS: { category: string; items: string[] }[] = [
+  {
+    category: "Technical",
+    items: ["Limited Passer", "First Touch Under Pressure", "Weak-Foot Reliance", "Finishing Consistency", "Crossing Accuracy"],
+  },
+  {
+    category: "Tactical",
+    items: ["Balls Behind Defense", "Defensive 1v1", "Positional Discipline", "Tracking Back", "Set-Piece Marking"],
+  },
+  {
+    category: "Game intelligence",
+    items: ["Inconsistent Decision Making", "Slow Transitions", "Scanning Frequency", "Risk Assessment"],
+  },
+  {
+    category: "Physical",
+    items: ["Recovery Pace", "Aerial Duels", "Physical Stamina", "Strength in Duels"],
+  },
+  {
+    category: "Mental",
+    items: ["Composure Under Pressure", "Consistency Across 90'", "Body Language"],
+  },
+  {
+    category: "Goalkeeping",
+    items: ["Penalties", "Aerial Balls", "Distribution Under Press", "1v1 Timing"],
+  },
 ];
 
-export const SPONDA_TRANSFER_RISK = [
-  "Low",
-  "Medium",
-  "High",
-];
-
-export const SPONDA_SCOUT_DECISION = [
-  "To Sign",
-  "To Monitor",
-  "To Decline",
-];
+// Flat list for backwards compatibility
+export const SPONDA_DEBILITIES: string[] = SPONDA_WEAKNESS_GROUPS.flatMap((g) => g.items);
 
 export const SPONDA_SPECIALITIES: { group: string; items: string[] }[] = [
   {
@@ -229,9 +253,11 @@ export const SPONDA_SPECIALITIES: { group: string; items: string[] }[] = [
       "Game Changer",
       "Arrival Finisher",
       "Cross Finisher",
-      "The 10",
-      "Multipositional",
     ],
+  },
+  {
+    group: "Goalkeeper",
+    items: ["Aerial Balls", "Acrobatic", "Field Player", "Penalty Stopper", "1v1 Wall"],
   },
   {
     group: "Defensive",
@@ -242,51 +268,75 @@ export const SPONDA_SPECIALITIES: { group: string; items: string[] }[] = [
       "Old School Defense",
       "Positional",
       "Regista",
-      "Aerial Leader",
+      "The 10",
+      "Multipositional",
     ],
   },
   {
-    group: "Goalkeeper",
-    items: [
-      "Goalkeeper",
-      "Aerial Balls",
-      "Acrobatic",
-      "Penalty Stopper",
-      "1V1 Wall",
-    ],
-  },
-  {
-    group: "Physical & Athletic",
-    items: [
-      "Flash",
-      "Engine",
-      "90' Guarantee",
-      "Electric",
-      "Field Player",
-    ],
+    group: "Physical",
+    items: ["Flash", "Engine", "90' Guarantee", "Aerial Leader", "Electric"],
   },
 ];
 
-export const SPONDA_CLUBS_STATUS = [
-  "FINISH 1ST",
-  "TOP 3",
-  "TOP 5",
-  "MIDDLE TABLE",
-  "SAVE THE RELEGATION",
-  "PROMOTION TO 1ST DIVISION",
-  "TOP 6 SECOND DIVISION",
+export const SPONDA_CLUB_TIERS: { id: ClubTierId; name: string; examples: string }[] = [
+  { id: "T1", name: "Elite", examples: "Barça, Lyon, Chelsea, Arsenal" },
+  { id: "T2", name: "European top", examples: "Wolfsburg, Bayern, PSG, Man City" },
+  { id: "T3", name: "Strong 1st division", examples: "Top-half WSL / Liga F" },
+  { id: "T4", name: "Mid 1st division", examples: "Mid-table 1st division" },
+  { id: "T5", name: "Lower 1st division", examples: "Relegation battle" },
+  { id: "T6", name: "Top 2nd division", examples: "Promotion contenders" },
+  { id: "T7", name: "2nd division", examples: "Rest of 2nd division" },
 ];
 
-export const SPONDA_POSITIONS = [
-  "Goalkeeper (GK)",
-  "Right-Back (RB)",
-  "Left-Back (LB)",
-  "Centre-Back (CB)",
-  "Defensive Midfielder (DMF)",
-  "Central Midfielder (CM)",
-  "Attacking Midfielder (CAM)",
-  "Right Winger (RW)",
-  "Left Winger (LW)",
-  "Striker / Centre-Forward (ST/CF)",
-];
+export const SPONDA_CLUBS_STATUS = SPONDA_CLUB_TIERS.map((t) => `${t.id} · ${t.name}`);
 
+export function normalizePositionCode(raw?: string | null): PositionCode {
+  if (!raw) return "MF";
+  const s = raw.trim().toUpperCase();
+  if (s === "GK" || s.includes("GOALKEEPER") || s.includes("PORTER")) return "GK";
+  if (s === "RB/LB" || s === "RB" || s === "LB" || s === "FB" || s === "RWB" || s === "LWB" || s.includes("FULL-BACK") || s.includes("LATERAL")) return "RB/LB";
+  if (s === "CB" || s === "RCB" || s === "LCB" || s.includes("CENTRE-BACK") || s.includes("CENTRAL")) return "CB";
+  if (s === "DMF" || s === "CDM" || s.includes("DEFENSIVE MID")) return "DMF";
+  if (s === "OMF" || s === "CAM" || s.includes("ATTACKING MID") || s.includes("MEDIAPUNTA")) return "OMF";
+  if (s === "WIN" || s === "RW" || s === "LW" || s === "W" || s.includes("WINGER") || s.includes("EXTREMO")) return "WIN";
+  if (s === "CF" || s === "ST" || s.includes("FORWARD") || s.includes("STRIKER") || s.includes("DELANTER")) return "CF";
+  return "MF";
+}
+
+export function computeScoutScore(pillars: PillarEntry[], bestPosition?: string | null): number {
+  const code = normalizePositionCode(bestPosition);
+  const weights = PILLAR_WEIGHTS_BY_POSITION[code] || PILLAR_WEIGHTS_BY_POSITION.MF;
+  let total = 0;
+  for (const p of pillars) {
+    const sc = PILLAR_BLOCKS_TO_SCORE[Math.max(1, Math.min(10, Math.round(p.value)))] ?? 62;
+    total += (sc * (weights[p.pillar] ?? 20)) / 100;
+  }
+  return Math.round(total);
+}
+
+/** Map Opta radar_data.metricas to the 5 data pillars (0-100) per SPEC §6.3 */
+export function computeDataPillarsFromMetricas(
+  metricas: Record<string, [number, number]> | null | undefined
+): Record<PillarName, number | null> {
+  const meanOf = (keys: string[]): number | null => {
+    if (!metricas) return null;
+    const vals: number[] = [];
+    for (const k of keys) {
+      const pair = metricas[k];
+      if (Array.isArray(pair) && pair[1] != null && Number.isFinite(Number(pair[1]))) {
+        const n = Number(pair[1]);
+        vals.push(n <= 10 ? n * 10 : n);
+      }
+    }
+    if (!vals.length) return null;
+    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  };
+
+  return {
+    Technique: meanOf(["of_pases_pct", "of_regates_pct", "of_pases_buenos_p90"]),
+    "Game Vision": meanOf(["of_progresivos_p90", "of_asistencias_p90", "of_xA_p90", "of_entradas_ultimo_tercio_p90"]),
+    "Decision Making": meanOf(["of_pases_rival_pct", "of_progresivos_pct", "of_participacion_pct"]),
+    Pace: meanOf(["of_conducciones_progresivas_p90", "of_regates_p90"]),
+    Strength: meanOf(["def_duelos_ganados_pct", "def_aereos_ganados_pct"]),
+  };
+}

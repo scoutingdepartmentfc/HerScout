@@ -26,6 +26,8 @@ import {
   Clock,
   AlertTriangle,
   UserPlus,
+  Newspaper,
+  ExternalLink,
 } from "lucide-react";
 
 export default function HubPage() {
@@ -37,6 +39,17 @@ export default function HubPage() {
   // Quick Action Modal states
   const [activeModal, setActiveModal] = useState<"player" | "report" | "match" | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+
+  // Women's Football News feed
+  const [news, setNews] = useState<any[]>([]);
+  const [newsFilter, setNewsFilter] = useState<"all" | "press" | "transfer" | "injury">("all");
+
+  useEffect(() => {
+    fetch("/api/hub/news")
+      .then((r) => (r.ok ? r.json() : { news: [] }))
+      .then((j) => setNews(j.news || []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     async function loadHubData() {
@@ -394,6 +407,99 @@ export default function HubPage() {
                   <p className="text-[11px] text-muted-foreground">{alt.description}</p>
                 </div>
               ))}
+            </CardContent>
+          </Card>
+
+          {/* 7. Women's Football News & Market Pulse */}
+          <Card>
+            <CardHeader className="py-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Newspaper className="w-4 h-4 text-primary" />
+                  <CardTitle className="text-sm">Women&apos;s Football News</CardTitle>
+                </div>
+                <Badge variant="outline" size="sm">Live Feed</Badge>
+              </div>
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: "all", label: "All" },
+                    { id: "press", label: "Press" },
+                    { id: "transfer", label: "Transfers" },
+                    { id: "injury", label: "Medical" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setNewsFilter(tab.id)}
+                    className={`px-2 py-0.5 rounded text-[10.5px] font-semibold transition-colors border ${
+                      newsFilter === tab.id
+                        ? "bg-primary/20 text-primary border-primary/50"
+                        : "bg-navy-950/50 text-muted-foreground border-border/40 hover:text-white"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2 max-h-[460px] overflow-y-auto pr-2">
+              {(() => {
+                const filteredNews =
+                  newsFilter === "all" ? news : news.filter((n) => n.kind === newsFilter);
+                if (filteredNews.length === 0) {
+                  return (
+                    <p className="text-xs text-muted-foreground py-4 text-center">
+                      No news items available in this category yet.
+                    </p>
+                  );
+                }
+                return filteredNews.map((item) => {
+                  const badgeCls =
+                    item.kind === "transfer"
+                      ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                      : item.kind === "injury"
+                      ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                      : "bg-sky-500/15 text-sky-300 border-sky-500/30";
+
+                  const content = (
+                    <div className="p-2.5 rounded-md bg-secondary/40 border border-border/50 text-xs space-y-1 hover:border-primary/50 transition-all">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`px-1.5 py-[1px] rounded text-[9.5px] font-bold border uppercase ${badgeCls}`}>
+                          {item.source}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {new Date(item.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
+                        </span>
+                      </div>
+                      <div className="font-semibold text-white leading-snug flex items-start justify-between gap-1.5">
+                        <span>{item.title}</span>
+                        {item.url && <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 text-muted-foreground" />}
+                      </div>
+                      {item.summary && (
+                        <p className="text-[11px] text-muted-foreground line-clamp-2">{item.summary}</p>
+                      )}
+                    </div>
+                  );
+
+                  if (item.url) {
+                    return (
+                      <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="block">
+                        {content}
+                      </a>
+                    );
+                  }
+                  if (item.playerId) {
+                    return (
+                      <Link key={item.id} href={`/players/${item.playerId}`} className="block">
+                        {content}
+                      </Link>
+                    );
+                  }
+                  return <div key={item.id}>{content}</div>;
+                });
+              })()}
             </CardContent>
           </Card>
 

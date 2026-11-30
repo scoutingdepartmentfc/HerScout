@@ -436,9 +436,17 @@ export default function ReportDetailPage() {
               </div>
             </div>
             <div className="pt-2">
-              <div className="flex gap-1 text-amber-400 text-lg">
+              <div className="flex gap-1 text-amber-400 text-[30px] leading-none">
                 {"★★★★★".slice(0, Math.round(report.spondaData?.ratingStars || (report.overallRating ? report.overallRating / 2 : 3.5)))}
               </div>
+              {report.spondaData?.ratingPotentialStars && (
+                <div className="mt-2 flex items-center gap-2">
+                  <span className="text-[10px] uppercase font-bold text-[#9D94FF]">Potential:</span>
+                  <span className="text-[22px] leading-none text-[#9D94FF]">
+                    {"★★★★★".slice(0, Math.round(report.spondaData.ratingPotentialStars))}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -527,23 +535,57 @@ export default function ReportDetailPage() {
           </div>
         </div>
 
-        {/* Pros and Cons */}
-        {(report.spondaData?.pros || report.spondaData?.cons) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-2">
-            {report.spondaData.pros && (
-              <div className="p-3.5 rounded-xl bg-navy-950/70 border border-white/10 space-y-1">
-                <span className="font-bold text-emerald-400 uppercase text-[11px] block">Pros</span>
-                <p className="text-slate-300 whitespace-pre-wrap">{report.spondaData.pros}</p>
+        {/* Pros and Cons (13px with green/red dots & counter) */}
+        {(() => {
+          const prosItems =
+            report.spondaData?.prosList?.length
+              ? report.spondaData.prosList
+              : report.spondaData?.pros
+              ? report.spondaData.pros.split(/\n|•/).map((s: string) => s.trim()).filter(Boolean)
+              : [];
+          const consItems =
+            report.spondaData?.consList?.length
+              ? report.spondaData.consList
+              : report.spondaData?.cons
+              ? report.spondaData.cons.split(/\n|•/).map((s: string) => s.trim()).filter(Boolean)
+              : [];
+          if (!prosItems.length && !consItems.length) return null;
+          return (
+            <div className="space-y-2 pt-2">
+              <div className="text-[11px] font-semibold text-slate-400">
+                {prosItems.length} pros · {consItems.length} cons
               </div>
-            )}
-            {report.spondaData.cons && (
-              <div className="p-3.5 rounded-xl bg-navy-950/70 border border-white/10 space-y-1">
-                <span className="font-bold text-amber-400 uppercase text-[11px] block">Cons</span>
-                <p className="text-slate-300 whitespace-pre-wrap">{report.spondaData.cons}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {prosItems.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-navy-950/70 border border-emerald-500/20 space-y-2">
+                    <span className="font-bold text-[#6BE88F] uppercase text-[11px] block">Pros</span>
+                    <ul className="space-y-1.5">
+                      {prosItems.map((item: string, idx: number) => (
+                        <li key={idx} className="flex items-start gap-2 text-[13px] text-slate-200 leading-snug">
+                          <span className="w-2 h-2 rounded-full bg-[#6BE88F] mt-1.5 shrink-0" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {consItems.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-navy-950/70 border border-rose-500/20 space-y-2">
+                    <span className="font-bold text-[#F05252] uppercase text-[11px] block">Cons</span>
+                    <ul className="space-y-1.5">
+                      {consItems.map((item: string, idx: number) => (
+                        <li key={idx} className="flex items-start gap-2 text-[13px] text-slate-200 leading-snug">
+                          <span className="w-2 h-2 rounded-full bg-[#F05252] mt-1.5 shrink-0" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          );
+        })()}
 
         {/* Scout Qualitative Opinion */}
         {(report.spondaData?.scoutOpinion || report.freeTextNotes) && (

@@ -41,6 +41,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Lock,
+  Maximize2,
+  Minimize2,
   Plus,
   Search,
   Sparkles,
@@ -78,15 +80,18 @@ interface TagLibraryItem {
   active: boolean;
 }
 
-const PITCH_NODES: { code: PositionCode; label: string; x: number; y: number }[] = [
-  { code: "CF", label: "CF", x: 50, y: 12 },
-  { code: "WIN", label: "WIN", x: 20, y: 26 },
-  { code: "OMF", label: "CAM", x: 50, y: 34 },
-  { code: "MF", label: "CM", x: 50, y: 50 },
-  { code: "DMF", label: "CDM", x: 50, y: 65 },
-  { code: "RB/LB", label: "FB", x: 20, y: 76 },
-  { code: "CB", label: "CB", x: 50, y: 79 },
-  { code: "GK", label: "GK", x: 50, y: 91 },
+const PITCH_NODES: { id: string; code: PositionCode; label: string; x: number; y: number }[] = [
+  { id: "ST", code: "CF", label: "Centre-Forward", x: 50, y: 14 },
+  { id: "LW", code: "WIN", label: "Left Winger", x: 20, y: 24 },
+  { id: "RW", code: "WIN", label: "Right Winger", x: 80, y: 24 },
+  { id: "CAM", code: "OMF", label: "Attacking Midfielder", x: 50, y: 36 },
+  { id: "CM", code: "MF", label: "Central Midfielder", x: 50, y: 52 },
+  { id: "CDM", code: "DMF", label: "Defensive Midfielder", x: 50, y: 66 },
+  { id: "LB", code: "RB/LB", label: "Left-Back", x: 16, y: 76 },
+  { id: "LCB", code: "CB", label: "Left Centre-Back", x: 38, y: 79 },
+  { id: "RCB", code: "CB", label: "Right Centre-Back", x: 62, y: 79 },
+  { id: "RB", code: "RB/LB", label: "Right-Back", x: 84, y: 76 },
+  { id: "GK", code: "GK", label: "Goalkeeper", x: 50, y: 92 },
 ];
 
 const STEPS = [
@@ -107,6 +112,8 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   currentUser,
 }) => {
   const [step, setStep] = useState<number>(1);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [pitchMode, setPitchMode] = useState<"best" | "secondary">("best");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [autosavedAt, setAutosavedAt] = useState<string | null>(null);
 
@@ -672,7 +679,18 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
       onClose={onClose}
       title={existingReport ? `Edit Report · ${playerName}` : `New Full Report · ${playerName || "Select Player"}`}
       description={autosavedAt ? `Autosaved ${autosavedAt} · Full report` : "Full Scout Report · 5 steps"}
-      size="xl"
+      size="screen"
+      fullscreen={isFullscreen}
+      headerActions={
+        <button
+          type="button"
+          onClick={() => setIsFullscreen((v) => !v)}
+          title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          className="rounded p-1.5 text-muted-foreground hover:bg-white/10 hover:text-white transition-colors"
+        >
+          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+        </button>
+      }
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3 w-full">
           <div className="text-[11px] text-[#8796b3] truncate max-w-[360px]">
@@ -856,34 +874,79 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
               </div>
             </div>
 
-            {/* Best & Secondary Positions + Mini Pitch */}
-            <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] flex flex-col sm:flex-row gap-4 items-center">
-              <div
-                className="w-[120px] h-[130px] rounded-[8px] border border-white/25 relative shrink-0"
-                style={{ background: "repeating-linear-gradient(0deg, #14532d 0 15px, #166534 15px 30px)" }}
-              >
-                {PITCH_NODES.map((n) => {
-                  const isBest = bestPosition === n.code;
-                  const isSec = secondaryPositions.includes(n.code);
-                  return (
-                    <button
-                      key={n.code}
-                      type="button"
-                      title={n.label}
-                      onClick={() => handlePitchClick(n.code)}
-                      style={{ left: `${n.x}%`, top: `${n.y}%` }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition-all ${
-                        isBest
-                          ? "w-4 h-4 bg-[#F4C35E] border-white shadow"
-                          : isSec
-                          ? "w-3 h-3 bg-[#6BE88F] border-white"
-                          : "w-2.5 h-2.5 bg-white/20 border-white/50 hover:bg-white/60"
-                      }`}
-                    />
-                  );
-                })}
+            {/* Best & Secondary Positions + Interactive Filter-Style Pitch */}
+            <div className="p-3.5 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] flex flex-col md:flex-row gap-5 items-center md:items-start">
+              <div className="w-full max-w-[260px] shrink-0 space-y-2">
+                <div className="flex items-center justify-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPitchMode("best")}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-colors ${
+                      pitchMode === "best"
+                        ? "bg-[#F4C35E]/20 border-[#F4C35E] text-[#F4C35E]"
+                        : "bg-[#070d1a] border-[#1c2a45] text-[#8796b3] hover:text-white"
+                    }`}
+                  >
+                    Best ({bestPosition})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPitchMode("secondary")}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-colors ${
+                      pitchMode === "secondary"
+                        ? "bg-emerald-500/20 border-emerald-400 text-emerald-300"
+                        : "bg-[#070d1a] border-[#1c2a45] text-[#8796b3] hover:text-white"
+                    }`}
+                  >
+                    Secondary ({secondaryPositions.length}/3)
+                  </button>
+                </div>
+
+                <div className="relative w-full aspect-[3/4] max-h-[340px] mx-auto rounded-xl border border-emerald-500/30 bg-gradient-to-b from-emerald-950/60 via-emerald-900/35 to-emerald-950/60 overflow-hidden select-none">
+                  <svg viewBox="0 0 300 400" className="absolute inset-0 w-full h-full pointer-events-none opacity-35">
+                    <rect x="12" y="12" width="276" height="376" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
+                    <line x1="12" y1="200" x2="288" y2="200" stroke="#6ee7b7" strokeWidth="1.5" />
+                    <circle cx="150" cy="200" r="38" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
+                    <circle cx="150" cy="200" r="2.5" fill="#6ee7b7" />
+                    <rect x="70" y="12" width="160" height="58" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
+                    <rect x="108" y="12" width="84" height="22" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
+                    <rect x="70" y="330" width="160" height="58" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
+                    <rect x="108" y="366" width="84" height="22" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
+                  </svg>
+
+                  {PITCH_NODES.map((n) => {
+                    const isBest = bestPosition === n.code;
+                    const isSec = !isBest && secondaryPositions.includes(n.code);
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        title={`${n.label} (${n.code})`}
+                        onClick={() => {
+                          if (pitchMode === "best") {
+                            setBestPosition(n.code);
+                            setSecondaryPositions((prev) => prev.filter((c) => c !== n.code));
+                          } else {
+                            handlePitchClick(n.code);
+                          }
+                        }}
+                        style={{ left: `${n.x}%`, top: `${n.y}%` }}
+                        className={`-translate-x-1/2 -translate-y-1/2 absolute w-9 h-9 rounded-full border-2 font-bold text-[10px] flex items-center justify-center transition-all ${
+                          isBest
+                            ? "bg-[#F4C35E] text-[#0a0f1c] border-white shadow-[0_0_16px_rgba(244,195,94,0.8)] scale-110 z-10"
+                            : isSec
+                            ? "bg-emerald-500 text-[#0a0f1c] border-white shadow-[0_0_14px_rgba(16,185,129,0.7)] scale-105"
+                            : "bg-[#070d1a]/85 text-slate-200 border-emerald-400/40 hover:border-emerald-300 hover:scale-105"
+                        }`}
+                      >
+                        {n.id}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex-1 space-y-2.5 w-full">
+
+              <div className="flex-1 space-y-3 w-full">
                 <div>
                   <div className="text-[11px] font-bold text-[#8796b3] uppercase mb-1.5">
                     Best Position (amber)

@@ -140,9 +140,33 @@ export async function POST(req: NextRequest) {
       spondaData,
     } = body;
 
-    const orgIdToUse = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizationId || callerOrgId)
-      ? (organizationId || callerOrgId)
-      : "00000000-0000-0000-0000-000000000000";
+    const db = supabaseAdmin as any;
+    const candidateOrg = organizationId || callerOrgId;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidateOrg || "");
+    let orgIdToUse: string | null = isUuid ? candidateOrg : null;
+
+    if (orgIdToUse) {
+      const { data: orgRow } = await db.from("organizations").select("id").eq("id", orgIdToUse).maybeSingle();
+      if (!orgRow) orgIdToUse = null;
+    }
+    if (!orgIdToUse) {
+      const { data: firstOrg } = await db.from("organizations").select("id").limit(1).maybeSingle();
+      orgIdToUse = firstOrg?.id || null;
+    }
+    if (!orgIdToUse) {
+      const { data: createdOrg, error: orgErr } = await db
+        .from("organizations")
+        .insert({ name: "HerScout Default", short_name: "HerScout", slug: "herscout-default" })
+        .select("id")
+        .single();
+      if (orgErr) {
+        console.error("Failed to create fallback organization:", orgErr);
+      }
+      orgIdToUse = createdOrg?.id || null;
+    }
+    if (!orgIdToUse) {
+      return NextResponse.json({ error: "No valid organization found to attach report." }, { status: 400 });
+    }
 
     const calculatedRating = calculateTransparentOverallRating(ratings || {});
     const finalRating = calculatedRating ?? (spondaData?.ratingStars ? spondaData.ratingStars * 2 : 7.0);
@@ -181,7 +205,6 @@ export async function POST(req: NextRequest) {
       version_history: versionHistory,
     };
 
-    const db = supabaseAdmin as any;
     const { data, error } = await db
       .from("scouting_reports")
       .insert(insertPayload)

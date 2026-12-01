@@ -1,4 +1,7 @@
+"use client";
+
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Shield } from "lucide-react";
 
 export const EscudoEquipo: React.FC<{
@@ -8,7 +11,14 @@ export const EscudoEquipo: React.FC<{
   size?: number;
   className?: string;
 }> = ({ teamId, badgeUrl, name = "", size = 20, className = "" }) => {
+  const router = useRouter();
   const [errorCount, setErrorCount] = useState(0);
+
+  const openClub = (e: React.MouseEvent) => {
+    if (!teamId) return;
+    e.stopPropagation();
+    router.push(`/clubs/${teamId}`);
+  };
 
   useEffect(() => setErrorCount(0), [badgeUrl, teamId]);
 
@@ -40,8 +50,9 @@ export const EscudoEquipo: React.FC<{
   if (!currentSrc || errorCount >= sources.length) {
     return (
       <div
+        onClick={openClub}
         style={{ width: size, height: size }}
-        className={`flex items-center justify-center rounded-full bg-secondary/80 border border-border/60 text-muted-foreground shrink-0 ${className}`}
+        className={`flex items-center justify-center rounded-full bg-secondary/80 border border-border/60 text-muted-foreground shrink-0 ${teamId ? "cursor-pointer hover:ring-1 hover:ring-white/40" : ""} ${className}`}
         title={name}
       >
         <Shield style={{ width: size * 0.65, height: size * 0.65 }} />
@@ -52,8 +63,9 @@ export const EscudoEquipo: React.FC<{
   // Todos iguales: mismo círculo claro y tamaño, tenga el escudo fondo propio (JPG) o sea transparente (PNG)
   return (
     <span
+      onClick={openClub}
       style={{ width: size, height: size, padding: Math.max(1, Math.round(size * 0.12)) }}
-      className={`inline-flex items-center justify-center rounded-full bg-white shrink-0 overflow-hidden ring-1 ring-black/10 ${className}`}
+      className={`inline-flex items-center justify-center rounded-full bg-white shrink-0 overflow-hidden ring-1 ring-black/10 ${teamId ? "cursor-pointer hover:ring-2 hover:ring-white/60" : ""} ${className}`}
       title={name}
     >
       <img

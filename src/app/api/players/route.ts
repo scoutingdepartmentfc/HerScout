@@ -371,6 +371,28 @@ export async function GET(req: NextRequest) {
           )[0];
           const p = preferOptaClub(latestRow.players);
 
+          // Pick the position with the most minutes played across the rows in scope,
+          // matching the profile page's primaryPosition logic instead of using the single latest row.
+          const minutesByPos = new Map<string, number>();
+          for (const r of playerRows) {
+            const pos = r.demarcacion || p.primary_position;
+            if (!pos) continue;
+            minutesByPos.set(pos, (minutesByPos.get(pos) || 0) + (Number(r.minutes_played) || 0));
+          }
+          let mostPlayedPosition = latestRow.demarcacion || p.primary_position || "Centrocampista";
+          let bestPosMins = -1;
+          for (const [pos, mins] of Array.from(minutesByPos.entries())) {
+            if (mins > bestPosMins) {
+              bestPosMins = mins;
+              mostPlayedPosition = pos;
+            }
+          }
+          const positionRow =
+            [...playerRows]
+              .filter((r: any) => (r.demarcacion || p.primary_position) === mostPlayedPosition)
+              .sort((a, b) => (b.perfil ? 1 : 0) - (a.perfil ? 1 : 0) || (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0))[0] ||
+            latestRow;
+
           const ea = Array.isArray(p.player_ea_ratings) ? p.player_ea_ratings[0] : p.player_ea_ratings;
           const notaFisico = (() => {
             if (ea?.pace != null && ea?.physicality != null) {
@@ -432,9 +454,9 @@ export async function GET(req: NextRequest) {
             country: p.country,
             birthDate: p.birth_date,
             photoUrl: p.fotmob_photo_url || p.photo_url,
-            position: latestRow.demarcacion || p.primary_position || "Centrocampista",
-            grupoDemarcacion: latestRow.grupo_demarcacion || p.grupo_demarcacion || "General",
-            perfil: latestRow.perfil || null,
+            position: mostPlayedPosition,
+            grupoDemarcacion: positionRow.grupo_demarcacion || p.grupo_demarcacion || "General",
+            perfil: positionRow.perfil || latestRow.perfil || null,
             shirtNumber: p.shirt_number,
             height: p.height,
             weight: p.weight,

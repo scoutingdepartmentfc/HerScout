@@ -161,7 +161,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
 
   return (
     <div
-      className="relative rounded-[12px] border border-[#1c2a45] px-4 py-2.5 flex flex-wrap items-center gap-4 fit:grid fit:grid-cols-[110px_minmax(0,0.8fr)_minmax(0,1.3fr)_minmax(0,1.1fr)_150px_auto] fit:gap-4 overflow-hidden shrink-0"
+      className="relative rounded-[12px] border border-[#1c2a45] px-4 py-2.5 flex flex-wrap items-center gap-4 fit:grid fit:grid-cols-[110px_minmax(0,1.05fr)_auto_minmax(0,1.15fr)_minmax(0,1fr)_auto] fit:gap-4 overflow-hidden shrink-0"
       style={{
         background: "linear-gradient(100deg, #3a1030 0%, #151f3d 38%, #0d172a 100%)",
       }}
@@ -212,12 +212,12 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
         )}
       </div>
 
-      {/* Identity: name, club, nationality, positions */}
-      <div className="min-w-0 flex-1 flex flex-col justify-center gap-1.5">
+      {/* Identity: name, club, nationality */}
+      <div className="min-w-0 flex-1 flex flex-col justify-center gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <h1
-              className="text-2xl fit:text-[27px] font-extrabold uppercase tracking-[0.01em] text-[#e6edf7] leading-none truncate"
+              className="text-2xl fit:text-[30px] font-extrabold uppercase tracking-[0.01em] text-[#e6edf7] leading-none truncate"
               title={player.matchName || player.name}
             >
               {player.matchName || player.name}
@@ -228,54 +228,102 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
               </span>
             )}
           </div>
-          <div className="text-[11.5px] text-[#8796b3] mt-0.5 truncate">{player.name}</div>
+          <div className="text-[12px] text-[#8796b3] mt-0.5 truncate">{player.name}</div>
         </div>
 
-        {/* Club + nationality: compact one-line rows */}
-        <div className="flex flex-col gap-[3px] min-w-0">
+        {/* Club + nationality: side-by-side cards */}
+        <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2 min-w-0">
           <div
-            className="flex items-center gap-1.5 min-w-0"
+            className="flex items-center gap-2.5 rounded-[8px] border border-[#1c2a45] bg-[#0b1426]/80 px-2.5 py-1.5 min-w-0 flex-1"
             title={`${player.teamName || "Unattached"} · ${player.leagueName || "No current league"}`}
           >
-            <span className="shrink-0 w-[20px] flex justify-center">
-              <EscudoEquipo teamId={player.teamId} badgeUrl={player.badgeUrl} name={player.teamName} size={20} />
+            <span className="shrink-0 flex justify-center">
+              <EscudoEquipo teamId={player.teamId} badgeUrl={player.badgeUrl} name={player.teamName} size={26} />
             </span>
-            <span className="text-[12px] font-bold text-[#e6edf7] truncate shrink">{player.teamName || "Unattached"}</span>
-            <span className="text-[10px] text-[#8796b3] truncate shrink-[2] min-w-0">· {player.leagueName || "No league"}</span>
+            <div className="min-w-0 leading-tight">
+              <div className="text-[12.5px] font-bold text-[#e6edf7] truncate">{player.teamName || "Unattached"}</div>
+              <div className="text-[10px] text-[#8796b3] truncate mt-[1px]">{player.leagueName || "No league"}</div>
+            </div>
           </div>
           <div
-            className="flex items-center gap-1.5 min-w-0"
+            className="flex items-center gap-2.5 rounded-[8px] border border-[#1c2a45] bg-[#0b1426]/80 px-2.5 py-1.5 min-w-0 shrink-0"
             title={`${player.country || "—"}${secondNat ? ` · 2nd: ${secondNat}` : ""}`}
           >
-            <span className="shrink-0 w-[20px] h-[14px] rounded-[2px] overflow-hidden ring-1 ring-white/20 bg-[#132145] flex items-center justify-center">
+            <span className="shrink-0 w-[28px] h-[20px] rounded-[3px] overflow-hidden ring-1 ring-white/20 bg-[#132145] flex items-center justify-center">
               {flagUrl ? (
                 <img src={flagUrl} alt={player.country || "Country"} className="w-full h-full object-cover" />
               ) : (
-                <span className="text-[9px]">🌐</span>
+                <span className="text-[10px]">🌐</span>
               )}
             </span>
-            <span className="text-[12px] font-bold text-[#e6edf7] truncate shrink">{player.country || "—"}</span>
-            {secondNat && <span className="text-[10px] text-[#8796b3] truncate shrink-[2] min-w-0">· {secondNat}</span>}
+            <div className="min-w-0 leading-tight">
+              <div className="text-[12.5px] font-bold text-[#e6edf7] truncate">{player.country || "—"}</div>
+              <div className="text-[10px] text-[#8796b3] truncate mt-[1px]">Nationality · 2nd: {secondNat || "—"}</div>
+            </div>
           </div>
         </div>
+      </div>
 
-        {/* Position chips */}
-        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
-          <span
-            className="border border-[#7166F2] bg-[#7166F2]/20 text-[#c9c4ff] rounded-full px-2 py-[2px] text-[10.5px] font-semibold truncate"
-            title={primaryBadge.fullEn}
+      {/* Mini Pitch (Campograma) + Position Pill */}
+      <div className="flex flex-col items-center gap-1.5 shrink-0">
+        <div
+          className="relative w-[150px] h-[94px] rounded-[6px] border border-white/20 shrink-0 overflow-hidden"
+          style={{
+            background: "repeating-linear-gradient(90deg, #14532d 0 15px, #166534 15px 30px)",
+          }}
+          title="Positions played"
+        >
+          <svg
+            viewBox="0 0 150 94"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            fill="none"
           >
+            {/* Halfway line & center circle */}
+            <line x1="75" y1="0" x2="75" y2="94" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+            <circle cx="75" cy="47" r="13" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
+            <circle cx="75" cy="47" r="1.2" fill="rgba(255,255,255,0.35)" />
+
+            {/* Left penalty area, 6-yard box & semicircle */}
+            <rect x="0" y="20" width="22" height="54" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
+            <rect x="0" y="34" width="8" height="26" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
+            <path d="M 22 37.25 A 12 12 0 0 1 22 56.75" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
+            <circle cx="15" cy="47" r="1" fill="rgba(255,255,255,0.35)" />
+
+            {/* Right penalty area, 6-yard box & semicircle */}
+            <rect x="128" y="20" width="22" height="54" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
+            <rect x="142" y="34" width="8" height="26" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
+            <path d="M 128 37.25 A 12 12 0 0 0 128 56.75" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
+            <circle cx="135" cy="47" r="1" fill="rgba(255,255,255,0.35)" />
+          </svg>
+
+          {secondaryCoords.map((sc, i) => (
+            <div
+              key={`${sc.pos}-${i}`}
+              style={{ left: `${sc.x}%`, top: `${sc.y}%` }}
+              title={`Secondary: ${getPositionBadge(sc.pos).fullEn}`}
+              className="absolute -translate-x-1/2 -translate-y-1/2 w-[9px] h-[9px] rounded-full bg-[#55B862] border border-white/75"
+            />
+          ))}
+          <div
+            style={{ left: `${primaryCoords.x}%`, top: `${primaryCoords.y}%` }}
+            title={`Primary: ${primaryBadge.fullEn}`}
+            className="absolute -translate-x-1/2 -translate-y-1/2 w-[12px] h-[12px] rounded-full bg-[#7166F2] border-2 border-white shadow-[0_0_8px_rgba(113,102,242,0.9)]"
+          />
+        </div>
+
+        {/* Position pill under campograma */}
+        <div
+          className="inline-flex items-center justify-center gap-1 border border-[#7166F2]/70 bg-[#7166F2]/15 text-[#c9c4ff] rounded-full px-2.5 py-[2px] text-[10.5px] font-semibold max-w-[175px] truncate"
+          title={[primaryBadge.fullEn, ...secondaryList.map((s) => getPositionBadge(s).fullEn)].join(" · ")}
+        >
+          <span className="truncate">
             {primaryBadge.code} · {primaryBadge.fullEn}
           </span>
           {secondaryList.map((secPos) => {
             const sb = getPositionBadge(secPos);
             return (
-              <span
-                key={secPos}
-                className="border border-[#55B862]/60 bg-[#55B862]/10 text-[#8fe39a] rounded-full px-2 py-[2px] text-[10.5px] shrink-0"
-                title={sb.fullEn}
-              >
-                {sb.code}
+              <span key={secPos} className="text-[#8796b3] font-medium shrink-0">
+                · {sb.code}
               </span>
             );
           })}
@@ -412,33 +460,6 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
         <div className="hidden fit:block" />
       )}
 
-      {/* Mini Pitch */}
-      <div
-        className="hidden sm:block relative w-[150px] h-[98px] rounded-[6px] border border-white/20 shrink-0 overflow-hidden"
-        style={{
-          background: "repeating-linear-gradient(90deg, #14532d 0 15px, #166534 15px 30px)",
-        }}
-        title="Positions played"
-      >
-        <div className="absolute inset-y-0 left-1/2 w-px bg-white/35" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border border-white/30" />
-        <div className="absolute inset-y-3 left-0 w-4 border-r border-y border-white/30" />
-        <div className="absolute inset-y-3 right-0 w-4 border-l border-y border-white/30" />
-
-        {secondaryCoords.map((sc, i) => (
-          <div
-            key={`${sc.pos}-${i}`}
-            style={{ left: `${sc.x}%`, top: `${sc.y}%` }}
-            title={`Secondary: ${getPositionBadge(sc.pos).fullEn}`}
-            className="absolute -translate-x-1/2 -translate-y-1/2 w-[9px] h-[9px] rounded-full bg-[#55B862] border border-white/75"
-          />
-        ))}
-        <div
-          style={{ left: `${primaryCoords.x}%`, top: `${primaryCoords.y}%` }}
-          title={`Primary: ${primaryBadge.fullEn}`}
-          className="absolute -translate-x-1/2 -translate-y-1/2 w-[12px] h-[12px] rounded-full bg-[#7166F2] border-2 border-white shadow-[0_0_8px_rgba(113,102,242,0.9)]"
-        />
-      </div>
       {/* Action Buttons */}
       <div className="flex fit:flex-col gap-1.5 shrink-0 z-10 ml-auto fit:ml-0">
         <button

@@ -160,8 +160,8 @@ export async function GET(
           match_id, team_id, competition_id, season_id, match_date, minutes_played, is_starter,
           goals, assists, xg, yellow_cards, passes_completed, passes_total, demarcacion,
           matches ( home_score, away_score, home_team_id, away_team_id, has_events, has_stats,
-            home_team:teams!home_team_id ( id, name, badge_url ),
-            away_team:teams!away_team_id ( id, name, badge_url ),
+            home_team:teams!home_team_id ( id, name, badge_url, tier ),
+            away_team:teams!away_team_id ( id, name, badge_url, tier ),
             competitions ( name, logo_url ) )
         `)
         .eq("player_id", playerId)
@@ -218,7 +218,7 @@ export async function GET(
         competition: m.competitions?.name,
         competitionLogoUrl: m.competitions?.logo_url || null,
         isHome,
-        opponent: { id: opponent?.id, name: opponent?.name, badgeUrl: opponent?.badge_url },
+        opponent: { id: opponent?.id, name: opponent?.name, badgeUrl: opponent?.badge_url, tier: opponent?.tier || null },
         goalsFor: isHome ? m.home_score : m.away_score,
         goalsAgainst: isHome ? m.away_score : m.home_score,
         minutes: r.minutes_played,

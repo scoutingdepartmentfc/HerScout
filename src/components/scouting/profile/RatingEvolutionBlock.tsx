@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ExpandableCard } from "./ExpandableCard";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
@@ -10,7 +11,7 @@ export interface RatingMatchPoint {
   matchId: string;
   competitionId?: string;
   date: string;
-  opponent?: { id?: string; name?: string; badgeUrl?: string | null };
+  opponent?: { id?: string; name?: string; badgeUrl?: string | null; tier?: string | null };
   competition?: string;
   rating: number | null;
   minutes?: number;
@@ -26,6 +27,32 @@ interface RatingEvolutionBlockProps {
 
 type RangeKey = "1m" | "3m" | "6m" | "1y" | "all";
 
+const crestSizeForTier = (tier?: string | null): number => {
+  switch (tier) {
+    case "T1":
+      return 22;
+    case "T2":
+      return 19;
+    case "T3":
+      return 17;
+    case "T4":
+      return 15;
+    default:
+      return 13;
+  }
+};
+
+const opponentBadgeSrc = (opp?: RatingMatchPoint["opponent"]): string | null => {
+  if (!opp) return null;
+  if (opp.badgeUrl) return opp.badgeUrl;
+  const isRm = opp.id === "vaikl8nl7hdr4y9jj4jyb9ey" || (opp.name || "").toLowerCase().includes("real madrid");
+  if (isRm) return "https://pgrrozynqsqcgfyrpnts.supabase.co/storage/v1/object/public/team-badges/clubs/real_madrid_transparent.png";
+  if (opp.id && !opp.id.startsWith("sd-")) {
+    return `https://omo.akamai.opta.net/image.php?secure=true&h=omo.akamai.opta.net&sport=football&entity=team&description=badges&dimensions=150&id=${opp.id}`;
+  }
+  return null;
+};
+
 export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
   matches,
   selectedCompetition,
@@ -33,6 +60,8 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
   const router = useRouter();
   const [range, setRange] = useState<RangeKey>("3m");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const chartWrapRef = useRef<HTMLDivElement | null>(null);
+  const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 900, h: 152 });
 
   const validMatches = useMemo(() => {
     return (matches || [])
@@ -81,6 +110,21 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
     return { filtered: cur, prevAvg: pAvg };
   }, [validMatches, range]);
 
+  useEffect(() => {
+    const el = chartWrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 40 && rect.height > 40) {
+        setBoxSize({ w: Math.round(rect.width), h: Math.round(rect.height) });
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [filtered.length]);
+
   const rangeAvg = useMemo(() => {
     if (!filtered.length) return null;
     return filtered.reduce((acc, m) => acc + Number(m.rating), 0) / filtered.length;
@@ -88,7 +132,7 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
 
   const delta = rangeAvg != null && prevAvg != null ? rangeAvg - prevAvg : null;
 
-  const renderChart = (W = 900, H = 152) => {
+  const renderChart = (W = boxSize.w, H = boxSize.h, scope = "inline") => {
     if (filtered.length === 0) {
       return (
         <div className="flex-1 flex flex-col items-center justify-center gap-2 text-xs text-[#8796b3]">
@@ -136,36 +180,54 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
     const labelStep = pts.length > 18 ? 4 : pts.length > 10 ? 2 : 1;
 
     return (
-      <div className="relative flex-1 min-h-0 w-full">
-        {hovered && (
-          <div
-            className="absolute z-30 pointer-events-none -translate-x-1/2 -translate-y-full bg-[#0b1329]/95 border border-[#34d399]/50 rounded-lg px-2.5 py-1.5 shadow-xl text-[11px] min-w-[165px]"
-            style={{
-              left: `${Math.max(12, Math.min(88, (hovered.x / W) * 100))}%`,
-              top: `${Math.max(20, (hovered.y / H) * 100)}%`,
-            }}
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-0.5 mb-1">
-              <span className="text-[10px] text-[#8796b3] font-mono">
-                {new Date(hovered.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" })}
-              </span>
-              <span className="font-mono font-extrabold text-xs" style={{ color: scoreColor(hovered.r, 10) }}>
-                {hovered.r.toFixed(1)}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 text-white font-medium truncate">
-              <EscudoEquipo teamId={hovered.opponent?.id} badgeUrl={hovered.opponent?.badgeUrl} name={hovered.opponent?.name} size={14} />
-              <span className="truncate">{hovered.isHome ? "vs" : "@"} {hovered.opponent?.name || "Opponent"}</span>
-            </div>
-            <div className="text-[10px] text-[#8796b3] font-mono mt-0.5">
-              {hovered.goalsFor ?? "-"}–{hovered.goalsAgainst ?? "-"} · {hovered.minutes ?? 0}&apos;
-            </div>
-          </div>
-        )}
+      <div ref={chartWrapRef} className="relative flex-1 min-h-0 w-full overflow-hidden">
+        {hovered &&
+          typeof document !== "undefined" &&
+          chartWrapRef.current &&
+          (() => {
+            const rect = chartWrapRef.current!.getBoundingClientRect();
+            const px = rect.left + (hovered.x / W) * rect.width;
+            const py = rect.top + (hovered.y / H) * rect.height;
+            const clampedX = Math.max(95, Math.min(window.innerWidth - 95, px));
+            const placeBelow = py < 90;
+            return createPortal(
+              <div
+                className="fixed z-[9999] pointer-events-none -translate-x-1/2 bg-[#0b1329]/95 border border-[#34d399]/50 rounded-lg px-2.5 py-1.5 shadow-2xl text-[11px] min-w-[165px]"
+                style={{
+                  left: `${clampedX}px`,
+                  top: placeBelow ? `${py + 16}px` : `${py - 12}px`,
+                  transform: placeBelow ? "translate(-50%, 0)" : "translate(-50%, -100%)",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-0.5 mb-1">
+                  <span className="text-[10px] text-[#8796b3] font-mono">
+                    {new Date(hovered.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" })}
+                  </span>
+                  <span className="font-mono font-extrabold text-xs" style={{ color: scoreColor(hovered.r, 10) }}>
+                    {hovered.r.toFixed(1)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-white font-medium truncate">
+                  <EscudoEquipo teamId={hovered.opponent?.id} badgeUrl={hovered.opponent?.badgeUrl} name={hovered.opponent?.name} size={14} />
+                  <span className="truncate">{hovered.isHome ? "vs" : "@"} {hovered.opponent?.name || "Opponent"}</span>
+                  {hovered.opponent?.tier && (
+                    <span className="rounded border border-white/20 px-1 py-[0.5px] font-mono text-[9px] text-[#c8d3e6] shrink-0">
+                      {hovered.opponent.tier}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] text-[#8796b3] font-mono mt-0.5">
+                  {hovered.goalsFor ?? "-"}–{hovered.goalsAgainst ?? "-"} · {hovered.minutes ?? 0}&apos;
+                </div>
+              </div>,
+              document.body
+            );
+          })()}
 
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          className="w-full h-full select-none overflow-visible"
+          preserveAspectRatio="none"
+          className="w-full h-full block select-none overflow-visible"
           onMouseLeave={() => setHoveredIdx(null)}
         >
           <defs>
@@ -199,24 +261,57 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
           <path d={areaPath} fill="url(#s1RatingGrad)" />
           <path d={path} fill="none" stroke="#34d399" strokeWidth={2.2} strokeLinecap="round" />
 
-          {pts.map((p, i) => (
-            <g
-              key={p.matchId}
-              className="cursor-pointer"
-              onMouseEnter={() => setHoveredIdx(i)}
-              onClick={() => router.push(`/matches?matchId=${p.matchId}`)}
-            >
-              <circle cx={p.x} cy={p.y} r={10} fill="transparent" />
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r={hoveredIdx === i ? 5.5 : 4}
-                fill="#0d172a"
-                stroke={scoreColor(p.r, 10)}
-                strokeWidth={2.2}
-              />
-            </g>
-          ))}
+          {pts.map((p, i) => {
+            const size = crestSizeForTier(p.opponent?.tier) + (hoveredIdx === i ? 2 : 0);
+            const r = size / 2;
+            const imgSrc = opponentBadgeSrc(p.opponent);
+            const clipId = `re-crest-${scope}-${i}-${p.matchId.replace(/[^a-zA-Z0-9]/g, "")}`;
+            return (
+              <g
+                key={p.matchId}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredIdx(i)}
+                onClick={() => router.push(`/matches?matchId=${p.matchId}`)}
+              >
+                <circle cx={p.x} cy={p.y} r={Math.max(12, r + 3)} fill="transparent" />
+                {imgSrc ? (
+                  <>
+                    <defs>
+                      <clipPath id={clipId}>
+                        <circle cx={p.x} cy={p.y} r={r - 1} />
+                      </clipPath>
+                    </defs>
+                    <circle
+                      cx={p.x}
+                      cy={p.y}
+                      r={r}
+                      fill="#ffffff"
+                      stroke={scoreColor(p.r, 10)}
+                      strokeWidth={hoveredIdx === i ? 2.2 : 1.6}
+                    />
+                    <image
+                      href={imgSrc}
+                      x={p.x - (r - 1.5)}
+                      y={p.y - (r - 1.5)}
+                      width={(r - 1.5) * 2}
+                      height={(r - 1.5) * 2}
+                      preserveAspectRatio="xMidYMid meet"
+                      clipPath={`url(#${clipId})`}
+                    />
+                  </>
+                ) : (
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={hoveredIdx === i ? 5.5 : 4}
+                    fill="#0d172a"
+                    stroke={scoreColor(p.r, 10)}
+                    strokeWidth={2.2}
+                  />
+                )}
+              </g>
+            );
+          })}
 
           {pts.map((p, i) => {
             const isFirst = i === 0;
@@ -282,9 +377,9 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
       tagTone="green"
       headerRight={controls}
       className="flex-none fit:h-[205px] land:h-auto land:flex-1 land:min-h-[150px]"
-      expandedContent={<div className="h-[360px] flex flex-col">{renderChart(900, 320)}</div>}
+      expandedContent={<div className="h-[360px] flex flex-col">{renderChart(900, 320, "modal")}</div>}
     >
-      {renderChart(900, 148)}
+      {renderChart(boxSize.w, boxSize.h, "inline")}
     </ExpandableCard>
   );
 };

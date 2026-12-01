@@ -28,6 +28,7 @@ export async function PATCH(req: NextRequest) {
   const tier = body.tier == null || body.tier === "" ? null : String(body.tier);
   if (!teamId) return NextResponse.json({ error: "teamId is required" }, { status: 400 });
   if (tier !== null && !TIERS.includes(tier)) return NextResponse.json({ error: "Invalid tier" }, { status: 400 });
+  const { data: prev } = await db.from("teams").select("tier").eq("id", teamId).maybeSingle();
   const { data, error } = await db
     .from("teams")
     .update({ tier, tier_updated_by: "Administrator", tier_updated_at: new Date().toISOString() })
@@ -35,5 +36,11 @@ export async function PATCH(req: NextRequest) {
     .select("id, name, tier, tier_updated_at")
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if ((prev?.tier ?? null) !== tier) {
+    await db
+      .from("club_tier_history")
+      .insert({ team_id: teamId, old_tier: prev?.tier ?? null, new_tier: tier, changed_by: "Administrator" })
+      .then(() => {}, () => {});
+  }
   return NextResponse.json({ team: data });
 }

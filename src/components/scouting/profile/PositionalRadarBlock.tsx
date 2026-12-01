@@ -1,17 +1,30 @@
 "use client";
 
-import React from "react";
+import React, { useId, useState } from "react";
 import { ExpandableCard } from "./ExpandableCard";
 import { scoreColor } from "@/lib/scorePalette";
-import { PositionalStatItem } from "./PositionalStatsBlock";
+
+export interface RadarStat {
+  key: string;
+  label: string;
+  shortLabel: string;
+  leaguePercentile: number | null;
+  leagueAvgPercentile?: number | null;
+}
+
+export interface CompareCandidate {
+  id: string;
+  name: string;
+  teamName: string;
+}
 
 interface PositionalRadarBlockProps {
   playerName: string;
   shortCode: string;
-  leagueName: string | null;
-  stats: PositionalStatItem[];
-  comparePlayer: { id: string; name: string; percentiles: (number | null)[] } | null;
-  compareCandidates: { id: string; name: string; teamName: string }[];
+  leagueName?: string | null;
+  stats: RadarStat[];
+  comparePlayer?: { id: string; name: string; percentiles: (number | null)[] } | null;
+  compareCandidates: CompareCandidate[];
   selectedCompareId: string;
   onSelectCompareId: (id: string) => void;
   loading?: boolean;
@@ -28,13 +41,18 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
   onSelectCompareId,
   loading = false,
 }) => {
-  const renderSvg = (width = 476, height = 340, R = 122) => {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const renderSvg = (width: number, height: number, R: number) => {
     const n = stats.length;
     if (n === 0) return null;
+
     const cx = width / 2;
-    const cy = height / 2 + 4;
+    const cy = height / 2 + 2;
+    const angleOf = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / n;
     const pt = (i: number, r: number): [number, number] => {
-      const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      const a = angleOf(i);
       return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
     };
 
@@ -51,119 +69,217 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
         ? comparePlayer.percentiles.map((v, i) => pt(i, (R * (v ?? 0)) / 100).join(",")).join(" ")
         : null;
 
+    const hovStat = hoveredIdx != null ? stats[hoveredIdx] : null;
+    const hovCmp = hoveredIdx != null && comparePlayer ? comparePlayer.percentiles[hoveredIdx] : null;
+
     return (
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-full max-h-[340px] select-none"
-      >
-        {/* Concentric grid polygons */}
-        {[0.25, 0.5, 0.75, 1].map((f) => (
-          <polygon
-            key={f}
-            points={stats.map((_, i) => pt(i, R * f).join(",")).join(" ")}
-            fill="none"
-            stroke="#1f2e4d"
-            strokeWidth={1}
-          />
-        ))}
-
-        {/* Radial spokes + Axis labels + Pxx */}
-        {stats.map((s, i) => {
-          const [x, y] = pt(i, R);
-          const [tx, ty] = pt(i, R + 26);
-          const pct = s.leaguePercentile;
-          const pctColor = pct != null ? scoreColor(pct, 100) : "#8796b3";
-          return (
-            <g key={s.key}>
-              <line x1={cx} y1={cy} x2={x} y2={y} stroke="#1f2e4d" strokeWidth={1} />
-              <text
-                x={tx}
-                y={ty - 3}
-                fill="#c8d3e6"
-                fontSize={11}
-                fontWeight={600}
-                textAnchor="middle"
-              >
-                {s.shortLabel}
-              </text>
-              <text
-                x={tx}
-                y={ty + 10}
-                fill={pctColor}
-                fontSize={10.5}
-                fontWeight={700}
-                textAnchor="middle"
-              >
-                {pct != null ? `P${pct}` : "—"}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Position average in league (dashed white) */}
-        <polygon
-          points={avgPts}
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth={1.2}
-          strokeDasharray="4 3"
-          opacity={0.7}
-        />
-
-        {/* Optional comparison player (amber) */}
-        {cmpPts && (
-          <polygon
-            points={cmpPts}
-            fill="#f5b94218"
-            stroke="#f5b942"
-            strokeWidth={1.5}
-            opacity={0.85}
-          />
+      <div className="relative w-full h-full flex items-center justify-center">
+        {hovStat && (
+          <div className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-20 rounded-md border border-[#3b6ff5]/50 bg-[#081022]/95 px-2.5 py-1 text-[10.5px] shadow-xl flex items-center gap-2.5 whitespace-nowrap">
+            <span className="font-bold text-white">{hovStat.shortLabel}</span>
+            <span className="font-mono font-extrabold" style={{ color: scoreColor(hovStat.leaguePercentile ?? 0, 100) }}>
+              {hovStat.leaguePercentile != null ? `P${hovStat.leaguePercentile}` : "—"}
+            </span>
+            <span className="text-[#8796b3] font-mono">
+              avg {hovStat.leagueAvgPercentile != null ? `P${Math.round(hovStat.leagueAvgPercentile)}` : "P50"}
+            </span>
+            {comparePlayer && (
+              <span className="text-[#f5b942] font-mono font-bold">
+                cmp {hovCmp != null ? `P${hovCmp}` : "—"}
+              </span>
+            )}
+          </div>
         )}
 
-        {/* Target Player (blue filled) */}
-        <polygon
-          points={playerPts}
-          fill="#5b8cff33"
-          stroke="#5b8cff"
-          strokeWidth={2}
-        />
-        {stats.map((s, i) => {
-          const [x, y] = pt(i, (R * (s.leaguePercentile ?? 0)) / 100);
-          return (
-            <circle
-              key={`dot-${s.key}`}
-              cx={x}
-              cy={y}
-              r={3.5}
-              fill="#5b8cff"
-              stroke="#ffffff"
-              strokeWidth={1.2}
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full h-full max-h-[305px] select-none overflow-visible"
+          onMouseLeave={() => setHoveredIdx(null)}
+        >
+          <defs>
+            <radialGradient id={`rad-bg-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#1b2d59" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#091226" stopOpacity="0.15" />
+            </radialGradient>
+            <linearGradient id={`rad-fill-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#5b8cff" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="#7166F2" stopOpacity="0.22" />
+            </linearGradient>
+            <linearGradient id={`rad-cmp-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#f5b942" stopOpacity="0.24" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.08" />
+            </linearGradient>
+            <filter id={`rad-glow-${uid}`} x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          {/* Subtle radial backdrop */}
+          <polygon
+            points={stats.map((_, i) => pt(i, R).join(",")).join(" ")}
+            fill={`url(#rad-bg-${uid})`}
+          />
+
+          {/* Concentric grid polygons + scale ticks */}
+          {[0.25, 0.5, 0.75, 1].map((f) => (
+            <g key={f}>
+              <polygon
+                points={stats.map((_, i) => pt(i, R * f).join(",")).join(" ")}
+                fill="none"
+                stroke={f === 1 ? "#2b3e66" : "#1c2b4a"}
+                strokeWidth={f === 1 ? 1.2 : 0.9}
+              />
+              {f < 1 && (
+                <text
+                  x={cx + 3}
+                  y={cy - R * f + 3}
+                  fill="#4d6085"
+                  fontSize={8}
+                  fontFamily="monospace"
+                >
+                  {Math.round(f * 100)}
+                </text>
+              )}
+            </g>
+          ))}
+
+          {/* Radial spokes + smart-anchored Axis labels */}
+          {stats.map((s, i) => {
+            const a = angleOf(i);
+            const cos = Math.cos(a);
+            const sin = Math.sin(a);
+            const [x, y] = pt(i, R);
+            const [tx, ty] = pt(i, R + 18);
+            const anchor = cos > 0.25 ? "start" : cos < -0.25 ? "end" : "middle";
+            const dyShift = sin < -0.6 ? -10 : sin > 0.6 ? 12 : 0;
+            const pct = s.leaguePercentile;
+            const pctColor = pct != null ? scoreColor(pct, 100) : "#8796b3";
+            const isHov = hoveredIdx === i;
+
+            return (
+              <g
+                key={s.key}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredIdx(i)}
+              >
+                <line
+                  x1={cx}
+                  y1={cy}
+                  x2={x}
+                  y2={y}
+                  stroke={isHov ? "#5b8cff" : "#1f2e4d"}
+                  strokeWidth={isHov ? 1.5 : 1}
+                />
+                <text
+                  x={tx}
+                  y={ty + dyShift - 3}
+                  fill={isHov ? "#ffffff" : "#e6edf7"}
+                  fontSize={13}
+                  fontWeight={700}
+                  textAnchor={anchor}
+                >
+                  {s.shortLabel}
+                </text>
+                <text
+                  x={tx}
+                  y={ty + dyShift + 12}
+                  fill={pctColor}
+                  fontSize={12.5}
+                  fontWeight={800}
+                  fontFamily="monospace"
+                  textAnchor={anchor}
+                >
+                  {pct != null ? `P${pct}` : "—"}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Position average in league (dashed white) */}
+          <polygon
+            points={avgPts}
+            fill="none"
+            stroke="#cbd5e1"
+            strokeWidth={1.2}
+            strokeDasharray="4 3"
+            opacity={0.55}
+          />
+
+          {/* Optional comparison player (amber gradient) */}
+          {cmpPts && (
+            <polygon
+              points={cmpPts}
+              fill={`url(#rad-cmp-${uid})`}
+              stroke="#f5b942"
+              strokeWidth={1.7}
+              opacity={0.9}
             />
-          );
-        })}
-      </svg>
+          )}
+
+          {/* Target Player (blue-violet gradient + glow) */}
+          <polygon
+            points={playerPts}
+            fill={`url(#rad-fill-${uid})`}
+            stroke="#60a5fa"
+            strokeWidth={2.2}
+            strokeLinejoin="round"
+            filter={`url(#rad-glow-${uid})`}
+          />
+
+          {/* Interactive vertices */}
+          {stats.map((s, i) => {
+            const [x, y] = pt(i, (R * (s.leaguePercentile ?? 0)) / 100);
+            const isHov = hoveredIdx === i;
+            const vColor = s.leaguePercentile != null ? scoreColor(s.leaguePercentile, 100) : "#5b8cff";
+            return (
+              <g
+                key={`dot-${s.key}`}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredIdx(i)}
+              >
+                <circle cx={x} cy={y} r={11} fill="transparent" />
+                {isHov && <circle cx={x} cy={y} r={7.5} fill={vColor} opacity={0.25} />}
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={isHov ? 5 : 3.6}
+                  fill="#0b1426"
+                  stroke={vColor}
+                  strokeWidth={2.2}
+                />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
     );
   };
 
   const legend = (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-[#8796b3] mt-1 shrink-0">
-      <span className="inline-flex items-center gap-1.5 text-[#e6edf7]">
-        <i className="w-2.5 h-2.5 rounded-[2px] inline-block bg-[#5b8cff]" />
-        {playerName}
+    <div className="flex flex-col items-start justify-center gap-2.5 text-[11px] text-[#8796b3] shrink-0">
+      <span className="inline-flex items-center gap-1.5 text-[#e6edf7] font-semibold">
+        <i className="w-2.5 h-2.5 rounded-[2px] inline-block bg-[#5b8cff] shrink-0" />
+        <span className="truncate max-w-[125px]" title={playerName}>{playerName}</span>
       </span>
-      <span className="inline-flex items-center gap-1.5">
-        <i className="w-2.5 h-2.5 rounded-[2px] inline-block border border-dashed border-white" />
-        {shortCode} avg {leagueName ? leagueName.split(" ").slice(0, 2).join(" ") : "League"}
+      <span className="inline-flex items-start gap-1.5 leading-tight">
+        <i className="w-2.5 h-2.5 rounded-[2px] inline-block border border-dashed border-white shrink-0 mt-0.5" />
+        <span>{shortCode} avg {leagueName ? leagueName.split(" ").slice(0, 2).join(" ") : "League"}</span>
       </span>
-      <label className="inline-flex items-center gap-1.5">
-        <i className="w-2.5 h-2.5 rounded-[2px] inline-block bg-[#f5b942]" />
+      <label className="flex flex-col gap-1 w-full">
+        <span className="inline-flex items-center gap-1.5 text-[10px] text-[#8796b3]">
+          <i className="w-2.5 h-2.5 rounded-[2px] inline-block bg-[#f5b942] shrink-0" />
+          Compare
+        </span>
         <select
           value={selectedCompareId}
           onChange={(e) => onSelectCompareId(e.target.value)}
-          className="bg-[#0b1426] border border-[#1c2a45] rounded px-1.5 py-0.5 text-[10px] text-[#e6edf7] focus:outline-none focus:border-[#f5b942] max-w-[145px]"
+          className="bg-[#0b1426] border border-[#1c2a45] rounded px-1.5 py-1 text-[10.5px] text-[#e6edf7] focus:outline-none focus:border-[#f5b942] w-full"
         >
-          <option value="">Compare with… (optional)</option>
+          <option value="">Optional…</option>
           {compareCandidates.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name} ({c.teamName})
@@ -181,8 +297,8 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
       tagTone="blue"
       className="flex-none fit:h-[404px] land:h-auto land:flex-1 land:min-h-[300px]"
       expandedContent={
-        <div className="flex flex-col items-center justify-center py-4">
-          <div className="w-full max-w-[600px]">{renderSvg(560, 420, 155)}</div>
+        <div className="flex flex-wrap items-center justify-center gap-6 py-4">
+          <div className="w-full max-w-[560px] h-[400px]">{renderSvg(560, 400, 142)}</div>
           {legend}
         </div>
       }
@@ -196,9 +312,9 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
           No percentile radar data available.
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col justify-between items-center">
-          <div className="flex-1 min-h-0 w-full flex items-center justify-center">
-            {renderSvg(476, 332, 118)}
+        <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_136px] items-center gap-2">
+          <div className="h-full min-h-0 w-full flex items-center justify-center">
+            {renderSvg(410, 305, 108)}
           </div>
           {legend}
         </div>

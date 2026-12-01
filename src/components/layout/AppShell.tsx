@@ -10,7 +10,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const fullBleed = pathname?.startsWith("/builder") || pathname?.startsWith("/matches") || pathname?.startsWith("/compare");
   const isPlayerProfile = /^\/players\/[^/]+$/.test(pathname || "");
   // Full-width pages that keep normal padding/scroll
-  const fullWidth = pathname?.startsWith("/players");
+  const fullWidth =
+    pathname?.startsWith("/players") ||
+    pathname?.startsWith("/clubs") ||
+    /^\/reports\/[^/]+$/.test(pathname || "");
 
   // Login screen: no navigation until signed in
   if (pathname === "/login") {

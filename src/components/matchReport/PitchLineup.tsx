@@ -63,7 +63,8 @@ export function PitchLineup({
 }) {
   const home = ctx.players.filter((p) => p.side === "home");
   const away = ctx.players.filter((p) => p.side === "away");
-  const tokens = [...layoutTeam(home, drafts, true), ...layoutTeam(away, drafts, false)];
+  const hasLineups = !!(ctx.match.home.formation || ctx.match.away.formation || ctx.players.some((p) => p.minutes != null));
+  const tokens = hasLineups ? [...layoutTeam(home, drafts, true), ...layoutTeam(away, drafts, false)] : [];
   const subs = ctx.players.filter((p) => !p.starter);
   const ratingOf = (p: Participant) => drafts[p.id]?.matchRating ?? (p.report ? Number(p.report.match_rating) : null);
   const sys = (p: Participant[], side: "home" | "away") => {
@@ -74,6 +75,73 @@ export function PitchLineup({
     const end = s?.systemEnd;
     return `${t.name.toUpperCase()} · ${start || "—"}${end && end !== start ? ` → ${end}` : ""}`;
   };
+
+  if (!hasLineups) {
+    const renderSquadBox = (title: string, players: Participant[]) => (
+      <div className="flex-1 min-h-0 flex flex-col rounded-[12px] border border-[#1c2a45] bg-[#0a1326]/95 overflow-hidden">
+        <div className="flex items-center justify-between px-3 py-2 border-b border-[#1c2a45] bg-[#0d1830] shrink-0">
+          <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#e6edf7] truncate">{title}</span>
+          <span className="text-[10px] font-semibold text-[#8796b3] shrink-0">{players.length} players</span>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto p-2 grid grid-cols-2 gap-1.5 content-start">
+          {players.map((p) => {
+            const isSel = p.id === selectedId;
+            const r = ratingOf(p);
+            const pos = drafts[p.id]?.positionStart || p.positionStart || "—";
+            return (
+              <button
+                key={p.id}
+                type="button"
+                disabled={!p.inDatabase}
+                onClick={() => p.inDatabase && onSelect(p.id)}
+                className={`flex items-center gap-2 rounded-[8px] border px-2 py-1.5 text-left transition-colors ${
+                  isSel
+                    ? "border-[#7166F2] bg-[#7166F2]/20"
+                    : p.inDatabase
+                      ? "border-[#1c2a45] bg-[#081022]/80 hover:border-[#3B6FF5]/60 hover:bg-[#101c38]"
+                      : "border-[#1c2a45]/50 bg-[#081022]/40 opacity-45 cursor-not-allowed"
+                }`}
+              >
+                <div className="w-7 h-7 rounded-full border border-white/15 bg-[#132145] overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-bold text-[#c8d3e6]">
+                  {p.photoUrl ? (
+                    <img src={p.photoUrl} alt={p.name} className="w-full h-full object-cover object-top" />
+                  ) : (
+                    p.shirt ?? "•"
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 leading-tight">
+                  <div className="text-[11.5px] font-semibold text-[#e6edf7] truncate">
+                    {p.shirt != null ? <span className="text-[#8796b3] mr-1">{p.shirt}</span> : null}
+                    {p.name}
+                    {p.watchlist && <span className="text-[#c9c4ff] ml-1">★</span>}
+                  </div>
+                  <div className="text-[9.5px] text-[#8796b3] truncate">{pos}</div>
+                </div>
+                {r != null && (
+                  <span
+                    className="rounded px-1.5 py-[1px] font-mono text-[10.5px] font-extrabold shrink-0"
+                    style={{ backgroundColor: scoreColor(r, 10), color: "#0A0A14" }}
+                  >
+                    {r.toFixed(1)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {players.length === 0 && (
+            <div className="col-span-2 py-6 text-center text-[11px] text-[#5a6884]">No players found for this team</div>
+          )}
+        </div>
+      </div>
+    );
+
+    return (
+      <div className="flex flex-col gap-2.5 h-full min-h-[520px]">
+        {renderSquadBox(ctx.match.home.name, home)}
+        {renderSquadBox(ctx.match.away.name, away)}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2 h-full min-h-0">

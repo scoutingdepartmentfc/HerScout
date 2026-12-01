@@ -266,6 +266,55 @@ export async function buildMatchContext(
       raw.push({ id: r.player_id, name: r.player_id, shirt: null, side, starter: !!r.is_starter, lineupCode: null });
     }
   }
+  // Matches with neither lineups nor stats: fall back to both teams' squads
+  // (resolving both Opta team IDs and Soccerdonna sd-* team IDs / fm_team_name)
+  if (!raw.length) {
+    const teamIds = new Set<string>([home.id, away.id].filter((x): x is string => !!x));
+    const teamNames = [home.name, away.name].filter((n) => n && n !== "Home" && n !== "Away");
+    const homeTeamIds = new Set<string>(home.id ? [home.id] : []);
+    const awayTeamIds = new Set<string>(away.id ? [away.id] : []);
+
+    if (teamNames.length) {
+      const { data: aliasTeams } = await db.from("teams").select("id, name").in("name", teamNames);
+      for (const t of aliasTeams || []) {
+        teamIds.add(t.id);
+        if (t.name?.toLowerCase() === home.name.toLowerCase()) homeTeamIds.add(t.id);
+        if (t.name?.toLowerCase() === away.name.toLowerCase()) awayTeamIds.add(t.id);
+      }
+    }
+
+    const orFilters: string[] = [];
+    if (teamIds.size) orFilters.push(`current_team_id.in.(${Array.from(teamIds).join(",")})`);
+    for (const n of teamNames) {
+      const safe = n.replace(/"/g, '\\"');
+      orFilters.push(`fm_team_name.eq."${safe}"`);
+    }
+
+    if (orFilters.length) {
+      const { data: squadRows } = await db
+        .from("players")
+        .select("id, name, match_name, shirt_number, primary_position, current_team_id, fm_team_name")
+        .or(orFilters.join(","))
+        .order("shirt_number", { ascending: true, nullsFirst: false })
+        .order("name", { ascending: true });
+      for (const sp of squadRows || []) {
+        if (!sp.id || seen.has(sp.id)) continue;
+        seen.add(sp.id);
+        const isHome =
+          (sp.current_team_id && homeTeamIds.has(sp.current_team_id)) ||
+          (sp.fm_team_name && sp.fm_team_name.toLowerCase() === home.name.toLowerCase());
+        const side: Side = isHome ? "home" : "away";
+        raw.push({
+          id: sp.id,
+          name: sp.match_name || sp.name,
+          shirt: num(sp.shirt_number),
+          side,
+          starter: true,
+          lineupCode: codeFromDemarcacion(sp.primary_position),
+        });
+      }
+    }
+  }
   const ids = raw.map((r) => r.id);
 
   // Everything per player, in parallel

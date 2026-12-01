@@ -504,26 +504,26 @@ export default function PlayerProfilePage() {
         />
 
         {mode === "landscape" && (
-          /* 4-column bento: everything on one screen; the last block of each column stretches so all columns end level */
-          <div className="grid grid-cols-[350px_400px_minmax(0,1.1fr)_minmax(0,0.9fr)] gap-2.5 flex-1 min-h-0">
+          /* 3-column bento: Col 1+2 share top row so Positional Stats and Positional Radar have the exact same height */
+          <div className="grid grid-cols-[minmax(640px,1.95fr)_minmax(0,1.45fr)] gap-2.5 flex-1 min-h-0">
             <div className="flex flex-col gap-2.5 min-h-0">
-              <div className="flex-1 min-h-0 overflow-y-auto rounded-[10px] [&>*]:min-h-full">{positionalBlock}</div>
-              {strengthsBlock}
+              <div className="grid grid-cols-[minmax(300px,0.9fr)_minmax(340px,1.05fr)] gap-2.5 items-stretch shrink-0">
+                <div className="shrink-0">{positionalBlock}</div>
+                <div className="min-h-0 flex flex-col [&>*]:flex-1 [&>*]:h-full">{radarBlock}</div>
+              </div>
+              <div className="grid grid-cols-[minmax(300px,0.9fr)_minmax(340px,1.05fr)] gap-2.5 flex-1 min-h-0">
+                <div className="flex flex-col gap-2.5 min-h-0">
+                  {similarBlock}
+                  {upcomingBlock}
+                </div>
+                <div className="flex flex-col min-h-0 [&>*]:flex-1">{reportBlock}</div>
+              </div>
             </div>
             <div className="flex flex-col gap-2.5 min-h-0">
-              {radarBlock}
-              {similarBlock}
-              {upcomingBlock}
-            </div>
-            <div className="flex flex-col gap-2.5 min-h-0">
-              {seasonBlock}
-              {careerBlock}
-              {ratingBlock}
-            </div>
-            <div className="flex flex-col gap-2.5 min-h-0">
-              {reportBlock}
-              {historyBlock}
-              {ntInjury}
+              <div className="min-h-0 shrink-0">{seasonBlock}</div>
+              <div className="min-h-0 shrink-0">{careerBlock}</div>
+              <div className="flex-1 min-h-[150px] flex flex-col [&>*]:flex-1 [&>*]:min-h-0">{ratingBlock}</div>
+              <div className="min-h-0 shrink-0">{ntInjury}</div>
             </div>
           </div>
         )}

@@ -8,6 +8,8 @@ import { useRouter } from "next/navigation";
 import { ShieldAlert, LogOut } from "lucide-react";
 import { ClubsManager } from "@/components/admin/ClubsManager";
 import { ClubTiersManager } from "@/components/admin/ClubTiersManager";
+import { LeagueTiersManager } from "@/components/admin/LeagueTiersManager";
+import { OptaRankingsImport } from "@/components/admin/OptaRankingsImport";
 import { TagLibraryManager } from "@/components/admin/TagLibraryManager";
 import { SoccerdonnaLeagues } from "@/components/admin/SoccerdonnaLeagues";
 import { WyscoutManualImport } from "@/components/admin/WyscoutManualImport";
@@ -49,6 +51,12 @@ export default function AdminPage() {
 
       {/* Club Tiers T1–T7 (match context, SPEC §6.7) */}
       <ClubTiersManager />
+
+      {/* League Tiers L1–L5 */}
+      <LeagueTiersManager />
+
+      {/* Opta Power Rankings CSV import */}
+      <OptaRankingsImport />
 
       {/* Club Tag Library (custom tags, weaknesses, profiles) */}
       <TagLibraryManager />

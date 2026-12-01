@@ -1,0 +1,350 @@
+import { NextRequest, NextResponse } from "next/server";
+import { supabaseAdmin } from "@/lib/supabase";
+import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
+import { getPositionGroup, normalizeClubKey } from "@/lib/clubTiers";
+import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
+import { getContractStatus } from "@/lib/scorePalette";
+
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  const db = supabaseAdmin as any;
+  if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
+
+  const clubId = params.id;
+  const canEdit = await isValidAdminToken(req.cookies.get(ADMIN_COOKIE)?.value);
+
+  try {
+    // 1. Club details
+    let team: any = null;
+    const tRes = await db
+      .from("teams")
+      .select("id, name, short_name, country, badge_url, competition_id, league_name, tier, tier_updated_by, tier_updated_at, opta_rating, opta_global_rank, opta_rating_updated_at")
+      .eq("id", clubId)
+      .maybeSingle();
+    if (tRes.error) {
+      const fb = await db
+        .from("teams")
+        .select("id, name, short_name, country, badge_url, competition_id, league_name, tier, tier_updated_by, tier_updated_at")
+        .eq("id", clubId)
+        .maybeSingle();
+      if (fb.error) throw fb.error;
+      team = fb.data;
+    } else {
+      team = tRes.data;
+    }
+    if (!team) return NextResponse.json({ error: "Club not found" }, { status: 404 });
+
+    // Competition info
+    let comp: any = null;
+    if (team.competition_id) {
+      const cRes = await db.from("competitions").select("id, name, country, logo_url, tier").eq("id", team.competition_id).maybeSingle();
+      if (!cRes.error) comp = cRes.data;
+      else {
+        const fb = await db.from("competitions").select("id, name, country, logo_url").eq("id", team.competition_id).maybeSingle();
+        comp = fb.data;
+      }
+    } else if (team.league_name) {
+      const cRes = await db.from("competitions").select("id, name, country, logo_url, tier").ilike("name", team.league_name).maybeSingle();
+      if (!cRes.error) comp = cRes.data;
+    }
+
+    // Tier history
+    const histRes = await db
+      .from("club_tier_history")
+      .select("id, old_tier, new_tier, changed_by, changed_at")
+      .eq("team_id", clubId)
+      .order("changed_at", { ascending: false })
+      .limit(15);
+    const tierHistory = histRes.error ? [] : histRes.data || [];
+
+    // 2. Squad players (match current_team_id, alias teams with same/normalized name, or fm_team_name)
+    const normClub = normalizeClubKey(team.name);
+    const { data: candidateTeams } = normClub
+      ? await db.from("teams").select("id, name").ilike("name", `%${normClub.split(" ")[0]}%`)
+      : { data: [] };
+    const aliasIds = (candidateTeams || [])
+      .filter((t: any) => t.name === team.name || (t.id.startsWith("sd-") && normalizeClubKey(t.name) === normClub))
+      .map((t: any) => t.id);
+    const allTeamIds = Array.from(new Set<string>([clubId, ...aliasIds]));
+    const orParts = [`current_team_id.in.(${allTeamIds.join(",")})`];
+    if (team.name) {
+      orParts.push(`fm_team_name.eq."${String(team.name).replace(/"/g, '\\"')}"`);
+    }
+
+    const { data: squadRaw } = await db
+      .from("players")
+      .select("id, name, match_name, country, birth_date, photo_url, fotmob_photo_url, primary_position, market_value, contract_expires")
+      .or(orParts.join(","));
+
+    const squadIds = (squadRaw || []).map((p: any) => p.id);
+
+    // Season stats + recent form for squad
+    const [seasonRows, matchScoresRes] = await Promise.all([
+      squadIds.length
+        ? fetchSeasonStatsRows(
+            db,
+            "player_id, demarcacion, nota_global, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date)",
+            (q) => q.in("player_id", squadIds)
+          )
+        : [],
+      squadIds.length
+        ? db
+            .from("player_match_scores")
+            .select("player_id, score_general, match_id, matches(match_date)")
+            .in("player_id", squadIds)
+            .order("created_at", { ascending: false })
+            .limit(squadIds.length * 6)
+        : { data: [] },
+    ]);
+
+    const statsByPlayer = new Map<string, any[]>();
+    for (const r of seasonRows || []) {
+      const arr = statsByPlayer.get(r.player_id) || [];
+      arr.push(r);
+      statsByPlayer.set(r.player_id, arr);
+    }
+
+    const formByPlayer = new Map<string, number[]>();
+    for (const ms of matchScoresRes.data || []) {
+      const arr = formByPlayer.get(ms.player_id) || [];
+      if (arr.length < 5 && ms.score_general != null) {
+        arr.push(Number(ms.score_general));
+        formByPlayer.set(ms.player_id, arr);
+      }
+    }
+
+    const squad = (squadRaw || []).map((p: any) => {
+      const rows = (statsByPlayer.get(p.id) || []).sort((a, b) =>
+        String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || ""))
+      );
+      // Most-played position across rows
+      const minsByPos = new Map<string, number>();
+      let ovrSum = 0;
+      let ovrMins = 0;
+      let mp = 0;
+      let min = 0;
+      let gls = 0;
+      const latestSeasonName = rows[0]?.seasons?.name || null;
+      for (const r of rows) {
+        const pos = r.demarcacion || p.primary_position;
+        if (pos) minsByPos.set(pos, (minsByPos.get(pos) || 0) + (Number(r.minutes_played) || 0));
+        if (!latestSeasonName || r.seasons?.name === latestSeasonName) {
+          mp += Number(r.matches_played) || 0;
+          const m = Number(r.minutes_played) || 0;
+          min += m;
+          gls += Math.round(((Number(r.goals_p90) || 0) * m) / 90);
+          if (Number(r.nota_global) > 0) {
+            ovrSum += Number(r.nota_global) * Math.max(1, m);
+            ovrMins += Math.max(1, m);
+          }
+        }
+      }
+      let bestPos = p.primary_position || "Midfielder";
+      let bestMins = -1;
+      for (const [pos, m] of Array.from(minsByPos.entries())) {
+        if (m > bestMins) {
+          bestMins = m;
+          bestPos = pos;
+        }
+      }
+      const posRow = rows.find((r) => (r.demarcacion || p.primary_position) === bestPos && r.radar_data?.perfil) || rows[0];
+      const ovr = ovrMins > 0 ? Math.round(ovrSum / ovrMins) : null;
+      const age = p.birth_date
+        ? Math.floor((Date.now() - new Date(p.birth_date).getTime()) / (365.25 * 24 * 3600 * 1000))
+        : null;
+      const contractInfo = getContractStatus(p.contract_expires);
+
+      return {
+        id: p.id,
+        name: p.name,
+        matchName: p.match_name || p.name,
+        country: p.country || null,
+        age,
+        photoUrl: p.fotmob_photo_url || p.photo_url || null,
+        position: bestPos,
+        positionalProfile: posRow?.radar_data?.perfil || null,
+        positionGroup: getPositionGroup(bestPos),
+        ovr,
+        marketValue: p.market_value != null ? Number(p.market_value) : null,
+        contractUntil: p.contract_expires || null,
+        monthsLeft: contractInfo.monthsLeft,
+        matchesPlayed: mp || null,
+        minutesPlayed: min || null,
+        goals: gls,
+        form: (formByPlayer.get(p.id) || []).reverse(),
+      };
+    });
+
+    // KPIs
+    const ages = squad.map((s: any) => s.age).filter((x: any): x is number => x != null);
+    const ovrs = squad.map((s: any) => s.ovr).filter((x: any): x is number => x != null);
+    const squadValue = squad.reduce((sum: number, s: any) => sum + (s.marketValue || 0), 0);
+    const contractsExpiring12m = squad.filter((s: any) => s.monthsLeft != null && s.monthsLeft < 12).length;
+
+    // 3. Club matches (recent & upcoming)
+    const { data: matchesRaw } = await db
+      .from("matches")
+      .select(
+        `id, match_date, status, week, venue_name, home_score, away_score,
+         competitions(name),
+         home_team:teams!home_team_id(id, name, badge_url),
+         away_team:teams!away_team_id(id, name, badge_url)`
+      )
+      .or(`home_team_id.in.(${allTeamIds.join(",")}),away_team_id.in.(${allTeamIds.join(",")})`)
+      .order("match_date", { ascending: false })
+      .limit(30);
+
+    const stadium =
+      (matchesRaw || []).find((m: any) => m.home_team?.id && allTeamIds.includes(m.home_team.id) && m.venue_name)?.venue_name ||
+      null;
+
+    // 4. Recommended players for this club's tier (7c)
+    let recommended: any[] = [];
+    if (team.tier) {
+      const { data: reports } = await db
+        .from("scouting_reports")
+        .select("id, player_id, created_at, recommendation, sponda_data, author_name")
+        .order("created_at", { ascending: false })
+        .limit(500);
+
+      // Keep latest report per player outside this club
+      const latestByPlayer = new Map<string, any>();
+      const squadSet = new Set<string>(squadIds);
+      for (const r of reports || []) {
+        if (!r.player_id || squadSet.has(r.player_id) || latestByPlayer.has(r.player_id)) continue;
+        const sp = r.sponda_data || {};
+        const fitNow = sp.tierNow === team.tier;
+        const fitAlso = Array.isArray(sp.tierAlso) && sp.tierAlso.includes(team.tier);
+        const fitPotential = sp.tierPotential === team.tier;
+        if (!fitNow && !fitAlso && !fitPotential) continue;
+        latestByPlayer.set(r.player_id, {
+          ...r,
+          fit: fitNow ? "Now" : fitAlso ? "Can also play" : "Potential",
+        });
+      }
+
+      const recIds = Array.from(latestByPlayer.keys());
+      if (recIds.length) {
+        const [{ data: recPlayers }, recSeasonRows] = await Promise.all([
+          db
+            .from("players")
+            .select(
+              "id, name, match_name, country, birth_date, photo_url, fotmob_photo_url, primary_position, market_value, contract_expires, current_team_id, fm_team_name, teams:current_team_id(id, name, badge_url, competition_id, league_name)"
+            )
+            .in("id", recIds),
+          fetchSeasonStatsRows(
+            db,
+            "player_id, demarcacion, nota_global, minutes_played, radar_data, seasons(start_date)",
+            (q) => q.in("player_id", recIds).gt("nota_global", 0)
+          ),
+        ]);
+
+        // Load competitions to map fromLeagueTier
+        let allComps: any[] = [];
+        const cRes = await db.from("competitions").select("id, name, tier");
+        if (!cRes.error) allComps = cRes.data || [];
+        const compTierById = new Map<string, string>(allComps.filter((c) => c.tier).map((c) => [c.id, c.tier]));
+        const compTierByName = new Map<string, string>(
+          allComps.filter((c) => c.tier && c.name).map((c) => [c.name.toLowerCase(), c.tier])
+        );
+
+        const recStatMap = new Map<string, { ovr: number | null; perfil: string | null }>();
+        for (const r of recSeasonRows || []) {
+          if (!recStatMap.has(r.player_id)) {
+            recStatMap.set(r.player_id, {
+              ovr: r.nota_global != null ? Math.round(Number(r.nota_global)) : null,
+              perfil: r.radar_data?.perfil || null,
+            });
+          }
+        }
+
+        recommended = (recPlayers || []).map((rp: any) => {
+          const rep = latestByPlayer.get(rp.id);
+          const sp = rep.sponda_data || {};
+          const st = recStatMap.get(rp.id);
+          const age = rp.birth_date
+            ? Math.floor((Date.now() - new Date(rp.birth_date).getTime()) / (365.25 * 24 * 3600 * 1000))
+            : null;
+          const cStatus = getContractStatus(rp.contract_expires);
+          const fromLeagueTier =
+            (rp.teams?.competition_id ? compTierById.get(rp.teams.competition_id) : null) ||
+            (rp.teams?.league_name ? compTierByName.get(rp.teams.league_name.toLowerCase()) : null) ||
+            null;
+          const decisionRaw = sp.scoutDecision || (rep.recommendation === "sign_tier_a" ? "Sign" : rep.recommendation === "pass" ? "Decline" : "Follow");
+
+          return {
+            id: rp.id,
+            name: rp.name,
+            matchName: rp.match_name || rp.name,
+            country: rp.country || null,
+            age,
+            photoUrl: rp.fotmob_photo_url || rp.photo_url || null,
+            clubId: rp.teams?.id || null,
+            clubName: rp.fm_team_name || rp.teams?.name || "Unattached",
+            clubBadgeUrl: rp.teams?.badge_url || null,
+            fromLeagueTier,
+            toLeagueTier: comp?.tier || null,
+            position: rp.primary_position || "Midfielder",
+            positionalProfile: st?.perfil || sp.positionalProfiles?.[0] || null,
+            positionGroup: getPositionGroup(rp.primary_position),
+            ovr: st?.ovr ?? null,
+            fit: rep.fit,
+            marketValue: rp.market_value != null ? Number(rp.market_value) : null,
+            contractUntil: rp.contract_expires || null,
+            monthsLeft: cStatus.monthsLeft,
+            lastReport: {
+              id: rep.id,
+              decision: decisionRaw.replace(/^To\s+/i, ""),
+              date: rep.created_at,
+              scoutName: sp.scoutName || rep.author_name || "Scout",
+            },
+          };
+        });
+      }
+    }
+
+    return NextResponse.json({
+      club: {
+        id: team.id,
+        name: team.name,
+        shortName: team.short_name || null,
+        country: team.country || comp?.country || null,
+        badgeUrl: team.badge_url || null,
+        leagueId: comp?.id || team.competition_id || null,
+        leagueName: comp?.name || team.league_name || null,
+        leagueTier: comp?.tier || null,
+        leaguePosition: null,
+        stadium,
+        tier: team.tier || null,
+        tierUpdatedBy: team.tier_updated_by || null,
+        tierUpdatedAt: team.tier_updated_at || null,
+        optaRating: team.opta_rating != null ? Number(team.opta_rating) : null,
+        optaGlobalRank: team.opta_global_rank != null ? Number(team.opta_global_rank) : null,
+        optaRatingUpdatedAt: team.opta_rating_updated_at || null,
+      },
+      tierHistory,
+      kpis: {
+        squadCount: squad.length,
+        avgAge: ages.length ? Number((ages.reduce((a: number, b: number) => a + b, 0) / ages.length).toFixed(1)) : null,
+        avgOvr: ovrs.length ? Math.round(ovrs.reduce((a: number, b: number) => a + b, 0) / ovrs.length) : null,
+        squadValue,
+        contractsExpiring12m,
+      },
+      squad,
+      matches: (matchesRaw || []).map((m: any) => ({
+        id: m.id,
+        date: m.match_date,
+        status: m.status,
+        week: m.week,
+        competition: m.competitions?.name || null,
+        home: m.home_team,
+        away: m.away_team,
+        homeScore: m.home_score,
+        awayScore: m.away_score,
+      })),
+      recommended,
+      canEdit,
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || "Failed to load club" }, { status: 500 });
+  }
+}

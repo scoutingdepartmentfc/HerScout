@@ -54,6 +54,14 @@ export default function MatchReportPage() {
       setDrafts(Object.fromEntries(c.players.map((p) => [p.id, draftFrom(p)])));
       setMatchNote(c.matchNote || "");
       setMode(c.attendance?.mode || c.assignmentMode || "live");
+      const explicitMode = search?.get("mode");
+      if (explicitMode !== "pitch") {
+        const hasLineups = !!(c.match.home.formation || c.match.away.formation || c.players.some((p) => p.minutes != null));
+        const hasExistingReports = c.players.some((p) => !!p.report);
+        if (!hasLineups || hasExistingReports) {
+          setView("list");
+        }
+      }
     } catch (e: any) {
       setError(e.message || "Failed to load match");
     } finally {

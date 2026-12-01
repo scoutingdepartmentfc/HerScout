@@ -61,7 +61,7 @@ export default function AdminPage() {
       {/* Club Tag Library (custom tags, weaknesses, profiles) */}
       <TagLibraryManager />
 
-      {/* Players: Soccerdonna leagues to download (with FotMob photos) */}
+      {/* Players: Soccerdonna & Opta leagues to download */}
       <SoccerdonnaLeagues />
 
       {/* Manual league import from local Wyscout Excel */}

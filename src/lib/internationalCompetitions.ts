@@ -14,6 +14,7 @@ export const INTERNATIONAL_COMPETITIONS: { id: string; name: string; region: str
   { id: "8dxigebf8ankjp0ncupwte0b8", name: "OFC Women's Champions League", region: "Oceanía" },
   { id: "43029a6fvhou87zehkd5u8fyt", name: "UEFA Women's Championship", region: "Selecciones · Europa" },
   { id: "9mr92dlx7ryaxhi07sgt90ish", name: "UEFA U19 Championship Women", region: "Selecciones · Europa" },
+  { id: "dvtl8sf1262pd2aqgu641qa7u", name: "Friendlies Women", region: "Selecciones · Mundial" },
 ];
 
 export const INTERNATIONAL_IDS = new Set(INTERNATIONAL_COMPETITIONS.map((c) => c.id));

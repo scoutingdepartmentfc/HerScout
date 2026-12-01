@@ -88,6 +88,7 @@ COMPETICIONES_SELECCIONES = {
     '4x9xyyv419q82evpbl37j77gt': "FIFA U17 Women's World Cup",
     'dcgbs1vkp9y3y31li7s95i51f': "FIFA U20 Women's World Cup",
     '14bdhdgyjd4pqapxjhfq267ge': "CAF Women's Africa Cup of Nations",
+    'dvtl8sf1262pd2aqgu641qa7u': "Friendlies Women",
 }
 COMPETICIONES_INTERNACIONALES.update(COMPETICIONES_SELECCIONES)
 # Regiones de opta_catalog.country que no son un país (competición internacional)

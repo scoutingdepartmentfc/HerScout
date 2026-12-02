@@ -1474,23 +1474,41 @@ function BuilderContent() {
             <button onClick={() => setSelected(null)} className="absolute top-3 right-3 p-1 rounded-full text-slate-400 hover:text-white hover:bg-white/10" aria-label="Close">
               <X className="w-5 h-5" />
             </button>
-            <div className="shrink-0">
-              <CromoJugador
-                j={{
-                  name: sp.name,
-                  photo_url: sp.photoUrl,
-                  country: sp.country,
-                  team_id: sp.teamId,
-                  team_name: sp.teamName,
-                  badge_url: sp.badgeUrl,
-                  league_name: sp.leagueName,
-                  league_logo_url: sp.leagueLogoUrl,
-                  demarcacion: sp.position,
-                  score_general: sp.notaGlobal,
-                  trend: sp.trend,
-                }}
-                size="md"
-              />
+            <div className="shrink-0 w-[180px] bg-[#0C0C0C] border border-[var(--panel-border)] overflow-hidden">
+              <div className="px-2.5 py-1.5 border-b border-[var(--rule)] flex items-baseline justify-between leading-none">
+                <span
+                  className="font-score text-lg font-bold"
+                  style={{
+                    color:
+                      sp.notaGlobal != null
+                        ? scoreColor(sp.notaGlobal > 10 ? sp.notaGlobal : sp.notaGlobal * 10, 100)
+                        : "var(--text-muted)",
+                  }}
+                >
+                  {sp.notaGlobal != null ? Math.round(sp.notaGlobal > 10 ? sp.notaGlobal : sp.notaGlobal * 10) : "—"}
+                </span>
+                <span className="font-mono text-[9.5px] uppercase text-[var(--text-muted)]">
+                  {sp.position || role || "—"}
+                </span>
+              </div>
+              <div className="relative aspect-[4/5] bg-[#1B1B1A] overflow-hidden">
+                {sp.photoUrl ? (
+                  <img
+                    src={sp.photoUrl}
+                    alt={sp.name}
+                    className="w-full h-full object-cover object-top mono-photo"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center font-display text-5xl font-bold text-[var(--text-dim)]">
+                    {(sp.matchName || sp.name || "?").slice(0, 1)}
+                  </div>
+                )}
+              </div>
+              <div className="p-2.5 border-t border-[var(--rule)] flex items-center gap-1.5 font-mono text-[9.5px] uppercase text-[var(--text-muted)]">
+                {sp.country && <Bandera country={sp.country} size="xs" className="shrink-0" />}
+                <EscudoEquipo teamId={sp.teamId} badgeUrl={sp.badgeUrl} name={sp.teamName} size={14} />
+                <span className="truncate">{sp.teamName}</span>
+              </div>
             </div>
             <div className="w-full flex-1 space-y-3">
               <div className="pr-6">
@@ -1524,14 +1542,19 @@ function BuilderContent() {
               )}
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {[
-                  ["Attack", sp.notaAtaque, "text-emerald-400"],
-                  ["Build-Up", sp.notaConstruccion, "text-sky-400"],
-                  ["Defense", sp.notaDefensa, "text-indigo-400"],
-                  ["Physical EA", sp.notaFisico, "text-amber-400"],
-                ].map(([label, v, cls]) => (
-                  <div key={label as string} className="p-2 rounded bg-white/5 border border-white/5">
-                    <span className="text-[10px] text-slate-400 block uppercase">{label}</span>
-                    <span className={`text-base font-bold ${cls}`}>{v != null ? Number(v).toFixed(1) : "—"}</span>
+                  ["Attack", sp.notaAtaque],
+                  ["Build-Up", sp.notaConstruccion],
+                  ["Defense", sp.notaDefensa],
+                  ["Physical EA", sp.notaFisico],
+                ].map(([label, v]) => (
+                  <div key={label as string} className="p-2.5 bg-[#0C0C0C] border border-[var(--panel-border)]">
+                    <span className="font-mono text-[9px] text-[var(--text-dim)] block uppercase tracking-[0.1em]">{label}</span>
+                    <span
+                      className="font-score text-base font-bold mt-0.5 block"
+                      style={{ color: v != null ? scoreColor(Number(v), 100) : "var(--text-dim)" }}
+                    >
+                      {v != null ? Number(v).toFixed(1) : "—"}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -1580,9 +1603,9 @@ function BuilderContent() {
               </label>
               <Link
                 href={`/players/${sp.id}`}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5  bg-[var(--paper)] hover:opacity-90 text-[var(--ink)] font-bold text-xs transition-colors shadow-lg shadow-emerald-500/20"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--paper)] hover:opacity-90 text-[var(--ink)] font-mono font-bold text-[10.5px] uppercase tracking-[0.1em] transition-opacity"
               >
-                <Eye className="w-4 h-4" />
+                <Eye className="w-3.5 h-3.5" />
                 <span>View Full Scouting Dossier</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </Link>

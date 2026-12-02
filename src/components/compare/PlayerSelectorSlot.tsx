@@ -41,7 +41,7 @@ export const PlayerSelectorSlot: React.FC<PlayerSelectorSlotProps> = ({
       <button
         type="button"
         onClick={onOpenSearch}
-        className="flex-1 min-w-[220px] h-[106px] rounded-2xl border-2 border-dashed border-white/15 hover:border-primary/50 hover:bg-white/[0.02] flex flex-col items-center justify-center gap-2 transition-all group"
+        className="flex-1 min-w-[220px] h-[106px]  border-2 border-dashed border-white/15 hover:border-primary/50 hover:bg-white/[0.02] flex flex-col items-center justify-center gap-2 transition-all group"
       >
         <div
           style={{ borderColor: color, color }}
@@ -65,7 +65,7 @@ export const PlayerSelectorSlot: React.FC<PlayerSelectorSlotProps> = ({
         borderColor: `${color}40`,
         background: `radial-gradient(circle at top right, ${color}12, #070e1e 80%)`,
       }}
-      className="flex-1 min-w-[240px] h-[106px] rounded-2xl border p-3 flex items-center justify-between gap-3 shadow-lg relative group transition-all"
+      className="flex-1 min-w-[240px] h-[106px]  border p-3 flex items-center justify-between gap-3 shadow-lg relative group transition-all"
     >
       {/* Player photo / avatar */}
       <div className="flex items-center gap-3 min-w-0">

@@ -1471,7 +1471,7 @@ function PlayersDirectoryContent() {
                       <TableRow key={player.id} className="h-[58px] hover:bg-[var(--hi)]/60 transition-colors">
                         <TableCell className="py-2 pl-2 pr-2">
                           <Link href={`/players/${player.id}`} className="flex items-center gap-3 group">
-                            <div className="relative w-10 h-10 rounded-full bg-[var(--panel)] border border-[#3A3A38] flex items-center justify-center overflow-hidden shrink-0">
+                            <div className="relative w-[52px] h-[52px] -my-1.5 rounded-full bg-[var(--panel)] border border-[#3A3A38] flex items-center justify-center overflow-hidden shrink-0">
                               {player.photoUrl ? (
                                 <img
                                   src={player.photoUrl}

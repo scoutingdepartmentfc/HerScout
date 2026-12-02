@@ -99,7 +99,7 @@ export const StadiumPitch: React.FC<StadiumPitchProps> = ({
 
   const pitch = (style?: React.CSSProperties) => (
     <div
-      className={`relative overflow-hidden rounded-2xl border-2 border-emerald-500/30 bg-[#06190f] shadow-2xl flex flex-col ${fit ? "" : "w-full"}`}
+      className={`relative overflow-hidden border border-[var(--panel-border)] bg-[#0C0C0C] flex flex-col ${fit ? "" : "w-full"}`}
       style={style}
     >
       <PitchMarkings horizontal={horizontal} />
@@ -134,16 +134,15 @@ export const StadiumPitch: React.FC<StadiumPitchProps> = ({
 
 /** Grass and FIFA-style markings, drawn in % so they follow any size. */
 function PitchMarkings({ horizontal }: { horizontal: boolean }) {
-  const ln = "border-white/30";
+  const ln = "border-[#222220]";
   return (
     <div
       className="absolute inset-0 pointer-events-none"
       style={{
-        background: `radial-gradient(ellipse at 50% 50%, rgba(16, 185, 129, 0.16) 0%, transparent 70%),
-          repeating-linear-gradient(${horizontal ? "90deg" : "0deg"}, #134e2f 0 6.25%, #0f3f26 6.25% 12.5%)`,
+        background: `repeating-linear-gradient(${horizontal ? "90deg" : "0deg"}, #0E0E0D 0 6.25%, #0B0B0A 6.25% 12.5%)`,
       }}
     >
-      <div className={`absolute inset-2 sm:inset-3 border-2 ${ln} rounded-md`}>
+      <div className={`absolute inset-2 sm:inset-3 border ${ln}`}>
         {horizontal ? (
           <div className={`absolute inset-y-0 left-1/2 -translate-x-1/2 border-l-2 ${ln}`} />
         ) : (
@@ -154,16 +153,16 @@ function PitchMarkings({ horizontal }: { horizontal: boolean }) {
             horizontal ? "h-[30.5%]" : "w-[30.5%]"
           }`}
         />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white/40" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#262624]" />
         {horizontal ? (
           <>
             <div className={`absolute left-0 top-1/2 -translate-y-1/2 h-[67%] w-[16.5%] border-2 border-l-0 ${ln}`}>
               <div className={`absolute left-0 top-1/2 -translate-y-1/2 h-[45%] w-[33%] border-2 border-l-0 ${ln}`} />
-              <div className="absolute left-[67%] top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-white/45" />
+              <div className="absolute left-[67%] top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#262624]" />
             </div>
             <div className={`absolute right-0 top-1/2 -translate-y-1/2 h-[67%] w-[16.5%] border-2 border-r-0 ${ln}`}>
               <div className={`absolute right-0 top-1/2 -translate-y-1/2 h-[45%] w-[33%] border-2 border-r-0 ${ln}`} />
-              <div className="absolute right-[67%] top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-white/45" />
+              <div className="absolute right-[67%] top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#262624]" />
             </div>
           </>
         ) : (

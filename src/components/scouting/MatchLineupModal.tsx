@@ -154,10 +154,10 @@ function PlayerToken({
       }`}
     >
       <div className="relative">
-        <div className="h-8 w-8 overflow-hidden rounded-full border-2 border-white/80 bg-slate-800 shadow-lg shadow-black/50 group-hover/token:border-primary sm:h-10 sm:w-10">
+        <div className="h-7 w-7 overflow-hidden rounded-full border border-white/75 bg-[#1B1B1A] shadow-lg shadow-black/50 group-hover/token:border-[var(--paper)] sm:h-8 sm:w-8">
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={photo} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover object-top" />
+            <img src={photo} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover object-top mono-photo" />
           ) : (
             <PlayerSilhouette className="h-full w-full p-1 text-slate-500" />
           )}
@@ -190,7 +190,7 @@ function PlayerToken({
       </div>
       <span
         style={{ fontFamily: "var(--font-barlow-condensed), ui-sans-serif, system-ui" }}
-        className="max-w-[74px] sm:max-w-[84px] text-center break-words rounded bg-black/70 px-1 py-[1px] text-[10px] font-black uppercase tracking-wide leading-[1.05] text-white sm:text-[11px]"
+        className="max-w-[68px] sm:max-w-[76px] text-center break-words rounded bg-black/75 px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide leading-[1.05] text-white sm:text-[9.5px]"
       >
         {p.name}
         {p.captain ? " (C)" : ""}
@@ -275,7 +275,7 @@ export function MatchLineupModal({
         <div className="-mt-1 mb-3 flex justify-end">
           <Link
             href={`/matches/${encodeURIComponent(match.id)}/report`}
-            className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#3B6FF5] px-3 py-1.5 text-[11.5px] font-bold uppercase tracking-[0.06em] text-white hover:bg-[#5B8CFF]"
+            className="inline-flex items-center gap-1.5 bg-[var(--paper)] px-3.5 py-1.5 font-mono text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--ink)] hover:opacity-90"
           >
             <ClipboardList className="h-3.5 w-3.5" /> Match report
           </Link>
@@ -295,8 +295,8 @@ export function MatchLineupModal({
           : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_290px_minmax(0,1fr)] items-start"
         }>
           {/* Match Events: left when pitch is shown, center when tables are shown */}
-          <div className={`rounded-xl border border-white/10 bg-navy-950/60 p-3.5 max-h-[calc(100vh-12rem)] overflow-y-auto ${hasFormation ? "" : "lg:order-2"}`}>
-            <h4 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-400">Match events</h4>
+          <div className={`pn p-4 max-h-[calc(100vh-12rem)] overflow-y-auto ${hasFormation ? "" : "lg:order-2"}`}>
+            <h4 className="mb-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">MATCH EVENTS</h4>
             {timeline.length > 0 ? (
               <ul className="space-y-2 text-[13px] leading-snug">
                 {timeline.map((e, i) => (
@@ -336,17 +336,15 @@ export function MatchLineupModal({
           {hasFormation ? (
           <div className="mx-auto w-full max-w-[540px]">
             <TeamHeader team={match.away} formation={l.away?.formation} />
-            <div className="relative my-1.5 aspect-[68/102] max-h-[calc(100vh-11rem)] w-full overflow-hidden rounded-xl border border-white/20 bg-gradient-to-b from-emerald-800 via-emerald-700 to-emerald-800 shadow-inner">
-              {/* stripes */}
-              <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(255,255,255,0.04)_0,rgba(255,255,255,0.04)_7.14%,transparent_7.14%,transparent_14.28%)]" />
+            <div className="relative my-1.5 aspect-[68/102] max-h-[calc(100vh-11rem)] w-full overflow-hidden border border-[var(--panel-border)] bg-[#0C0C0C]">
               {/* markings */}
-              <div className="absolute inset-[3%] rounded-sm border-2 border-white/40" />
-              <div className="absolute left-[3%] right-[3%] top-1/2 border-t-2 border-white/40" />
-              <div className="absolute left-1/2 top-1/2 h-[18%] w-[26%] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/40" />
-              <div className="absolute left-1/2 top-[3%] h-[15%] w-[46%] -translate-x-1/2 border-2 border-t-0 border-white/40" />
-              <div className="absolute bottom-[3%] left-1/2 h-[15%] w-[46%] -translate-x-1/2 border-2 border-b-0 border-white/40" />
-              <div className="absolute left-1/2 top-[3%] h-[6%] w-[20%] -translate-x-1/2 border-2 border-t-0 border-white/40" />
-              <div className="absolute bottom-[3%] left-1/2 h-[6%] w-[20%] -translate-x-1/2 border-2 border-b-0 border-white/40" />
+              <div className="absolute inset-[3%] border border-[#262624]" />
+              <div className="absolute left-[3%] right-[3%] top-1/2 border-t border-[#262624]" />
+              <div className="absolute left-1/2 top-1/2 h-[18%] w-[26%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#262624]" />
+              <div className="absolute left-1/2 top-[3%] h-[15%] w-[46%] -translate-x-1/2 border border-t-0 border-[#262624]" />
+              <div className="absolute bottom-[3%] left-1/2 h-[15%] w-[46%] -translate-x-1/2 border border-b-0 border-[#262624]" />
+              <div className="absolute left-1/2 top-[3%] h-[6%] w-[20%] -translate-x-1/2 border border-t-0 border-[#262624]" />
+              <div className="absolute bottom-[3%] left-1/2 h-[6%] w-[20%] -translate-x-1/2 border border-b-0 border-[#262624]" />
 
               {(["home", "away"] as const).map((side) =>
                 l[side]

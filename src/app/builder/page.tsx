@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { StadiumPitch, EmptyPitchSlot, PitchScaleContext, usePitchScale } from "@/components/builder/StadiumPitch";
 import { PitchCard } from "@/components/builder/PitchCard";
+import { scoreColor } from "@/lib/scorePalette";
+import { Bandera } from "@/components/scouting/Bandera";
+import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { MultiSelectFilter } from "@/components/builder/MultiSelectFilter";
 import { RangeSlider } from "@/components/builder/RangeSlider";
 import { CromoJugador } from "@/components/scouting/CromoJugador";
@@ -99,7 +102,7 @@ function shortPlayerName(name: string): string {
   if (first.length <= 2 && first.endsWith(".")) return parts.join(" ");
   return `${first[0]}. ${parts.slice(1).join(" ")}`;
 }
-const LIST_ROW_H = 48;
+const LIST_ROW_H = 58;
 /** Filas visibles de cada lista (las 10 se ven desplazándose dentro de la lista) */
 const LIST_VISIBLE_ROWS = 5;
 const LIST_H = LIST_VISIBLE_ROWS * LIST_ROW_H + 12;
@@ -933,7 +936,7 @@ function BuilderContent() {
 
   /* ───── Render ───── */
   const filtersPanel = (
-    <div className="w-full h-full min-h-0 bg-[#0b1322]/95 border border-white/10 rounded-2xl shadow-xl overflow-hidden flex flex-col">
+    <div className="w-full h-full min-h-0 bg-[#131312] border border-white/10  shadow-xl overflow-hidden flex flex-col">
       {/* Pestañas de alcance */}
       <div className="p-3 border-b border-white/10 bg-gradient-to-b from-white/[0.03] to-transparent">
         <div className="flex items-center justify-between mb-2.5">
@@ -941,7 +944,7 @@ function BuilderContent() {
             <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
             Filters
             {totalActive > 0 && (
-              <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-[10px] tabular-nums">{totalActive}</span>
+              <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[var(--text)] text-[10px] tabular-nums">{totalActive}</span>
             )}
           </div>
           {totalActive > 0 && (
@@ -1027,7 +1030,7 @@ function BuilderContent() {
                     <button
                       key={ft.id}
                       onClick={() => updateActive({ feet: on ? f.feet.filter((x) => x !== ft.id) : [...f.feet, ft.id] })}
-                      className={`h-8 rounded-lg text-[11px] font-semibold border transition-all ${on ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-300" : "bg-black/20 border-white/10 text-slate-400 hover:text-white hover:border-white/20"
+                      className={`h-8 rounded-lg text-[11px] font-semibold border transition-all ${on ? "bg-emerald-500/15 border-[var(--text)]/50 text-[var(--text)]" : "bg-black/20 border-white/10 text-slate-400 hover:text-white hover:border-white/20"
                         }`}
                     >
                       {ft.label}
@@ -1154,39 +1157,6 @@ function BuilderContent() {
 
   return (
     <div className="text-white flex flex-col lg:flex-row gap-3 min-h-full lg:h-full lg:min-h-0">
-      {/* Filtros (escritorio): panel lateral que se pliega para ver el campo entero */}
-      <aside className={`hidden lg:flex relative shrink-0 min-h-0 ${filtersOpen ? "w-[330px]" : "w-10"}`}>
-        {filtersOpen ? (
-          <>
-            {filtersPanel}
-            <button
-              onClick={() => setFiltersOpen(false)}
-              className="absolute -right-3.5 top-1/2 -translate-y-1/2 z-30 w-7 h-16 rounded-full border border-white/15 bg-[#0b1322] text-slate-300 hover:text-white hover:border-emerald-400/60 flex items-center justify-center shadow-xl"
-              title="Hide filters"
-              aria-label="Hide filters"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-          </>
-        ) : (
-          <button
-            onClick={() => setFiltersOpen(true)}
-            className="w-10 h-full rounded-2xl border border-white/10 bg-[#0b1322]/90 hover:border-emerald-400/50 flex flex-col items-center gap-3 py-3 text-slate-300 hover:text-white transition-colors"
-            title="Show filters"
-            aria-label="Show filters"
-          >
-            <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
-            <span className="[writing-mode:vertical-rl] rotate-180 text-[11px] font-bold uppercase tracking-[0.2em]">Filters</span>
-            {totalActive > 0 && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-gray-950 text-[10px] font-black flex items-center justify-center">
-                {totalActive}
-              </span>
-            )}
-            <ChevronRight className="w-4 h-4 mt-auto" />
-          </button>
-        )}
-      </aside>
-
       {/* Filtros (móvil): cajón lateral */}
       {showFiltersMobile && createPortal(
         <div className="lg:hidden fixed inset-0 z-[60] flex">
@@ -1195,7 +1165,7 @@ function BuilderContent() {
             {filtersPanel}
             <button
               onClick={() => setShowFiltersMobile(false)}
-              className="absolute top-3 -right-10 w-8 h-8 rounded-full bg-[#0b1322] border border-white/15 text-slate-200 flex items-center justify-center"
+              className="absolute top-3 -right-10 w-8 h-8 rounded-full bg-[#131312] border border-white/15 text-slate-200 flex items-center justify-center"
               aria-label="Close filters"
             >
               <X className="w-4 h-4" />
@@ -1206,7 +1176,7 @@ function BuilderContent() {
       )}
 
       {/* El campograma: 100×60 en horizontal (pantallas anchas), 60×100 en vertical (móvil) */}
-      <section className="flex-1 min-w-0 lg:min-h-0 lg:h-full">
+      <section className="flex-1 min-w-0 lg:min-h-[620px] lg:h-[calc(100vh-140px)]">
         {/* Móvil: lo justo encima del campo; el resto de controles va debajo */}
         <div className="lg:hidden flex items-center gap-2 mb-2">
           <Trophy className="w-5 h-5 text-emerald-400" />
@@ -1248,7 +1218,7 @@ function BuilderContent() {
       </section>
 
       {/* Columna derecha: sistema, vista, qué parte del 11 se ve, criterio y 11 guardados */}
-      <aside className="shrink-0 lg:w-[290px] lg:h-full lg:min-h-0 lg:overflow-y-auto flex flex-col gap-2.5 bg-[#0b1322]/85 border border-white/10 rounded-2xl p-3">
+      <aside className="shrink-0 lg:w-[245px] lg:h-[calc(100vh-140px)] lg:min-h-0 lg:overflow-y-auto flex flex-col gap-2.5 bg-[#131312] border border-[var(--panel-border)] p-3">
         <div className="flex items-center gap-2">
           <Trophy className="w-5 h-5 text-emerald-400" />
           <h1 className="text-lg font-extrabold tracking-tight leading-none whitespace-nowrap">11 BUILDER</h1>
@@ -1273,7 +1243,7 @@ function BuilderContent() {
                 onClick={() => setFormation(fk)}
                 className={`h-8 rounded-lg text-xs font-black tabular-nums border transition-all ${formation === fk
                   ? "bg-emerald-500 text-gray-950 border-emerald-400 shadow-lg shadow-emerald-500/20"
-                  : "bg-black/20 text-slate-300 border-white/10 hover:border-emerald-500/40 hover:text-white"
+                  : "bg-black/20 text-slate-300 border-white/10 hover:border-[var(--text)]/40 hover:text-white"
                   }`}
               >
                 {fk}
@@ -1376,11 +1346,15 @@ function BuilderContent() {
           {gamesOpen && (
             <GamesPanel saves={saves} currentId={currentSaveId} onLoad={loadGame} onDelete={deleteGame} onClose={() => setGamesOpen(false)} />
           )}
-          <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-snug text-slate-500">
-            <span className="px-1 rounded text-[8px] font-black uppercase bg-sky-500/20 text-sky-300 shrink-0">Auto</span>
+          <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-snug text-[var(--text-dim)]">
+            <span className="px-1 border border-[var(--panel-border)] font-mono text-[8px] uppercase text-[var(--text-muted)] shrink-0">Auto</span>
             Follows the filters. Edit a position (order, replace, remove) to make it yours.
           </p>
         </ColumnSection>
+
+        <div className="pt-2 border-t border-[var(--rule)]">
+          {filtersPanel}
+        </div>
       </aside>
 
       {pendingHref && (
@@ -1421,7 +1395,7 @@ function BuilderContent() {
                   setSaveDialog(true);
                 }
               }}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold text-navy-950 bg-emerald-400 hover:bg-emerald-300"
+              className="px-3 py-1.5 rounded-lg text-xs font-bold text-[var(--ink)] bg-[var(--paper)] hover:opacity-90 text-[var(--ink)]"
             >
               Save &amp; Leave
             </button>
@@ -1606,7 +1580,7 @@ function BuilderContent() {
               </label>
               <Link
                 href={`/players/${sp.id}`}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-gray-950 font-bold text-xs transition-colors shadow-lg shadow-emerald-500/20"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5  bg-[var(--paper)] hover:opacity-90 text-[var(--ink)] font-bold text-xs transition-colors shadow-lg shadow-emerald-500/20"
               >
                 <Eye className="w-4 h-4" />
                 <span>View Full Scouting Dossier</span>
@@ -1664,7 +1638,7 @@ function Modal({ onClose, className = "", children }: { onClose: () => void; cla
       onClick={onClose}
     >
       <div
-        className={`relative w-full rounded-2xl border border-white/15 bg-[#0a1224] shadow-2xl ${className}`}
+        className={`relative w-full  border border-white/15 bg-[#131312] shadow-2xl ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}
@@ -1684,7 +1658,7 @@ function HeaderButton({
       className={`w-full inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors ${primary
         ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
         : active
-          ? "border-emerald-400/50 text-emerald-300 bg-emerald-500/10"
+          ? "border-emerald-400/50 text-[var(--text)] bg-emerald-500/10"
           : "border-white/10 bg-black/20 text-slate-300 hover:text-white hover:border-white/25"
         }`}
     >
@@ -1812,7 +1786,7 @@ function StarterSlot({ role, color, list, auto, notes, colors, onOpenPlayer, onA
     >
       {starter ? (
         <div
-          className="rounded-xl transition-shadow"
+          className=" transition-shadow"
           style={
             over
               ? { boxShadow: `0 0 0 3px ${color}` }
@@ -1838,7 +1812,7 @@ function StarterSlot({ role, color, list, auto, notes, colors, onOpenPlayer, onA
       ) : (
         <button
           onClick={auto ? onNoCandidates : onAdd}
-          className="w-[120px] h-[160px] rounded-xl border-2 border-dashed bg-black/45 backdrop-blur-sm p-2 flex flex-col items-center justify-center gap-2 text-center hover:bg-black/65 transition-colors"
+          className="w-[120px] h-[160px]  border-2 border-dashed bg-black/45 backdrop-blur-sm p-2 flex flex-col items-center justify-center gap-2 text-center hover:bg-black/65 transition-colors"
           style={{ borderColor: over ? color : `${color}77` }}
         >
           <span className="text-xs font-black uppercase" style={{ color }}>{role}</span>
@@ -1897,21 +1871,18 @@ function RoleList({
       }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => drop(e, list.length)}
-      className="w-full h-full rounded-2xl border flex overflow-hidden backdrop-blur-md transition-all duration-200 shadow-[0_18px_40px_-6px_rgba(0,0,0,0.85),0_8px_16px_-4px_rgba(0,0,0,0.7)] hover:shadow-[0_24px_48px_-4px_rgba(0,0,0,0.95)] hover:-translate-y-0.5"
+      className="w-full h-full border flex overflow-hidden bg-[#131312] transition-colors shadow-[0_12px_32px_-6px_rgba(0,0,0,0.85)]"
       style={{
-        borderColor: over ? color : `${color}66`,
+        borderColor: over ? "var(--text)" : "var(--panel-border)",
         borderStyle: auto ? "dashed" : "solid",
-        background: over ? `${color}2e` : "linear-gradient(180deg, rgba(11, 20, 38, 0.94) 0%, rgba(6, 12, 24, 0.96) 100%)",
       }}
     >
-      {/* Lateral Bar: Big Position Label + Auto / Reset / Add status */}
-      <div
-        className="w-8 shrink-0 flex flex-col items-center justify-between py-2 border-r border-white/10 select-none"
-        style={{ background: `${color}22` }}
-      >
+      {/* Lateral: posición + auto / reset / añadir */}
+      <div className="w-8 shrink-0 flex flex-col items-center justify-between py-2 border-r border-[var(--rule)] bg-[#101010] select-none">
+        <span className="w-[3px] h-4 shrink-0" style={{ background: color }} />
         <span
-          className="text-[13px] font-black uppercase tracking-wider writing-mode-vertical"
-          style={{ color, writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+          className="font-display text-[15px] font-extrabold uppercase tracking-wider text-[var(--text)]"
+          style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
         >
           {role}
         </span>
@@ -1919,7 +1890,7 @@ function RoleList({
         <div className="flex flex-col items-center gap-1.5 mt-auto">
           {auto ? (
             <span
-              className="px-1 py-0.5 rounded text-[8px] font-black uppercase bg-sky-500/25 text-sky-300 border border-sky-400/40"
+              className="px-1 py-0.5 font-mono text-[8px] font-bold uppercase bg-[var(--paper)] text-[var(--ink)]"
               title="Auto-filled from filters"
             >
               A
@@ -1927,7 +1898,7 @@ function RoleList({
           ) : (
             <button
               onClick={onReset}
-              className="text-slate-400 hover:text-sky-300 p-0.5"
+              className="text-[var(--text-muted)] hover:text-[var(--text)] p-0.5"
               title="Back to filter picks"
               aria-label="Back to filter picks"
             >
@@ -1938,7 +1909,7 @@ function RoleList({
           {!full && (
             <button
               onClick={onAdd}
-              className="w-5 h-5 rounded-md flex items-center justify-center text-slate-200 bg-white/10 hover:bg-white/20 border border-white/15"
+              className="w-5 h-5 flex items-center justify-center text-[var(--text)] border border-[var(--rule-strong)] hover:border-[var(--text)]"
               title="Add player"
             >
               <Plus className="w-3 h-3" />
@@ -1972,89 +1943,89 @@ function RoleList({
                 }}
                 onDragOver={(e) => isTeamDrag(e) && e.preventDefault()}
                 onDrop={(e) => drop(e, i)}
-                className={`group relative shrink-0 flex items-center gap-1.5 px-1.5 rounded-xl cursor-grab active:cursor-grabbing transition-all ${i === 0
-                  ? "bg-white/[0.14] border border-white/20 shadow-sm"
-                  : "hover:bg-white/[0.08] border border-transparent hover:border-white/10"
+                className={`group relative shrink-0 flex items-stretch gap-2 pr-1.5 overflow-hidden cursor-grab active:cursor-grabbing transition-colors border ${i === 0
+                  ? "bg-[#1C1C1B] border-[var(--rule-strong)]"
+                  : "bg-[#151514] border-transparent hover:border-[var(--rule-strong)]"
                   }`}
                 style={{
                   height: LIST_ROW_H - 2,
-                  ...(colors[p.id] ? { background: `${colors[p.id]}26`, boxShadow: `inset 4px 0 0 ${colors[p.id]}` } : {}),
+                  ...(colors[p.id] ? { background: `${colors[p.id]}22`, boxShadow: `inset 3px 0 0 ${colors[p.id]}` } : {}),
                 }}
               >
-                {/* Rank number */}
-                <span
-                  className="w-4 text-[12px] font-black tabular-nums text-center shrink-0"
-                  style={{ color: i === 0 ? color : "#94a3b8" }}
-                >
-                  {i + 1}
-                </span>
+                {(() => {
+                  const v = p.notaGlobal == null ? null : Math.round(p.notaGlobal > 10 ? p.notaGlobal : p.notaGlobal * 10);
+                  const c = scoreColor(v, 100);
+                  const disp = shortPlayerName(p.matchName || p.name);
+                  const sizeCls = disp.length > 20 ? "text-[12px]" : disp.length > 15 ? "text-[14px]" : "text-[16px]";
+                  return (
+                    <>
+                      {/* Posición en la lista */}
+                      <span
+                        className={`w-5 self-center font-num text-[12px] font-bold tabular-nums text-center shrink-0 ${i === 0 ? "text-[var(--text)]" : "text-[var(--text-dim)]"}`}
+                      >
+                        {i + 1}
+                      </span>
 
-                {/* Big face avatar */}
-                <div className="relative shrink-0">
-                  <Avatar p={p} size={30} />
-                  {notes[p.id] && (
-                    <StickyNote
-                      className="absolute -top-1 -right-1 w-3.5 h-3.5 text-amber-300 drop-shadow"
-                      aria-label="Has notes"
-                    />
-                  )}
-                </div>
-
-                {/* Player Name (condensed uppercase athletic style, crest only for club) */}
-                <button
-                  onClick={() => onOpenPlayer(p)}
-                  className="min-w-0 flex-1 text-left leading-tight py-0.5"
-                  title={`${p.name}${p.teamName ? ` · ${p.teamName}` : ""}${notes[p.id] ? `\n\n${notes[p.id]}` : ""}`}
-                >
-                  {(() => {
-                    const disp = shortPlayerName(p.matchName || p.name);
-                    const sizeCls =
-                      disp.length > 22
-                        ? "text-[9.5px] tracking-normal"
-                        : disp.length > 17
-                          ? "text-[10.5px] tracking-wide"
-                          : disp.length > 13
-                            ? "text-[12px] tracking-wide"
-                            : "text-[14px] tracking-wider";
-                    return (
-                      <>
-                        <div
-                          style={{ fontFamily: "var(--font-barlow-condensed), ui-sans-serif, system-ui" }}
-                          className={`${sizeCls} uppercase leading-[1.05] break-words ${i === 0 ? "font-black text-white" : "font-semibold text-slate-100"}`}
-                        >
-                          {disp}
-                        </div>
-                        {p.teamName && (
-                          <div className="text-[10px] text-slate-400 truncate leading-tight mt-0.5">
-                            {p.teamName}
+                      {/* Cara grande, en blanco y negro */}
+                      <div className="relative w-[50px] shrink-0 overflow-hidden bg-[#1B1B1A] border-x border-[var(--rule)]">
+                        {p.photoUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={p.photoUrl}
+                            alt=""
+                            loading="lazy"
+                            className="absolute inset-0 w-full h-full object-cover object-top mono-photo scale-110 origin-top transition-transform duration-300 group-hover:scale-125"
+                          />
+                        ) : (
+                          <div className="absolute inset-0 flex items-end justify-center">
+                            <PlayerSilhouette className="w-8 h-8 text-[var(--text-dim)]" />
                           </div>
                         )}
-                      </>
-                    );
-                  })()}
-                </button>
+                        <span className="absolute inset-x-0 top-0 h-[2px]" style={{ background: c }} />
+                        {notes[p.id] && (
+                          <span
+                            className="absolute bottom-0 left-0 w-3.5 h-3.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[8px] font-bold flex items-center justify-center"
+                            aria-label="Has notes"
+                          >
+                            N
+                          </span>
+                        )}
+                      </div>
 
-                {/* Club Crest */}
-                <div className="shrink-0 flex items-center justify-center p-0.5 rounded-lg bg-white/[0.06] border border-white/10 shadow-sm">
-                  <EscudoEquipo
-                    badgeUrl={p.badgeUrl}
-                    name={p.teamName}
-                    size={22}
-                  />
-                </div>
+                      {/* Nombre + club */}
+                      <button
+                        onClick={() => onOpenPlayer(p)}
+                        className="min-w-0 flex-1 self-center text-left"
+                        title={`${p.name}${p.teamName ? ` · ${p.teamName}` : ""}${notes[p.id] ? `\n\n${notes[p.id]}` : ""}`}
+                      >
+                        <div className={`font-display ${sizeCls} font-extrabold uppercase leading-[1.05] tracking-wide truncate ${i === 0 ? "text-[var(--text)]" : "text-[var(--text)]/85"}`}>
+                          {disp}
+                        </div>
+                        <div className="mt-1 flex items-center gap-1 min-w-0">
+                          {p.country && <Bandera country={p.country} size="xs" className="shrink-0" />}
+                          <EscudoEquipo teamId={p.teamId} badgeUrl={p.badgeUrl} name={p.teamName} size={12} />
+                          <span className="font-mono text-[9px] text-[var(--text-muted)] truncate">{p.teamName}</span>
+                          {p._age != null && <span className="font-mono text-[9px] text-[var(--text-dim)] shrink-0">· {p._age}y</span>}
+                        </div>
+                      </button>
 
-                {/* Rating score */}
-                <span
-                  className="text-[14px] font-black tabular-nums shrink-0 min-w-[28px] text-right font-mono"
-                  style={{ color }}
-                >
-                  {fmtRating(p.notaGlobal)}
-                </span>
+                      {/* Nota global */}
+                      <div className="self-center shrink-0 w-[38px] flex flex-col items-end">
+                        <span className="font-num text-[18px] font-bold tabular-nums leading-none" style={{ color: c }}>
+                          {v ?? "—"}
+                        </span>
+                        <span className="mt-1.5 w-full h-[2px] bg-[var(--track)]">
+                          <span className="block h-full" style={{ width: `${v ?? 0}%`, background: c }} />
+                        </span>
+                      </div>
+                    </>
+                  );
+                })()}
 
                 {/* Quick actions popup */}
                 <div
                   className={`${actionsAlways ? "flex" : "hidden group-hover:flex absolute right-1.5 top-1/2 -translate-y-1/2 shadow-xl"
-                    } items-center gap-0.5 rounded-lg bg-[#0a1224]/98 border border-white/25 p-0.5 shrink-0 z-30`}
+                    } items-center gap-0.5 bg-[#131312] border border-[var(--rule-strong)] p-0.5 shrink-0 z-30`}
                 >
                   <IconButton onClick={() => onMove(p.id, i - 1)} disabled={i === 0} label="Move up">
                     <ChevronUp className="w-3.5 h-3.5" />
@@ -2083,13 +2054,13 @@ function RoleList({
               >
                 <button
                   onClick={onAdd}
-                  className="w-full h-full flex items-center gap-2.5 px-2 rounded-xl border border-dashed border-white/15 text-xs font-semibold text-slate-400 hover:text-white hover:border-white/40 hover:bg-white/[0.05] transition-all"
+                  className="w-full h-full flex items-center gap-2 pr-2 border border-dashed border-[var(--rule-strong)] font-mono text-[10px] uppercase text-[var(--text-dim)] hover:text-[var(--text)] hover:border-[var(--text-muted)] transition-colors"
                   title="Search and pick a player"
                 >
-                  <span className="w-4 text-[11px] font-black tabular-nums text-center text-slate-600">
+                  <span className="w-5 font-num text-[12px] font-bold tabular-nums text-center">
                     {list.length + k + 1}
                   </span>
-                  <span className="w-8 h-8 rounded-full border border-dashed border-white/20 flex items-center justify-center shrink-0">
+                  <span className="w-[50px] h-full border-x border-dashed border-[var(--rule-strong)] flex items-center justify-center shrink-0">
                     <Plus className="w-3.5 h-3.5" />
                   </span>
                   <span>Add player</span>
@@ -2369,7 +2340,7 @@ function GamesPanel({
   return (
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
-      <div className="relative mt-2 z-50 w-full rounded-xl border border-white/15 bg-[#0a1224]/95 backdrop-blur-xl shadow-2xl overflow-hidden">
+      <div className="relative mt-2 z-50 w-full  border border-white/15 bg-[#131312] backdrop-blur-xl shadow-2xl overflow-hidden">
         <div className="px-3 py-2 border-b border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-300">Saved 11 Builders</div>
         {saves.length === 0 ? (
           <div className="px-3 py-5 text-center text-[11px] text-slate-500">No saved teams yet. Use “Save”.</div>
@@ -2423,7 +2394,7 @@ function SaveDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0a1224] p-5 shadow-2xl space-y-3"
+        className="w-full max-w-sm  border border-white/15 bg-[#131312] p-5 shadow-2xl space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
@@ -2482,28 +2453,28 @@ function MetricSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full h-8 pl-3 pr-8 rounded-lg border border-white/10 bg-navy-950/90 text-xs text-emerald-300 font-semibold focus:outline-none focus:border-emerald-500 appearance-none"
+        className="w-full h-8 pl-3 pr-8 rounded-lg border border-white/10 bg-[#0C0C0C] text-xs text-[var(--text)] font-semibold focus:outline-none focus:border-[var(--text)] appearance-none"
       >
-        {allowInherit && <option value="" className="bg-[#0b1322] text-white">Same as global</option>}
-        <optgroup label="General" className="bg-[#0b1322]">
+        {allowInherit && <option value="" className="bg-[#131312] text-white">Same as global</option>}
+        <optgroup label="General" className="bg-[#131312]">
           <option value="nota_global">Overall rating</option>
           <option value="nota_fisico">Physical (EA)</option>
           <option value="minutes">Minutes played</option>
           <option value="matches">Matches played</option>
           <option value="marketValue">Market value</option>
         </optgroup>
-        <optgroup label="Categories" className="bg-[#0b1322]">
+        <optgroup label="Categories" className="bg-[#131312]">
           {hierarchy.map((c) => (
             <option key={c.noteKey} value={c.noteKey}>{c.name}</option>
           ))}
         </optgroup>
-        <optgroup label="Subcategories" className="bg-[#0b1322]">
+        <optgroup label="Subcategories" className="bg-[#131312]">
           {hierarchy.flatMap((c) => c.subcategories.map((s) => (
             <option key={s.id} value={`_sub_${s.id}`}>{c.name} › {s.name}</option>
           )))}
         </optgroup>
         {hierarchy.flatMap((c) => c.subcategories.map((s) => (
-          <optgroup key={`m-${c.id}-${s.id}`} label={`Metrics · ${c.name} › ${s.name}`} className="bg-[#0b1322]">
+          <optgroup key={`m-${c.id}-${s.id}`} label={`Metrics · ${c.name} › ${s.name}`} className="bg-[#131312]">
             {s.metrics.map((m) => (
               <option key={m.key} value={m.key}>{m.name}</option>
             ))}
@@ -2543,7 +2514,7 @@ function CategoryBlock({
   const [q, setQ] = useState("");
 
   return (
-    <div className="rounded-xl border border-white/10 bg-black/20 overflow-hidden" style={{ borderLeft: `3px solid ${cat.color}` }}>
+    <div className=" border border-white/10 bg-black/20 overflow-hidden" style={{ borderLeft: `3px solid ${cat.color}` }}>
       <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between px-3 py-2 hover:bg-white/[0.03]">
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold text-white">{cat.name}</span>
@@ -2598,7 +2569,7 @@ function CategoryBlock({
               <Plus className="w-3 h-3" /> Add {cat.name} metric
             </button>
             {picker && (
-              <div className="absolute z-40 left-0 right-0 mt-1 rounded-xl border border-white/15 bg-[#0a1224]/95 backdrop-blur-xl shadow-2xl overflow-hidden">
+              <div className="absolute z-40 left-0 right-0 mt-1  border border-white/15 bg-[#131312] backdrop-blur-xl shadow-2xl overflow-hidden">
                 <div className="p-2 border-b border-white/10">
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2 pointer-events-none" />
@@ -2607,7 +2578,7 @@ function CategoryBlock({
                       value={q}
                       onChange={(e) => setQ(e.target.value)}
                       placeholder="Search metric…"
-                      className="w-full h-7 pl-8 pr-2 bg-black/40 border border-white/10 rounded-md text-xs text-white focus:outline-none focus:border-emerald-500"
+                      className="w-full h-7 pl-8 pr-2 bg-black/40 border border-white/10 rounded-md text-xs text-white focus:outline-none focus:border-[var(--text)]"
                     />
                   </div>
                 </div>

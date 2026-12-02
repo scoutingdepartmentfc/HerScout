@@ -1,10 +1,11 @@
 "use client";
 
 import { ModalPortal } from "./ModalPortal";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { X } from "lucide-react";
 import { ExpandableCard } from "./ExpandableCard";
-import { LEAGUE_AVG_COLOR, SCORE_BANDS, SCORE_ON_TEXT, scoreColor } from "@/lib/scorePalette";
+import { LEAGUE_AVG_COLOR, SCORE_BANDS, scoreColor } from "@/lib/scorePalette";
 
 export interface PositionalStatItem {
   key: string;
@@ -49,6 +50,15 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
 }) => {
   const [selectedMetric, setSelectedMetric] = useState<PositionalStatItem | null>(null);
 
+  useEffect(() => {
+    if (!selectedMetric) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedMetric(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedMetric]);
+
   const displayValue = (v: number | null, isPct?: boolean, mins = 0) => {
     if (v == null) return "—";
     if (isPct) return `${Math.round(v)}%`;
@@ -81,64 +91,44 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
             title="Click to inspect league distribution"
             className={`grid ${compact ? "grid-cols-[36px_1fr] gap-[8px]" : "grid-cols-[38px_1fr] gap-[9px]"} items-center text-left group rounded-md hover:bg-white/[0.03] transition-colors p-[1px]`}
           >
-            {/* 0-100 Score Box */}
+            {/* 0-100 Score Number (Mono: coloured text, never coloured box) */}
             <div
-              className={`${compact ? "h-[28px] rounded-[7px] text-[14.5px]" : "h-[31px] rounded-[7px] text-[15.5px]"} flex items-center justify-center font-extrabold tabular-nums shrink-0 transition-transform group-hover:scale-[1.03]`}
-              style={{ backgroundColor: col, color: SCORE_ON_TEXT }}
+              className={`${compact ? "h-[28px] text-[15px]" : "h-[31px] text-[16px]"} font-num flex items-center justify-end pr-1 font-bold tabular-nums shrink-0`}
+              style={{ color: col }}
             >
               {st.leaguePercentile != null ? pct : "—"}
             </div>
 
-            {/* Label + Rank + Bar */}
+            {/* Label + Value + Ø Avg + Rank + Thin 2px Bar (DESIGN_MONO §8) */}
             <div className="min-w-0">
-              <div className={`flex justify-between items-baseline ${compact ? "text-[11px] mb-[2px] leading-tight" : "text-[11px] mb-[2px]"}`}>
-                <span className="font-semibold text-[#e6edf7] truncate pr-2 group-hover:text-white">
-                  {displayLabel(st.label, st.isPct)}
+              <div className="flex justify-between items-baseline text-[12px] mb-[4px] leading-tight">
+                <span className="text-[var(--text)] truncate pr-2">
+                  <span className="text-[var(--text-muted)]">{displayLabel(st.label, st.isPct)}</span>{" "}
+                  <strong className="font-semibold text-[var(--text)] tabular-nums">{valText}</strong>
                 </span>
-                <span className="text-[#8796b3] text-[10.5px] whitespace-nowrap shrink-0">
-                  Rank{" "}
-                  <strong className="text-[#e6edf7] font-bold">
-                    {st.leagueRank != null ? `#${st.leagueRank}` : "—"}
-                  </strong>{" "}
-                  / {st.leagueTotal || "—"}
+                <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                  {st.leagueAvg != null ? `Ø ${avgText} · ` : ""}
+                  {st.leagueRank != null ? `#${st.leagueRank}` : "NO DATA"}
                 </span>
               </div>
 
-              <div className={`${compact ? "h-[15px] rounded-[4px]" : "h-[17px] rounded-[4px]"} bg-[#1a2640] relative`}>
+              <div className="h-[2px] bg-[var(--track)] relative">
                 {st.leaguePercentile != null && (
                   <div
-                    className={`absolute inset-y-0 left-0 rounded-[inherit] flex items-center pl-[6px] font-bold ${compact ? "text-[10.5px]" : "text-[11px]"} tabular-nums transition-all duration-300`}
+                    className="absolute inset-y-0 left-0 transition-all duration-300"
                     style={{
-                      width: `${Math.max(8, Math.min(100, pct))}%`,
+                      width: `${Math.max(4, Math.min(100, pct))}%`,
                       backgroundColor: col,
-                      color: pct >= 22 ? "#04121f" : "#ffffff",
                     }}
-                  >
-                    {pct >= 22 ? valText : ""}
-                  </div>
-                )}
-                {st.leaguePercentile != null && pct < 22 && (
-                  <span
-                    className="absolute inset-y-0 flex items-center font-bold text-[10.5px] text-[#e6edf7] tabular-nums"
-                    style={{ left: `calc(${Math.max(8, pct)}% + 6px)` }}
-                  >
-                    {valText}
-                  </span>
+                  />
                 )}
 
-                {/* Pink League Average Marker */}
+                {/* 1x8px League Average Marker */}
                 {st.leagueAvg != null && (
                   <div
-                    className="absolute -top-[3px] -bottom-[3px] w-[3px] shadow-[0_0_0_1px_rgba(0,0,0,0.65)] z-10"
+                    className="absolute -top-[3px] w-[1px] h-[8px] z-10"
                     style={{ left: `${avgPos}%`, backgroundColor: LEAGUE_AVG_COLOR }}
-                  >
-                    <span
-                      className="absolute -top-[1px] left-[5px] text-[8.5px] font-semibold text-white px-[3px] rounded-[2px] whitespace-nowrap leading-tight"
-                      style={{ backgroundColor: `${LEAGUE_AVG_COLOR}dd` }}
-                    >
-                      Ø {avgText}
-                    </span>
-                  </div>
+                  />
                 )}
               </div>
             </div>
@@ -184,80 +174,139 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
         )}
       </ExpandableCard>
 
-      {/* Distribution Modal on Row Click (SPEC §2 Block 3) */}
+      {/* Metric Drawer (DESIGN_MONO §8a / 1f) */}
       {selectedMetric && (
         <ModalPortal>
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 flex justify-end"
           onClick={() => setSelectedMetric(null)}
         >
           <div
-            className="s1-card w-full max-w-2xl max-h-[82vh] flex flex-col p-5 shadow-2xl border-[#3b6ff5]/40"
+            className="w-full max-w-[640px] h-full bg-[var(--bg)] border-l border-[var(--rule-strong)] flex flex-col p-5 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#1c2a45] mb-3">
+            <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-[var(--rule-strong)] mb-4">
               <div>
-                <div className="s1-title text-sm text-[#e6edf7]">
-                  {displayLabel(selectedMetric.label, selectedMetric.isPct)} — League Distribution
+                <div className="font-display text-[28px] font-extrabold uppercase leading-none text-[var(--text)]">
+                  {displayLabel(selectedMetric.label, selectedMetric.isPct)}
                 </div>
-                <div className="text-[11px] text-[#8796b3] mt-0.5">
-                  {shortCode} pool in {leagueName || "League"} ({selectedMetric.leagueTotal} players) ·{" "}
-                  {playerName}:{" "}
-                  <strong className="text-white">
-                    {displayValue(selectedMetric.value, selectedMetric.isPct, selectedMetric.playerMinutes)}
-                  </strong>{" "}
-                  (P{selectedMetric.leaguePercentile ?? "—"}, Rank #{selectedMetric.leagueRank ?? "—"})
+                <div className="font-mono text-[11.5px] uppercase tracking-[0.04em] text-[var(--text-muted)] mt-1.5 flex flex-wrap items-center gap-2">
+                  <span>{shortCode} · {leagueName || "League"} ({selectedMetric.leagueTotal} players)</span>
+                  <span>·</span>
+                  <span>{playerName}: <strong className="text-[var(--text)]">{displayValue(selectedMetric.value, selectedMetric.isPct, selectedMetric.playerMinutes)}</strong></span>
+                  <span style={{ color: scoreColor(selectedMetric.leaguePercentile ?? 0, 100) }} className="font-bold">
+                    P{selectedMetric.leaguePercentile ?? "—"}
+                  </span>
+                  <span>·</span>
+                  <span className="text-[var(--text)] font-bold">Rank #{selectedMetric.leagueRank ?? "—"} / {selectedMetric.leagueTotal}</span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedMetric(null)}
-                className="w-7 h-7 rounded-md border border-[#1c2a45] bg-[#0b1426] hover:bg-[#1c2a45] text-[#8796b3] hover:text-white flex items-center justify-center"
+                aria-label="Close metric drawer"
+                className="w-8 h-8 rounded-[2px] border border-[var(--rule-strong)] hover:border-[var(--text-dim)] text-[var(--text-muted)] hover:text-[var(--text)] flex items-center justify-center shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="overflow-y-auto space-y-1.5 pr-1">
-              {selectedMetric.distribution.map((row, idx) => {
-                const isMe = row.playerId === playerId;
-                const col = scoreColor(row.percentile, 100);
-                return (
-                  <div
-                    key={row.playerId}
-                    className={`grid grid-cols-[32px_1fr_70px_38px] items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs ${
-                      isMe
-                        ? "bg-[#3b6ff5]/20 border border-[#5b8cff]/60"
-                        : "bg-[#0b1426]/60 border border-[#1c2a45]/60"
-                    }`}
-                  >
-                    <span className="font-mono text-[11px] text-[#8796b3]">#{idx + 1}</span>
-                    <div className="min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`truncate ${isMe ? "font-bold text-white" : "font-medium text-[#e6edf7]"}`}>
-                          {row.name}
-                        </span>
-                        <span className="text-[10.5px] text-[#8796b3] truncate">{row.teamName}</span>
-                      </div>
-                      <div className="h-1.5 w-full bg-[#1a2640] rounded-full mt-1 overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${Math.max(4, row.percentile)}%`, backgroundColor: col }}
-                        />
-                      </div>
-                    </div>
-                    <span className="font-mono font-bold text-right text-[#e6edf7]">
-                      {displayValue(row.value, selectedMetric.isPct, selectedMetric.playerMinutes)}
-                    </span>
+            {/* Dot plot distribution */}
+            <div className="pn p-3 mb-4 shrink-0">
+              <div className="flex items-center justify-between mb-2">
+                <span className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
+                  League Distribution (0–100 Percentile)
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  Avg {displayValue(selectedMetric.leagueAvg, selectedMetric.isPct, selectedMetric.playerMinutes)}
+                </span>
+              </div>
+              <div className="relative h-8 bg-[var(--bg)] border border-[var(--rule)] rounded-[2px]">
+                <div
+                  className="absolute top-0 bottom-0 w-px border-l border-dashed border-[var(--text-muted)]"
+                  style={{ left: `${Math.max(4, Math.min(96, selectedMetric.leagueAvgPercentile ?? 50))}%` }}
+                />
+                {selectedMetric.distribution.map((row) => {
+                  const isMe = row.playerId === playerId;
+                  const col = scoreColor(row.percentile, 100);
+                  return (
                     <span
-                      className="text-center rounded px-1 py-0.5 font-extrabold text-[11px]"
-                      style={{ backgroundColor: col, color: SCORE_ON_TEXT }}
-                    >
-                      {row.percentile}
-                    </span>
-                  </div>
-                );
-              })}
+                      key={row.playerId}
+                      title={`${row.name}: ${displayValue(row.value, selectedMetric.isPct, selectedMetric.playerMinutes)} (P${row.percentile})`}
+                      className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                        isMe ? "w-3 h-3 z-10 ring-2 ring-[var(--bg)]" : "w-1.5 h-1.5 opacity-65"
+                      }`}
+                      style={{
+                        left: `${Math.max(2, Math.min(98, row.percentile))}%`,
+                        backgroundColor: isMe ? col : "#8A8A86",
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Ranked table */}
+            <div className="flex-1 overflow-y-auto border border-[var(--panel-border)] rounded-[4px]">
+              <table className="w-full border-collapse">
+                <thead className="sticky top-0 bg-[var(--panel)] border-b border-[var(--rule-strong)]">
+                  <tr className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
+                    <th className="py-2 px-3 text-left">#</th>
+                    <th className="py-2 px-3 text-left">Player</th>
+                    <th className="py-2 px-3 text-left">Club</th>
+                    <th className="py-2 px-3 text-right">Value</th>
+                    <th className="py-2 px-3 text-right">Pct</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedMetric.distribution.map((row, idx) => {
+                    const isMe = row.playerId === playerId;
+                    const col = scoreColor(row.percentile, 100);
+                    return (
+                      <tr
+                        key={row.playerId}
+                        className={`border-b border-[var(--rule)] text-[13.5px] ${
+                          isMe ? "bg-[var(--hi)]" : "hover:bg-[var(--panel)]"
+                        }`}
+                      >
+                        <td className="py-2.5 px-3 font-mono text-[11.5px] text-[var(--text-muted)]">{idx + 1}</td>
+                        <td className="py-2.5 px-3">
+                          <Link
+                            href={`/players/${row.playerId}`}
+                            onClick={() => setSelectedMetric(null)}
+                            className={`hover:underline ${isMe ? "font-semibold text-[var(--text)]" : "text-[var(--text)]"}`}
+                          >
+                            {row.name}
+                          </Link>
+                        </td>
+                        <td className="py-2.5 px-3 text-[var(--text-muted)] truncate max-w-[160px]">{row.teamName}</td>
+                        <td className="py-2.5 px-3 text-right font-num text-[13px] text-[var(--text)]">
+                          {displayValue(row.value, selectedMetric.isPct, selectedMetric.playerMinutes)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-num font-bold text-[14px]" style={{ color: col }}>
+                          {row.percentile}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Actions */}
+            <div className="pt-4 mt-4 border-t border-[var(--rule-strong)] flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                href={`/compare?p1=${playerId}${selectedMetric.distribution[0]?.playerId && selectedMetric.distribution[0].playerId !== playerId ? `&p2=${selectedMetric.distribution[0].playerId}` : ""}`}
+                className="h-[34px] px-3.5 border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[11.5px] uppercase tracking-[0.04em] rounded-[2px] inline-flex items-center"
+              >
+                Compare top 5 on radar
+              </Link>
+              <Link
+                href={`/players`}
+                className="h-[34px] px-3.5 border border-[var(--rule-strong)] text-[var(--text)] hover:border-[var(--text-dim)] font-mono text-[11.5px] uppercase tracking-[0.04em] rounded-[2px] inline-flex items-center"
+              >
+                Use as Database filter
+              </Link>
             </div>
           </div>
         </div>

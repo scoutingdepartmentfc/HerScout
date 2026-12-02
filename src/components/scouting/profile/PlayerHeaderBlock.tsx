@@ -139,356 +139,215 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
         .filter(([, val]) => Number.isFinite(Number(val)))
         .sort((a, b) => Number(b[1]) - Number(a[1]))
     : [];
-  // Always the same tile row: top 4 profiles, the rest listed in the tooltip
-  const shownProfiles = sortedProfiles.slice(0, 4);
-  const hiddenProfiles = sortedProfiles.slice(4);
-
-  const dobShort = player.birthDate
-    ? new Date(player.birthDate).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "2-digit" })
-    : null;
+  const shownProfiles = sortedProfiles.slice(0, 3);
   const contractShort = player.contractUntil
-    ? new Date(player.contractUntil).toLocaleDateString("en-GB", { month: "short", year: "2-digit" })
+    ? new Date(player.contractUntil).toLocaleDateString("en-GB", { month: "2-digit", year: "numeric" })
     : "—";
 
-  const Fact = ({ label, children, title }: { label: string; children: React.ReactNode; title?: string }) => (
-    <div className="min-w-0 rounded-[7px] bg-[#0b1426]/70 border border-[#1c2a45] px-2 py-[5px]" title={title}>
-      <div className="text-[9px] uppercase tracking-[0.08em] text-[#8796b3] truncate">{label}</div>
-      <div className="text-[13.5px] font-semibold text-[#e6edf7] leading-tight mt-[1px] truncate tabular-nums">
-        {children}
-      </div>
-    </div>
-  );
-
   return (
-    <div
-      className="relative rounded-[12px] border border-[#1c2a45] px-4 py-2.5 flex flex-wrap items-center gap-4 fit:grid fit:grid-cols-[110px_minmax(0,1.05fr)_auto_minmax(0,1.15fr)_minmax(0,1fr)_auto] fit:gap-4 overflow-hidden shrink-0"
-      style={{
-        background: "linear-gradient(100deg, #3a1030 0%, #151f3d 38%, #0d172a 100%)",
-      }}
-    >
-      {/* Ambient right glow */}
-      <div
-        className="pointer-events-none absolute -right-14 -top-20 w-[420px] h-[300px] rounded-full opacity-70"
-        style={{ background: "radial-gradient(circle, rgba(59,111,245,0.2), transparent 65%)" }}
-      />
-
-      {/* Photo Card with OVR & POS */}
-      <div
-        className="relative w-[96px] h-[112px] fit:w-[110px] fit:h-[126px] rounded-[10px] border border-white/15 overflow-hidden shrink-0 shadow-lg"
-        style={{ background: photoBg }}
-      >
-        <div className="relative z-10 px-1.5 pt-1 leading-none">
-          <div
-            className="text-[21px] fit:text-[23px] font-extrabold tracking-tight"
-            style={{
-              color: ovrColor,
-              textShadow: lightBg ? "0 1px 2px rgba(255,255,255,0.4)" : "0 1px 4px rgba(0,0,0,0.6)",
-            }}
-          >
-            {overallScore != null ? Math.round(overallScore) : "—"}
-          </div>
-          <div
-            className="text-[9.5px] font-extrabold tracking-[0.06em] uppercase mt-[1px]"
-            style={{
-              color: posColor,
-              textShadow: lightBg ? "none" : "0 1px 3px rgba(0,0,0,0.6)",
-            }}
-          >
-            {primaryBadge.code}
-          </div>
+    <div className="hero -mx-3 md:-mx-10 px-4 md:px-10 py-6 flex flex-wrap items-center justify-between gap-6 border-b border-[#3A3A38]">
+      {/* Left: Photo + Identity */}
+      <div className="flex items-center gap-6 min-w-0 flex-1">
+        {/* Clean rectangular photo 168x206 */}
+        <div className="relative w-[136px] h-[168px] xl:w-[168px] xl:h-[206px] rounded-[2px] bg-[#161615] overflow-hidden shrink-0">
+          {player.photoUrl && !imgError ? (
+            <img
+              src={player.photoUrl}
+              alt={player.matchName || player.name}
+              onError={() => setImgError(true)}
+              className="w-full h-full object-cover object-top mono-photo"
+            />
+          ) : (
+            <div className="w-full h-full flex items-end justify-center p-3 text-[#3A3A38]">
+              <PlayerSilhouette className="w-full h-[82%]" />
+            </div>
+          )}
         </div>
-        {player.photoUrl && !imgError ? (
-          <img
-            src={player.photoUrl}
-            alt={player.matchName || player.name}
-            onError={() => setImgError(true)}
-            className="absolute inset-0 w-full h-full object-cover object-top"
-            style={{ maskImage: "linear-gradient(to top, black 70%, rgba(0,0,0,0.4) 100%)" }}
-          />
-        ) : (
-          <div className="absolute inset-x-2 -bottom-1 h-[84px] text-white/25 pointer-events-none">
-            <PlayerSilhouette className="w-full h-full" />
-          </div>
-        )}
-      </div>
 
-      {/* Identity: name, club, nationality */}
-      <div className="min-w-0 flex-1 flex flex-col justify-center gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1
-              className="text-2xl fit:text-[30px] font-extrabold uppercase tracking-[0.01em] text-[#e6edf7] leading-none truncate"
-              title={player.matchName || player.name}
-            >
-              {player.matchName || player.name}
-            </h1>
+        {/* Identity Block */}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2.5 min-w-0">
+            <span className="font-mono text-[11.5px] uppercase tracking-[0.05em] text-[var(--text-muted)] truncate">
+              {player.name}
+            </span>
             {player.shirtNumber != null && (
-              <span className="text-[13px] font-extrabold bg-[#8a1d4b] border border-white/20 rounded-[6px] px-1.5 py-0.5 text-white leading-none shrink-0">
+              <span className="font-num text-[19px] font-medium text-[var(--text)] leading-none shrink-0">
                 #{player.shirtNumber}
               </span>
             )}
           </div>
-          <div className="text-[12px] text-[#8796b3] mt-0.5 truncate">{player.name}</div>
-        </div>
 
-        {/* Club + nationality: side-by-side cards */}
-        <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2 min-w-0">
-          <div
-            className="flex items-center gap-2.5 rounded-[8px] border border-[#1c2a45] bg-[#0b1426]/80 px-2.5 py-1.5 min-w-0 flex-1"
-            title={`${player.teamName || "Unattached"} · ${player.leagueName || "No current league"}`}
+          <h1
+            className="font-display font-extrabold text-[var(--text)] leading-[0.88] tracking-[-0.01em] mt-1.5 truncate"
+            style={{ fontSize: "clamp(46px, 4.8vw, 84px)" }}
+            title={player.matchName || player.name}
           >
-            <span className="shrink-0 flex justify-center">
-              <EscudoEquipo teamId={player.teamId} badgeUrl={player.badgeUrl} name={player.teamName} size={26} />
-            </span>
-            <div className="min-w-0 leading-tight">
-              <div className="text-[12.5px] font-bold text-[#e6edf7] truncate">{player.teamName || "Unattached"}</div>
-              <div className="text-[10px] text-[#8796b3] truncate mt-[1px]">{player.leagueName || "No league"}</div>
-            </div>
+            {player.matchName || player.name}
+          </h1>
+
+          {/* Identity line: Flag · Nat · Age · Pos · Crest · Club · League */}
+          <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-[var(--text)]">
+            {flagUrl && (
+              <img
+                src={flagUrl}
+                alt={player.country || "Country"}
+                className="w-[18px] h-[12px] object-cover border border-white/20 shrink-0"
+              />
+            )}
+            <span>{player.country || "—"}</span>
+            {age != null && (
+              <>
+                <span className="text-[var(--text-dim)]">·</span>
+                <span className="text-[var(--text-muted)]">{age} yrs</span>
+              </>
+            )}
+            <span className="text-[var(--text-dim)]">·</span>
+            <span className="font-mono text-[12px] font-bold">{primaryBadge.code}</span>
+            <span className="text-[var(--text-muted)]">{primaryBadge.fullEn}</span>
+            <span className="text-[var(--text-dim)]">·</span>
+            <EscudoEquipo teamId={player.teamId} badgeUrl={player.badgeUrl} name={player.teamName} size={22} />
+            <span className="font-semibold">{player.teamName || "Unattached"}</span>
+            {player.leagueName && (
+              <span className="text-[var(--text-muted)]">{player.leagueName}</span>
+            )}
           </div>
-          <div
-            className="flex items-center gap-2.5 rounded-[8px] border border-[#1c2a45] bg-[#0b1426]/80 px-2.5 py-1.5 min-w-0 shrink-0"
-            title={`${player.country || "—"}${secondNat ? ` · 2nd: ${secondNat}` : ""}`}
-          >
-            <span className="shrink-0 w-[28px] h-[20px] rounded-[3px] overflow-hidden ring-1 ring-white/20 bg-[#132145] flex items-center justify-center">
-              {flagUrl ? (
-                <img src={flagUrl} alt={player.country || "Country"} className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-[10px]">🌐</span>
+
+          {/* Contract & quick meta line */}
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-[var(--text-muted)]">
+            <span>
+              Contract {contractShort}
+              {contractInfo.label && (
+                <span className="ml-1.5 font-mono text-[12px] font-bold" style={{ color: contractInfo.color }}>
+                  {contractInfo.label.replace(/^·\s*/, "· ")}
+                </span>
               )}
             </span>
-            <div className="min-w-0 leading-tight">
-              <div className="text-[12.5px] font-bold text-[#e6edf7] truncate">{player.country || "—"}</div>
-              <div className="text-[10px] text-[#8796b3] truncate mt-[1px]">Nationality · 2nd: {secondNat || "—"}</div>
-            </div>
+            {player.marketValue ? (
+              <>
+                <span className="text-[var(--text-dim)]">·</span>
+                <span>{fmtValue(player.marketValue)}</span>
+              </>
+            ) : null}
+            {player.height ? (
+              <>
+                <span className="text-[var(--text-dim)]">·</span>
+                <span>{player.height} cm</span>
+              </>
+            ) : null}
+            {internationalCaps != null && internationalCaps > 0 ? (
+              <>
+                <span className="text-[var(--text-dim)]">·</span>
+                <span>{internationalCaps} caps ({internationalGoals ?? 0}G)</span>
+              </>
+            ) : null}
           </div>
         </div>
       </div>
 
-      {/* Mini Pitch (Campograma) + Position Pill */}
-      <div className="flex flex-col items-center gap-1.5 shrink-0">
-        <div
-          className="relative w-[150px] h-[94px] rounded-[6px] border border-white/20 shrink-0 overflow-hidden"
-          style={{
-            background: "repeating-linear-gradient(90deg, #14532d 0 15px, #166534 15px 30px)",
-          }}
-          title="Positions played"
-        >
-          <svg
-            viewBox="0 0 150 94"
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            fill="none"
+      {/* Right: Mini-pitch + Tactical Profile + Chrome Overall + Actions */}
+      <div className="flex flex-wrap items-center gap-6 shrink-0">
+        {/* Monochrome Mini Pitch */}
+        <div className="flex flex-col gap-1.5 shrink-0">
+          <div
+            className="relative w-[136px] h-[84px] rounded-[2px] border border-[var(--rule-strong)] bg-[#0C0C0C] overflow-hidden"
+            title="Positions played"
           >
-            {/* Halfway line & center circle */}
-            <line x1="75" y1="0" x2="75" y2="94" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-            <circle cx="75" cy="47" r="13" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
-            <circle cx="75" cy="47" r="1.2" fill="rgba(255,255,255,0.35)" />
-
-            {/* Left penalty area, 6-yard box & semicircle */}
-            <rect x="0" y="20" width="22" height="54" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
-            <rect x="0" y="34" width="8" height="26" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
-            <path d="M 22 37.25 A 12 12 0 0 1 22 56.75" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
-            <circle cx="15" cy="47" r="1" fill="rgba(255,255,255,0.35)" />
-
-            {/* Right penalty area, 6-yard box & semicircle */}
-            <rect x="128" y="20" width="22" height="54" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
-            <rect x="142" y="34" width="8" height="26" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
-            <path d="M 128 37.25 A 12 12 0 0 0 128 56.75" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
-            <circle cx="135" cy="47" r="1" fill="rgba(255,255,255,0.35)" />
-          </svg>
-
-          {secondaryCoords.map((sc, i) => (
+            <svg viewBox="0 0 150 94" className="absolute inset-0 w-full h-full pointer-events-none" fill="none">
+              <line x1="75" y1="0" x2="75" y2="94" stroke="#2E2E2C" strokeWidth="1" />
+              <circle cx="75" cy="47" r="13" stroke="#2E2E2C" strokeWidth="1" />
+              <rect x="0" y="20" width="22" height="54" stroke="#2E2E2C" strokeWidth="1" />
+              <rect x="128" y="20" width="22" height="54" stroke="#2E2E2C" strokeWidth="1" />
+            </svg>
+            {secondaryCoords.map((sc, i) => (
+              <div
+                key={`${sc.pos}-${i}`}
+                style={{ left: `${sc.x}%`, top: `${sc.y}%` }}
+                title={`Secondary: ${getPositionBadge(sc.pos).fullEn}`}
+                className="absolute -translate-x-1/2 -translate-y-1/2 w-[8px] h-[8px] rounded-full bg-transparent border-[1.5px] border-[#EDEBE6]"
+              />
+            ))}
             <div
-              key={`${sc.pos}-${i}`}
-              style={{ left: `${sc.x}%`, top: `${sc.y}%` }}
-              title={`Secondary: ${getPositionBadge(sc.pos).fullEn}`}
-              className="absolute -translate-x-1/2 -translate-y-1/2 w-[9px] h-[9px] rounded-full bg-[#55B862] border border-white/75"
+              style={{ left: `${primaryCoords.x}%`, top: `${primaryCoords.y}%` }}
+              title={`Primary: ${primaryBadge.fullEn}`}
+              className="absolute -translate-x-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full bg-[#EDEBE6] shadow-[0_0_0_3px_rgba(237,235,230,0.22)]"
             />
-          ))}
-          <div
-            style={{ left: `${primaryCoords.x}%`, top: `${primaryCoords.y}%` }}
-            title={`Primary: ${primaryBadge.fullEn}`}
-            className="absolute -translate-x-1/2 -translate-y-1/2 w-[12px] h-[12px] rounded-full bg-[#7166F2] border-2 border-white shadow-[0_0_8px_rgba(113,102,242,0.9)]"
-          />
-        </div>
-
-        {/* Position pill under campograma */}
-        <div
-          className="inline-flex items-center justify-center gap-1 border border-[#7166F2]/70 bg-[#7166F2]/15 text-[#c9c4ff] rounded-full px-2.5 py-[2px] text-[10.5px] font-semibold max-w-[175px] truncate"
-          title={[primaryBadge.fullEn, ...secondaryList.map((s) => getPositionBadge(s).fullEn)].join(" · ")}
-        >
-          <span className="truncate">
-            {primaryBadge.code} · {primaryBadge.fullEn}
-          </span>
-          {secondaryList.map((secPos) => {
-            const sb = getPositionBadge(secPos);
-            return (
-              <span key={secPos} className="text-[#8796b3] font-medium shrink-0">
-                · {sb.code}
-              </span>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4x2 Facts Grid (compact tiles) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 min-w-0 w-full fit:w-auto">
-        <Fact label="Age" title={dobFmt ? `Born ${dobFmt}` : undefined}>
-          {age ?? "—"}
-          {dobShort && <span className="text-[10px] font-normal text-[#8796b3] ml-1">{dobShort}</span>}
-        </Fact>
-        <Fact label="Contract" title={`${contractFmt}${contractInfo.label ? ` ${contractInfo.label}` : ""}`}>
-          <span style={{ color: contractInfo.color }}>
-            {contractShort}
-            {contractInfo.monthsLeft != null && (
-              <span className="text-[10px] font-medium ml-1">
-                {contractInfo.monthsLeft < 0 ? "exp." : `${contractInfo.monthsLeft}m`}
-              </span>
-            )}
-          </span>
-        </Fact>
-        <Fact label="Value">
-          <span className="text-[#f5b942]">{fmtValue(player.marketValue)}</span>
-        </Fact>
-        <Fact label="Height · Foot">
-          {player.height ? `${player.height}` : "—"}
-          <span className="text-[10px] font-normal text-[#8796b3]"> cm</span> · {player.preferredFoot?.slice(0, 1).toUpperCase() || "—"}
-        </Fact>
-        <Fact label="Matches · Min">
-          {matchesCount ?? "—"}
-          {minutesCount != null && minutesCount > 0 && (
-            <span className="text-[10px] font-normal text-[#8796b3] ml-1">{minutesCount}&apos;</span>
-          )}
-        </Fact>
-        <Fact label="Goals · Ast">
-          {goalsCount} · {assistsCount}
-        </Fact>
-        <Fact label="Avg rating">
-          {avgRating != null ? (
-            <span
-              className="inline-block min-w-[36px] text-center rounded-[4px] px-1 text-[12.5px] font-extrabold font-mono"
-              style={{ backgroundColor: scoreColor(avgRating, 10), color: SCORE_ON_TEXT }}
-            >
-              {avgRating.toFixed(2)}
-            </span>
-          ) : (
-            <span className="text-[#8796b3]">—</span>
-          )}
-        </Fact>
-        <Fact label="Intl · Goals">
-          {internationalCaps != null && internationalCaps > 0 ? `${internationalCaps} · ${internationalGoals ?? 0}` : "—"}
-        </Fact>
-      </div>
-
-      {/* Tactical Profiles: fixed row of up to 4 equal "glasses" */}
-      {sortedProfiles.length > 0 ? (
-        <div className="hidden fit:flex flex-col justify-center gap-1.5 min-w-0 h-full">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#8796b3]"
-              title={hiddenProfiles.length ? hiddenProfiles.map(([n, v]) => `${n}: ${Number(v).toFixed(0)}%`).join("\n") : undefined}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#34d399] shadow-[0_0_6px_rgba(52,211,153,0.85)]" />
-              Tactical Profiles
-              {hiddenProfiles.length > 0 && <span className="text-[#5a6884] normal-case">+{hiddenProfiles.length}</span>}
-            </span>
-            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-[1px] rounded bg-[#7166F2]/15 text-[#c9c4ff] border border-[#7166F2]/50">
-              {primaryBadge.code}
-            </span>
           </div>
+          <div className="flex items-center justify-between font-mono text-[11px] uppercase text-[var(--text-muted)]">
+            <span className="text-[var(--text)]">● {primaryBadge.code}</span>
+            {secondaryList.length > 0 && (
+              <span>○ {secondaryList.map((s) => getPositionBadge(s).code).join(" · ")}</span>
+            )}
+          </div>
+        </div>
 
-          <div
-            className="grid gap-1.5 w-full"
-            style={{ gridTemplateColumns: `repeat(${Math.max(1, shownProfiles.length)}, minmax(0, 1fr))` }}
-          >
-            {shownProfiles.map(([profName, rawScore], idx) => {
-              const val = Math.max(0, Math.min(100, Number(rawScore)));
-              const isTop = idx === 0;
-              const Icon = getProfileIcon(profName);
-              const liquidColor = isTop ? "rgba(52, 211, 153, 0.34)" : "rgba(59, 111, 245, 0.32)";
-              const liquidTopColor = isTop ? "rgba(107, 232, 143, 0.55)" : "rgba(91, 140, 255, 0.50)";
-
-              return (
-                <div
-                  key={profName}
-                  title={`${profName}: ${val.toFixed(1)}%`}
-                  className={`group relative min-w-0 h-[96px] rounded-t-[4px] rounded-b-[10px] border overflow-hidden px-1.5 py-1.5 flex flex-col justify-between bg-[#081022]/90 shadow-inner transition-transform duration-200 hover:-translate-y-[1px] ${
-                    isTop ? "border-[#34d399]/55" : "border-[#253759]"
-                  }`}
-                >
-                  {/* Glass left-edge reflection */}
-                  <div className="pointer-events-none absolute inset-y-1 left-[2px] w-[2px] rounded-full bg-white/10 z-20" />
-
-                  {/* Liquid fill rising from bottom */}
-                  <div
-                    className="pointer-events-none absolute inset-x-0 bottom-0 transition-all duration-500"
-                    style={{
-                      height: `${val}%`,
-                      background: `linear-gradient(180deg, ${liquidTopColor} 0%, ${liquidColor} 100%)`,
-                    }}
-                  >
-                    <div className="absolute -top-[5px] left-0 right-0 h-[6px] overflow-hidden">
-                      <svg viewBox="0 0 200 12" preserveAspectRatio="none" className="liquid-wave-track h-full">
-                        <path d="M0,6 Q25,0 50,6 T100,6 T150,6 T200,6 L200,12 L0,12 Z" fill={liquidTopColor} />
-                      </svg>
-                    </div>
-                  </div>
-
-                  <div className="relative z-10 flex items-center justify-between gap-1">
-                    <Icon className={`w-3.5 h-3.5 shrink-0 ${isTop ? "text-[#6BE88F]" : "text-[#5B8CFF]"}`} />
-                    <span
-                      className={`font-mono font-extrabold text-[12.5px] leading-none tabular-nums ${
-                        isTop ? "text-[#6BE88F]" : "text-[#e6edf7]"
-                      }`}
-                    >
-                      {val.toFixed(0)}%
+        {/* Tactical Profile list */}
+        {shownProfiles.length > 0 && (
+          <div className="w-[175px] shrink-0">
+            <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] mb-1.5">
+              Tactical profile · {primaryBadge.code}
+            </div>
+            <div className="space-y-1">
+              {shownProfiles.map(([profName, rawScore], idx) => {
+                const val = Math.round(Math.max(0, Math.min(100, Number(rawScore))));
+                const col = scoreColor(val, 100);
+                return (
+                  <div key={profName} className="flex items-center justify-between gap-2 text-[13.5px]">
+                    <span className={`truncate ${idx === 0 ? "font-semibold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
+                      {profName}
+                    </span>
+                    <span className="font-num text-[12.5px] font-medium shrink-0" style={{ color: col }}>
+                      {val}%
                     </span>
                   </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
-                  <div
-                    className={`relative z-10 text-[10px] leading-[1.15] line-clamp-3 break-words [text-shadow:0_1px_3px_rgba(0,0,0,0.7)] ${
-                      isTop ? "font-bold text-white" : "font-semibold text-[#c8d3e6]"
-                    }`}
-                  >
-                    {profName}
-                  </div>
-                </div>
-              );
-            })}
+        {/* Chrome Overall */}
+        <div className="flex flex-col items-center shrink-0 px-1">
+          <div className="font-num font-black text-[56px] leading-none chrome-text tabular-nums">
+            {overallScore != null ? Math.round(overallScore) : "—"}
+          </div>
+          <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] mt-1">
+            Overall · {primaryBadge.code}
           </div>
         </div>
-      ) : (
-        <div className="hidden fit:block" />
-      )}
 
-      {/* Action Buttons */}
-      <div className="flex fit:flex-col gap-1.5 shrink-0 z-10 ml-auto fit:ml-0">
-        <button
-          type="button"
-          onClick={onEdit}
-          className="border border-[#1c2a45] bg-[#0b1426] hover:bg-[#132145] text-[#e6edf7] rounded-[6px] px-3 py-1.5 text-[11px] font-bold tracking-[0.06em] uppercase flex items-center justify-center gap-1.5 transition-colors"
-        >
-          <Pencil className="w-3 h-3" /> Edit
-        </button>
-        <button
-          type="button"
-          disabled={watchlistBusy}
-          onClick={onToggleWatchlist}
-          className={`border rounded-[6px] px-3 py-1.5 text-[11px] font-bold tracking-[0.06em] uppercase flex items-center justify-center gap-1.5 transition-colors ${
-            isInWatchlist
-              ? "border-[#f5b942]/60 bg-[#f5b942]/15 text-[#f5b942]"
-              : "border-[#1c2a45] bg-[#0b1426] hover:bg-[#132145] text-[#e6edf7]"
-          }`}
-        >
-          <Bookmark className={`w-3 h-3 ${isInWatchlist ? "fill-[#f5b942]" : ""}`} />
-          {isInWatchlist ? "Watchlisted" : "Watchlist"}
-        </button>
-        <button
-          type="button"
-          onClick={onCreateReport}
-          className="border border-[#3B6FF5] bg-[#3B6FF5] hover:bg-[#5B8CFF] text-white rounded-[6px] px-3 py-1.5 text-[11px] font-bold tracking-[0.06em] uppercase flex items-center justify-center gap-1.5 transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" /> Report
-        </button>
+        {/* Actions */}
+        <div className="flex flex-col gap-2 shrink-0 w-[112px]">
+          <button
+            type="button"
+            onClick={onCreateReport}
+            className="h-[34px] w-full bg-[var(--paper)] hover:bg-white text-[var(--ink)] font-mono text-[11.5px] font-bold uppercase tracking-[0.04em] rounded-[2px] flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" /> Report
+          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              disabled={watchlistBusy}
+              onClick={onToggleWatchlist}
+              title={isInWatchlist ? "Remove from watchlist" : "Add to watchlist"}
+              className={`h-[30px] border rounded-[2px] flex items-center justify-center transition-colors ${
+                isInWatchlist
+                  ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]"
+                  : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text-dim)]"
+              }`}
+            >
+              <Bookmark className={`w-3.5 h-3.5 ${isInWatchlist ? "fill-current" : ""}`} />
+            </button>
+            <button
+              type="button"
+              onClick={onEdit}
+              title="Edit player"
+              className="h-[30px] border border-[var(--rule-strong)] rounded-[2px] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text-dim)] flex items-center justify-center transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

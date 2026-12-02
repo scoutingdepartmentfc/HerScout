@@ -131,8 +131,8 @@ export const SeasonStatsBlock: React.FC<SeasonStatsBlockProps> = ({
               <td className="py-[5px] px-1.5 text-right">
                 {r.rating != null && rtColor ? (
                   <span
-                    className="inline-block min-w-[36px] text-center rounded-[4px] px-1.5 py-[1px] font-extrabold"
-                    style={{ backgroundColor: rtColor, color: SCORE_ON_TEXT }}
+                    className="font-num font-bold text-[13px]"
+                    style={{ color: rtColor }}
                   >
                     {r.rating.toFixed(2)}
                   </span>
@@ -169,8 +169,8 @@ export const SeasonStatsBlock: React.FC<SeasonStatsBlockProps> = ({
             <td className="py-[5px] px-1.5 text-right">
               {totalRating != null ? (
                 <span
-                  className="inline-block min-w-[36px] text-center rounded-[4px] px-1.5 py-[1px] font-extrabold"
-                  style={{ backgroundColor: scoreColor(totalRating, 10), color: SCORE_ON_TEXT }}
+                  className="font-num font-bold text-[13px]"
+                  style={{ color: scoreColor(totalRating, 10) }}
                 >
                   {totalRating.toFixed(2)}
                 </span>
@@ -185,12 +185,12 @@ export const SeasonStatsBlock: React.FC<SeasonStatsBlockProps> = ({
   );
 
   const toggle = (
-    <div className="inline-flex border border-[#1c2a45] rounded-[6px] overflow-hidden text-[10.5px]">
+    <div className="inline-flex border border-[var(--rule-strong)] rounded-[2px] overflow-hidden font-mono text-[11px] uppercase">
       <button
         type="button"
         onClick={() => setLocalMode("comp")}
-        className={`px-2 py-[2px] font-semibold transition-colors ${
-          localMode === "comp" ? "bg-[#34d399] text-[#04210f] font-bold" : "text-[#8796b3] hover:text-white"
+        className={`px-2.5 py-[2px] transition-colors ${
+          localMode === "comp" ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "text-[var(--text-muted)] hover:text-[var(--text)]"
         }`}
       >
         By comp.
@@ -198,8 +198,8 @@ export const SeasonStatsBlock: React.FC<SeasonStatsBlockProps> = ({
       <button
         type="button"
         onClick={() => setLocalMode("per90")}
-        className={`px-2 py-[2px] font-semibold transition-colors ${
-          localMode === "per90" ? "bg-[#34d399] text-[#04210f] font-bold" : "text-[#8796b3] hover:text-white"
+        className={`px-2.5 py-[2px] transition-colors ${
+          localMode === "per90" ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "text-[var(--text-muted)] hover:text-[var(--text)]"
         }`}
       >
         Per 90&apos;

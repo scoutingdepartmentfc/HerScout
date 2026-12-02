@@ -40,15 +40,14 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1 text-[11.5px] shrink-0">
       {/* Competition Filter */}
-      <div className="flex items-center gap-1.5 flex-wrap">
-        <span className="text-[#8796b3] font-medium">Competition:</span>
+      <div className="flex items-center gap-1 flex-wrap">
         <button
           type="button"
           onClick={() => onSelectCompetition("all")}
-          className={`rounded-full px-2.5 py-[3px] border text-[11px] font-semibold transition-colors ${
+          className={`rounded-[2px] px-2.5 py-[3px] border font-mono text-[11px] uppercase transition-colors ${
             selectedCompetition === "all"
-              ? "border-[#f5b942] text-[#f5b942] bg-[#f5b94214]"
-              : "border-[#1c2a45] bg-[#0b1426cc] text-[#e6edf7] hover:border-[#3b6ff5]/50"
+              ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+              : "border-[var(--rule-strong)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
           }`}
         >
           All
@@ -58,10 +57,10 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
             key={comp.id}
             type="button"
             onClick={() => onSelectCompetition(comp.id)}
-            className={`rounded-full px-2.5 py-[3px] border text-[11px] font-semibold transition-colors ${
+            className={`rounded-[2px] px-2.5 py-[3px] border font-mono text-[11px] uppercase transition-colors ${
               selectedCompetition === comp.id
-                ? "border-[#f5b942] text-[#f5b942] bg-[#f5b94214]"
-                : "border-[#1c2a45] bg-[#0b1426cc] text-[#e6edf7] hover:border-[#3b6ff5]/50"
+                ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+                : "border-[var(--rule-strong)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
             }`}
           >
             {comp.name}
@@ -71,17 +70,16 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
 
       {/* Season Filter */}
       {seasons.length > 0 && (
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[#8796b3] font-medium ml-1">Season:</span>
+        <div className="flex items-center gap-1 flex-wrap">
           {seasons.map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => onSelectSeason(s)}
-              className={`rounded-full px-2.5 py-[3px] border text-[11px] font-semibold transition-colors ${
+              className={`rounded-[2px] px-2.5 py-[3px] border font-mono text-[11px] uppercase transition-colors ${
                 selectedSeason === s
-                  ? "border-[#f5b942] text-[#f5b942] bg-[#f5b94214]"
-                  : "border-[#1c2a45] bg-[#0b1426cc] text-[#e6edf7] hover:border-[#3b6ff5]/50"
+                  ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+                  : "border-[var(--rule-strong)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
               }`}
             >
               {s}
@@ -91,10 +89,10 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
             <button
               type="button"
               onClick={() => onSelectSeason("all")}
-              className={`rounded-full px-2.5 py-[3px] border text-[11px] font-semibold transition-colors ${
+              className={`rounded-[2px] px-2.5 py-[3px] border font-mono text-[11px] uppercase transition-colors ${
                 selectedSeason === "all"
-                  ? "border-[#f5b942] text-[#f5b942] bg-[#f5b94214]"
-                  : "border-[#1c2a45] bg-[#0b1426cc] text-[#e6edf7] hover:border-[#3b6ff5]/50"
+                  ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+                  : "border-[var(--rule-strong)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
               }`}
             >
               All
@@ -104,15 +102,14 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
       )}
 
       {/* Metric Filter (Per 90' / Totals) */}
-      <div className="flex items-center gap-1.5">
-        <span className="text-[#8796b3] font-medium ml-1">Metric:</span>
+      <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={() => onChangeMetricMode("per90")}
-          className={`rounded-full px-2.5 py-[3px] border text-[11px] font-semibold transition-colors ${
+          className={`rounded-[2px] px-2.5 py-[3px] border font-mono text-[11px] uppercase transition-colors ${
             metricMode === "per90"
-              ? "border-[#f5b942] text-[#f5b942] bg-[#f5b94214]"
-              : "border-[#1c2a45] bg-[#0b1426cc] text-[#e6edf7] hover:border-[#3b6ff5]/50"
+              ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+              : "border-[var(--rule-strong)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
           }`}
         >
           Per 90&apos;
@@ -120,10 +117,10 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
         <button
           type="button"
           onClick={() => onChangeMetricMode("totals")}
-          className={`rounded-full px-2.5 py-[3px] border text-[11px] font-semibold transition-colors ${
+          className={`rounded-[2px] px-2.5 py-[3px] border font-mono text-[11px] uppercase transition-colors ${
             metricMode === "totals"
-              ? "border-[#f5b942] text-[#f5b942] bg-[#f5b94214]"
-              : "border-[#1c2a45] bg-[#0b1426cc] text-[#e6edf7] hover:border-[#3b6ff5]/50"
+              ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+              : "border-[var(--rule-strong)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
           }`}
         >
           Totals
@@ -131,7 +128,7 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
       </div>
 
       {/* Right Data Source Info */}
-      <div className="ml-auto flex items-center gap-1.5 text-[10.5px] text-[#8796b3]">
+      <div className="ml-auto flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
         <span>
           Data: Opta{updatedStr ? ` · updated ${updatedStr}` : ""} · Profile source:
         </span>

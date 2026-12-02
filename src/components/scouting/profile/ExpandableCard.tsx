@@ -7,11 +7,11 @@ import { Maximize2, X } from "lucide-react";
 type TagTone = "green" | "amber" | "blue" | "purple" | "red";
 
 const TAG_STYLES: Record<TagTone, React.CSSProperties> = {
-  green: { background: "#34d39922", color: "#34d399", borderColor: "#34d39955" },
-  amber: { background: "#f5b94222", color: "#f5b942", borderColor: "#f5b94266" },
-  blue: { background: "#3b6ff522", color: "#5b8cff", borderColor: "#3b6ff566" },
-  purple: { background: "#7166F222", color: "#a59cff", borderColor: "#7166F266" },
-  red: { background: "#f0525222", color: "#ff8a8a", borderColor: "#f0525266" },
+  green: { background: "transparent", color: "#8A8A86", borderColor: "#2E2E2C" },
+  amber: { background: "transparent", color: "#8A8A86", borderColor: "#2E2E2C" },
+  blue: { background: "transparent", color: "#8A8A86", borderColor: "#2E2E2C" },
+  purple: { background: "transparent", color: "#8A8A86", borderColor: "#2E2E2C" },
+  red: { background: "transparent", color: "#8A8A86", borderColor: "#2E2E2C" },
 };
 
 interface ExpandableCardProps {
@@ -57,22 +57,22 @@ export const ExpandableCard: React.FC<ExpandableCardProps> = ({
       <div
         onClick={onCardClick}
         style={style}
-        className={`s1-card px-3 py-2.5 relative flex flex-col min-h-0 ${className}`}
+        className={`pn px-4 py-3.5 relative flex flex-col min-h-0 ${className}`}
       >
-        <div className="flex items-center gap-2 mb-2 shrink-0">
-          <span className="s1-title text-[12px] text-[#e6edf7] whitespace-nowrap">
+        <div className="flex items-center gap-2 mb-2.5 shrink-0">
+          <span className="s1-title whitespace-nowrap">
             {title}
           </span>
           {tag && (
             <span
               style={TAG_STYLES[tagTone]}
-              className="text-[9.5px] font-bold tracking-[0.06em] px-1.5 py-[2px] rounded border uppercase whitespace-nowrap"
+              className="font-mono text-[11px] font-normal tracking-[0.04em] px-1.5 py-[2px] rounded-[2px] border uppercase whitespace-nowrap"
             >
               {tag}
             </span>
           )}
           {subtitle && (
-            <span className="text-[10px] text-[#8796b3] truncate ml-1">{subtitle}</span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)] truncate ml-1 uppercase">{subtitle}</span>
           )}
           <div className="ml-auto flex items-center gap-1.5 shrink-0">
             {headerRight}
@@ -84,9 +84,9 @@ export const ExpandableCard: React.FC<ExpandableCardProps> = ({
                   setExpanded(true);
                 }}
                 title={`Expand ${title}`}
-                className="w-5 h-5 rounded-[5px] border border-[#1c2a45] bg-[#0b1426]/60 hover:bg-[#1c2a45] text-[#8796b3] hover:text-white flex items-center justify-center transition-colors"
+                className="w-6 h-6 rounded-[2px] border border-transparent hover:border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)] flex items-center justify-center transition-colors"
               >
-                <Maximize2 className="w-3 h-3" />
+                <Maximize2 className="w-3.5 h-3.5" />
               </button>
             )}
           </div>

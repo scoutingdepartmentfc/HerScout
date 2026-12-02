@@ -36,24 +36,24 @@ export const PosicionesVertical: React.FC<{
 
   return (
     <div
-      className="relative mx-auto select-none overflow-hidden rounded-lg bg-[#070c18] border border-border/80"
+      className="relative mx-auto select-none overflow-hidden rounded-[4px] bg-[var(--bg)] border border-[var(--rule-strong)]"
       style={{ aspectRatio: "68 / 105", width: "100%", maxWidth: "300px" }}
     >
       {/* Attack indicator */}
-      <div className="absolute top-2.5 right-3 z-20 flex flex-col items-center gap-0.5 opacity-90 bg-black/60 px-2 py-0.5 rounded border border-white/10">
+      <div className="absolute top-2.5 right-3 z-20 flex flex-col items-center gap-0.5 bg-black/60 px-2 py-0.5 rounded-[2px] border border-[var(--rule-strong)]">
         <svg
           width="12"
           height="12"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="#F2C230"
-          strokeWidth="3"
+          stroke="#EDEBE6"
+          strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
         >
           <path d="M12 19V5M5 12l7-7 7 7" />
         </svg>
-        <span className="text-[9px] font-bold text-amber-300">Attack</span>
+        <span className="font-mono text-[11px] uppercase text-[var(--text-muted)]">Attack</span>
       </div>
 
       <svg viewBox="0 0 68 105" className="absolute inset-0 h-full w-full select-none">
@@ -87,15 +87,15 @@ export const PosicionesVertical: React.FC<{
                 cy={p[1]}
                 r={radius + 1.2}
                 fill="none"
-                stroke="rgba(242, 194, 48, 0.5)"
+                stroke="rgba(237, 235, 230, 0.35)"
                 strokeWidth={0.6}
               />
               <circle
                 cx={p[0]}
                 cy={p[1]}
                 r={radius}
-                fill="rgba(242, 194, 48, 0.95)"
-                stroke="#0A1422"
+                fill="#EDEBE6"
+                stroke="#0C0C0C"
                 strokeWidth={0.7}
               />
               <text
@@ -103,7 +103,7 @@ export const PosicionesVertical: React.FC<{
                 y={p[1] - 0.7}
                 textAnchor="middle"
                 fontSize={radius * 0.48}
-                fill="#0E1A2B"
+                fill="#111111"
                 fontWeight={800}
               >
                 {code}
@@ -113,7 +113,7 @@ export const PosicionesVertical: React.FC<{
                 y={p[1] + radius * 0.52}
                 textAnchor="middle"
                 fontSize={radius * 0.42}
-                fill="#0E1A2B"
+                fill="#111111"
                 fontWeight={600}
               >
                 {pctRounded}%

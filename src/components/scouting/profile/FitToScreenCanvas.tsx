@@ -46,8 +46,8 @@ export function FitToScreenCanvas({ className = "", children }: Props) {
         return;
       }
       const w = host.clientWidth;
-      const h = host.clientHeight;
-      if (!w || !h) return;
+      const h = host.clientHeight || Math.max(window.innerHeight - 160, 600);
+      if (!w) return;
       let best: Layout | null = null;
       for (const mode of ["landscape", "portrait"] as const) {
         const { minW, minH } = DESIGNS[mode];
@@ -80,12 +80,12 @@ export function FitToScreenCanvas({ className = "", children }: Props) {
   const fit = layout && layout.mode !== "mobile";
 
   return (
-    <div ref={hostRef} className={`w-full md:h-full ${fit ? "overflow-x-hidden overflow-y-auto" : ""}`}>
+    <div ref={hostRef} className="w-full">
       {layout?.mode === "mobile" && <div className={className}>{children("mobile")}</div>}
       {fit && (
         <div
           className={`profile-fit ${layout.mode === "landscape" ? "profile-fit-land" : ""} ${className}`}
-          style={{ width: layout.width, height: layout.height, zoom: layout.scale }}
+          style={{ width: layout.width, zoom: layout.scale }}
         >
           {children(layout.mode)}
         </div>

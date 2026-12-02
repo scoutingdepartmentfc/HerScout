@@ -92,7 +92,7 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
     </div>
   );
 
-  const cardStyle = { background: "linear-gradient(160deg, #16244a, #0d172a 60%)", borderColor: "#3b6ff566" };
+  const cardStyle = { background: "var(--panel)", borderColor: "var(--panel-border)" };
 
   if (tab === "match") {
     return (
@@ -149,26 +149,20 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
 
   if (!report) {
     return (
-      <div
-        className="s1-card px-3 py-2.5 flex-1 flex flex-col justify-between min-h-[220px]"
-        style={{
-          background: "linear-gradient(160deg, #16244a, #0d172a 60%)",
-          borderColor: "#3b6ff566",
-        }}
-      >
+      <div className="pn px-4 py-3.5 flex-1 flex flex-col justify-between min-h-[220px]">
         <div className="flex items-center gap-2">
-          <span className="s1-title text-[12px] text-[#e6edf7]">Scout Report</span>
+          <span className="s1-title">Scout Verdict</span>
           <div className="ml-auto">{tabs}</div>
         </div>
 
         <div className="flex-1 flex flex-col items-center justify-center text-center py-6 px-4 gap-3">
-          <p className="text-xs text-[#8796b3] max-w-[280px]">
+          <p className="text-xs text-[var(--text-muted)] max-w-[280px]">
             No full scouting report has been filed for this player yet.
           </p>
           <button
             type="button"
             onClick={onCreateReport}
-            className="inline-flex items-center gap-1.5 bg-[#3B6FF5] hover:bg-[#5B8CFF] text-white text-[11px] font-bold uppercase tracking-[0.06em] px-3.5 py-2 rounded-[6px] transition-colors"
+            className="inline-flex items-center gap-1.5 bg-[var(--paper)] hover:bg-white text-[var(--ink)] font-mono text-[11px] font-bold uppercase tracking-[0.04em] px-3.5 py-2 rounded-[2px] transition-colors"
           >
             <Plus className="w-3.5 h-3.5" /> Create Scout Report
           </button>

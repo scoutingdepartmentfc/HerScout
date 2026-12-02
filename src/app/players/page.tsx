@@ -14,6 +14,7 @@ import { Bandera } from "@/components/scouting/Bandera";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { Search, SlidersHorizontal, Bookmark, Eye, X, Check, ChevronDown, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { notaClases } from "@/lib/notaColor";
+import { SCORE_BANDS, scoreColor } from "@/lib/scorePalette";
 import { getPositionBadge } from "@/lib/positions";
 import { OptaLogo } from "@/components/scouting/OptaLogo";
 import { guessLeagueCountry, sortLeaguesByCountryAndTier } from "@/lib/leagueCountry";
@@ -74,25 +75,19 @@ interface PlayerRow {
 }
 
 function FormBars({ ratings }: { ratings?: number[] }) {
-  if (!ratings || ratings.length === 0) return <span className="text-slate-500 text-xs">—</span>;
-  const barColor = (r: number) => {
-    if (r >= 7.5) return "bg-emerald-500";
-    if (r >= 6.5) return "bg-lime-500";
-    if (r >= 5.5) return "bg-slate-400";
-    return "bg-rose-500";
-  };
+  if (!ratings || ratings.length === 0) return <span className="text-[var(--text-dim)] font-mono text-xs">—</span>;
   return (
     <div
-      className="inline-flex items-end justify-center gap-[3px] h-5 px-1"
-      title={`Últimos ${ratings.length} partidos: ${ratings.map((r) => r.toFixed(1)).join(" · ")}`}
+      className="inline-flex items-end justify-center gap-[3px] h-[22px] px-1"
+      title={`Last ${ratings.length} matches: ${ratings.map((r) => r.toFixed(1)).join(" · ")}`}
     >
       {ratings.map((r, i) => {
-        const h = Math.max(4, Math.min(20, Math.round(((r - 3) / 7) * 16 + 4)));
+        const h = Math.max(4, Math.min(22, Math.round(((r - 3) / 7) * 18 + 4)));
         return (
           <span
             key={i}
-            style={{ height: `${h}px` }}
-            className={`w-[5px] rounded-t-full ${barColor(r)} transition-all`}
+            style={{ height: `${h}px`, backgroundColor: scoreColor(r, 10) }}
+            className="w-[5px] transition-all"
             title={r.toFixed(1)}
           />
         );
@@ -106,16 +101,16 @@ function fmtMarketValue(v?: number | null) {
   return v >= 1_000_000 ? `€${(v / 1_000_000).toFixed(2)}m` : `€${Math.round(v / 1000)}k`;
 }
 
-/** Contract expiry with a live countdown of the days left (red < 6 months, amber < 1 year) */
+/** Contract expiry per DESIGN_MONO §5: red #D21F12 ONLY when <= 12 months or expired. */
 function ContractCell({ until }: { until?: string | null }) {
-  if (!until) return <span className="text-slate-500">—</span>;
+  if (!until) return <span className="text-[var(--text-dim)]">—</span>;
   const end = new Date(until);
-  if (isNaN(end.getTime())) return <span className="text-slate-500">—</span>;
+  if (isNaN(end.getTime())) return <span className="text-[var(--text-dim)]">—</span>;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Math.ceil((end.getTime() - today.getTime()) / 86_400_000);
-  const color =
-    days < 0 ? "text-slate-500" : days <= 182 ? "text-red-400" : days <= 365 ? "text-amber-300" : "text-emerald-400";
+  const isAlert = days <= 365;
+  const color = isAlert ? "text-[#D21F12] font-bold" : "text-[var(--text-muted)]";
   return (
     <div className="leading-tight">
       <div className="font-mono text-xs text-slate-200">{end.toLocaleDateString("en-GB")}</div>
@@ -897,43 +892,54 @@ function PlayersDirectoryContent() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-3 border-b border-[var(--rule-strong)] pb-4">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-4xl font-extrabold tracking-tight text-white">Player Database</h1>
-            <OptaLogo size="xs" label="Verified" className="bg-sky-500/10 border-sky-400/30 text-sky-300" />
+          <div className="flex items-center gap-3">
+            <h1
+              className="font-display font-extrabold uppercase tracking-[-0.01em] text-[var(--text)] leading-[0.85]"
+              style={{ fontSize: "clamp(48px, 4.5vw, 72px)" }}
+            >
+              Player Database
+            </h1>
+            <span className="font-mono text-[11px] uppercase tracking-[0.06em] px-2 py-0.5 border border-[var(--rule-strong)] text-[var(--text-muted)]">
+              OPTA · VERIFIED
+            </span>
           </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            Searchable registry of professional women's football profiles ranked by advanced performance ratings.
+          <p className="text-[13px] text-[var(--text-muted)] mt-2">
+            Searchable registry of professional women&apos;s football profiles ranked by advanced performance ratings.
           </p>
+        </div>
+        <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.04em]">
+          <span className="text-[var(--text-muted)]">Scoring</span>
+          {SCORE_BANDS.map((b) => (
+            <span key={b.label} style={{ color: b.color }} className="font-bold">
+              {b.label}
+            </span>
+          ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[215px_minmax(0,1fr)] gap-4 items-start">
         {/* Filters Sidebar */}
-        <Card className="bg-[#070c18] border-border/80 shadow-xl relative z-30 overflow-visible lg:sticky lg:top-0">
-          <CardContent className="p-4 space-y-4 overflow-visible">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-white">
-                <SlidersHorizontal className="w-4 h-4 text-amber-400" />
-                <span className="font-display text-base font-bold uppercase tracking-wide">Filters</span>
+        <Card className="bg-[var(--bg)] border-0 border-r border-[var(--rule)] rounded-none shadow-none relative z-30 overflow-visible lg:sticky lg:top-0">
+          <CardContent className="p-0 pr-5 space-y-4 overflow-visible">
+            <div className="flex items-center justify-between pb-1">
+              <div className="flex items-center gap-2 text-[var(--text)]">
+                <span className="font-display text-[24px] font-extrabold lowercase tracking-wide">filters</span>
                 {activeFiltersCount > 0 && (
-                  <span className="px-1.5 py-0.5 bg-amber-400/15 text-amber-300 border border-amber-400/30 rounded text-[10px] font-bold">
+                  <span className="px-1.5 py-0.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[11px] font-bold">
                     {activeFiltersCount}
                   </span>
                 )}
               </div>
               {activeFiltersCount > 0 && (
-                <Button
+                <button
                   type="button"
-                  variant="ghost"
-                  size="sm"
                   onClick={resetAllFilters}
-                  className="h-7 px-2 text-[11px] text-muted-foreground hover:text-white"
-                  leftIcon={<X className="w-3.5 h-3.5" />}
+                  className="font-mono text-[11px] uppercase underline underline-offset-4 text-[var(--text-muted)] hover:text-[var(--text)]"
                 >
                   Reset
-                </Button>
+                </button>
               )}
             </div>
 
@@ -1067,11 +1073,11 @@ function PlayersDirectoryContent() {
                       Age Range
                     </span>
                     <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono font-bold border border-[var(--rule-strong)]">
                         ≥ {minAge}
                       </span>
                       <span className="text-slate-500">–</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono font-bold border border-[var(--rule-strong)]">
                         ≤ {maxAge}
                       </span>
                     </div>
@@ -1082,7 +1088,7 @@ function PlayersDirectoryContent() {
                     {/* Background Track */}
                     <div className="absolute w-full h-1.5 bg-slate-800 rounded-full overflow-hidden pointer-events-none">
                       <div
-                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full"
+                        className="h-full bg-[var(--paper)] rounded-full"
                         style={{
                           left: `${((minAge - 15) / (42 - 15)) * 100}%`,
                           width: `${((maxAge - minAge) / (42 - 15)) * 100}%`,
@@ -1126,11 +1132,11 @@ function PlayersDirectoryContent() {
                       Market Value
                     </label>
                     <div className="flex items-center gap-1.5 text-[11px] font-mono">
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
                         ≥ €{Math.round((Number(minValue || 0)) / 1000)}k
                       </span>
                       <span className="text-muted-foreground">–</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
                         ≤ €{Math.round((Number(maxValue || 2000000)) / 1000)}k
                       </span>
                     </div>
@@ -1138,7 +1144,7 @@ function PlayersDirectoryContent() {
                   <div className="relative h-6 flex items-center">
                     <div className="w-full h-1.5 bg-navy-900 rounded-full overflow-hidden relative">
                       <div
-                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400"
+                        className="h-full bg-[var(--paper)]"
                         style={{
                           left: `${(Number(minValue || 0) / 2000000) * 100}%`,
                           right: `${100 - (Number(maxValue || 2000000) / 2000000) * 100}%`,
@@ -1182,11 +1188,11 @@ function PlayersDirectoryContent() {
                       Minutes Played
                     </label>
                     <div className="flex items-center gap-1.5 text-[11px] font-mono">
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
                         ≥ {minMinutes || 0}&apos;
                       </span>
                       <span className="text-muted-foreground">–</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
                         ≤ {maxMinutes || 3500}&apos;
                       </span>
                     </div>
@@ -1194,7 +1200,7 @@ function PlayersDirectoryContent() {
                   <div className="relative h-6 flex items-center">
                     <div className="w-full h-1.5 bg-navy-900 rounded-full overflow-hidden relative">
                       <div
-                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400"
+                        className="h-full bg-[var(--paper)]"
                         style={{
                           left: `${(Number(minMinutes || 0) / 3500) * 100}%`,
                           right: `${100 - (Number(maxMinutes || 3500) / 3500) * 100}%`,
@@ -1238,11 +1244,11 @@ function PlayersDirectoryContent() {
                       Goals
                     </label>
                     <div className="flex items-center gap-1.5 text-[11px] font-mono">
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
                         ≥ {minGoals || 0}
                       </span>
                       <span className="text-muted-foreground">–</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
                         ≤ {maxGoals || 40}
                       </span>
                     </div>
@@ -1250,7 +1256,7 @@ function PlayersDirectoryContent() {
                   <div className="relative h-6 flex items-center">
                     <div className="w-full h-1.5 bg-navy-900 rounded-full overflow-hidden relative">
                       <div
-                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400"
+                        className="h-full bg-[var(--paper)]"
                         style={{
                           left: `${(Number(minGoals || 0) / 40) * 100}%`,
                           right: `${100 - (Number(maxGoals || 40) / 40) * 100}%`,
@@ -1392,231 +1398,157 @@ function PlayersDirectoryContent() {
               ) : (
                 <Table>
                   <TableHeader>
-                    <TableRow className="border-border/60 bg-navy-950/60 text-xs">
-                      <TableHead className="font-semibold text-white">Player</TableHead>
-                      <TableHead className="text-center font-semibold text-emerald-400 select-none whitespace-nowrap px-2" title="Performance trend over the last 3 months">
+                    <TableRow className="border-b border-[var(--rule-strong)] bg-transparent font-mono text-[11px] uppercase tracking-[0.04em]">
+                      <TableHead className="font-normal text-[var(--text-muted)]">Player</TableHead>
+                      <TableHead className="text-center font-normal text-[var(--text-muted)] select-none whitespace-nowrap px-2" title="Performance trend over the last 3 months">
                         LAST 3M
                       </TableHead>
                       <TableHead
                         onClick={() => handleSort("age")}
-                        className="cursor-pointer text-center font-semibold text-slate-300 hover:text-white select-none whitespace-nowrap"
+                        className={`cursor-pointer text-center font-normal select-none whitespace-nowrap ${sortBy === "age" ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
                         title="Sort by Age"
                       >
                         Age {sortBy === "age" && (sortOrder === "desc" ? "↓" : "↑")}
                       </TableHead>
-                      <TableHead className="font-semibold text-white text-center">POS</TableHead>
-                      <TableHead className="font-semibold text-white">Club</TableHead>
+                      <TableHead className="font-normal text-[var(--text-muted)] text-center">POS</TableHead>
+                      <TableHead className="font-normal text-[var(--text-muted)]">Club</TableHead>
                       <TableHead
                         onClick={() => handleSort("nota_global")}
-                        className="cursor-pointer text-center font-bold text-amber-300 hover:text-amber-200 select-none"
+                        className={`cursor-pointer text-center font-normal select-none ${sortBy === "nota_global" ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
                         title="Sort by Overall OVR"
                       >
                         OVR {sortBy === "nota_global" && (sortOrder === "desc" ? "↓" : "↑")}
                       </TableHead>
                       <TableHead
                         onClick={() => handleSort("market_value")}
-                        className="cursor-pointer text-center font-semibold text-slate-300 hover:text-white select-none whitespace-nowrap"
+                        className={`cursor-pointer text-center font-normal select-none whitespace-nowrap ${sortBy === "market_value" ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
                         title="Sort by Market value"
                       >
                         Value {sortBy === "market_value" && (sortOrder === "desc" ? "↓" : "↑")}
                       </TableHead>
                       <TableHead
                         onClick={() => handleSort("contract")}
-                        className="cursor-pointer text-center font-semibold text-slate-300 hover:text-white select-none whitespace-nowrap"
+                        className={`cursor-pointer text-center font-normal select-none whitespace-nowrap ${sortBy === "contract" ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
                         title="Sort by Contract expiry (days left)"
                       >
                         Contract {sortBy === "contract" && (sortOrder === "desc" ? "↓" : "↑")}
                       </TableHead>
                       <TableHead
                         onClick={() => handleSort("recent_matches")}
-                        className="cursor-pointer text-center font-semibold text-slate-300 hover:text-white select-none whitespace-nowrap"
+                        className={`cursor-pointer text-center font-normal select-none whitespace-nowrap ${sortBy === "recent_matches" ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
                         title="Matches played in the most recent season"
                       >
                         MP {sortBy === "recent_matches" && (sortOrder === "desc" ? "↓" : "↑")}
                       </TableHead>
                       <TableHead
                         onClick={() => handleSort("recent_minutes")}
-                        className="cursor-pointer text-center font-semibold text-slate-300 hover:text-white select-none whitespace-nowrap"
+                        className={`cursor-pointer text-center font-normal select-none whitespace-nowrap ${sortBy === "recent_minutes" ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
                         title="Minutes played in the most recent season"
                       >
                         Min {sortBy === "recent_minutes" && (sortOrder === "desc" ? "↓" : "↑")}
                       </TableHead>
                       <TableHead
                         onClick={() => handleSort("recent_goals")}
-                        className="cursor-pointer text-center font-semibold text-slate-300 hover:text-white select-none whitespace-nowrap"
+                        className={`cursor-pointer text-center font-normal select-none whitespace-nowrap ${sortBy === "recent_goals" ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
                         title="Goals in the most recent season"
                       >
                         Goals {sortBy === "recent_goals" && (sortOrder === "desc" ? "↓" : "↑")}
                       </TableHead>
                       <TableHead
-                        className="text-center font-semibold text-slate-300 select-none whitespace-nowrap"
-                        title="Rating de los últimos 5 partidos"
+                        className="text-center font-normal text-[var(--text-muted)] select-none whitespace-nowrap"
+                        title="Last 5 match ratings"
                       >
                         Form
                       </TableHead>
-                      <TableHead className="text-right font-semibold text-white">Actions</TableHead>
+                      <TableHead className="text-right font-normal text-[var(--text-muted)]">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody className="divide-y divide-border/30">
-                    {visiblePlayers.map((player) => (
-                      <TableRow key={player.id} className="h-14 hover:bg-navy-900/50 transition-colors">
-                        <TableCell className="py-1.5 pl-3 pr-2">
+                  <TableBody className="divide-y divide-[var(--rule)]">
+                    {visiblePlayers.map((player) => {
+                      const posCode = getPositionBadge(player.position).code;
+                      const initial = (player.matchName || player.name || "?").slice(0, 1).toUpperCase();
+                      return (
+                      <TableRow key={player.id} className="h-[58px] hover:bg-[var(--hi)]/60 transition-colors">
+                        <TableCell className="py-2 pl-2 pr-2">
                           <Link href={`/players/${player.id}`} className="flex items-center gap-3 group">
-                            <div className="relative w-11 h-11 rounded-xl bg-gradient-to-b from-slate-800/70 via-navy-900/95 to-navy-950 ring-1 ring-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] flex items-end justify-center overflow-hidden shrink-0 group-hover:ring-amber-400/50 group-hover:shadow-[0_0_14px_-3px_rgba(251,191,36,0.35)] transition-all duration-200">
-                              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(255,255,255,0.09),transparent_68%)]" />
+                            <div className="relative w-10 h-10 rounded-full bg-[var(--panel)] border border-[#3A3A38] flex items-center justify-center overflow-hidden shrink-0">
                               {player.photoUrl ? (
                                 <img
                                   src={player.photoUrl}
                                   alt={player.name}
-                                  className="relative z-10 w-full h-full object-contain object-bottom drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] group-hover:scale-105 transition-transform duration-200"
+                                  className="w-full h-full object-cover object-top mono-photo"
                                   loading="lazy"
                                   onError={(e) => {
                                     (e.target as HTMLElement).style.display = "none";
                                   }}
                                 />
                               ) : (
-                                <div className="relative z-10 w-full h-full p-1.5 flex items-end justify-center text-slate-500/75 group-hover:text-slate-300/90 transition-colors">
-                                  <PlayerSilhouette className="w-full h-full scale-110 object-contain" />
-                                </div>
+                                <span className="font-mono text-[13px] font-bold text-[var(--text-dim)]">{initial}</span>
                               )}
-                              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2.5 z-20 bg-gradient-to-t from-navy-950/75 to-transparent" />
                             </div>
-                            <div className="py-1">
+                            <div className="py-0.5 min-w-0">
                               <span
-                                className="block font-display text-[17px] font-bold uppercase tracking-wide leading-none text-white group-hover:text-amber-300 transition-colors"
+                                className="block text-[13.5px] font-semibold uppercase tracking-[0.02em] leading-tight text-[var(--text)] group-hover:underline whitespace-nowrap truncate max-w-[155px]"
                                 title={player.name !== player.matchName ? player.name : undefined}
                               >
                                 {player.matchName || player.name}
                               </span>
-                              <div className="flex items-center gap-1.5 mt-1.5">
-                                <Bandera country={player.country} size="xs" />
-                                <span className="text-[11px] font-medium text-slate-400">{player.country || "—"}</span>
+                              <div className="flex items-center gap-1.5 mt-1">
+                                <Bandera country={player.country} size="xs" className="shrink-0" />
+                                <span className="font-mono text-[11px] uppercase text-[var(--text-muted)] whitespace-nowrap truncate max-w-[150px]">
+                                  {player.country || "—"}
+                                </span>
                               </div>
                             </div>
                           </Link>
                         </TableCell>
 
-                        {/* Evolución / Trend Arrow Column (Last 3 Months) matching CromoJugador badge style */}
-                        <TableCell className="text-center whitespace-nowrap px-2">
-                          {player.trend === "up" && (
-                            <div
-                              className="inline-flex items-center justify-center w-6 h-6 rounded-full shadow-md border transition-transform duration-150 hover:scale-110"
-                              style={{
-                                background: "linear-gradient(135deg, rgba(16, 185, 129, 0.95) 0%, rgba(5, 150, 105, 0.95) 100%)",
-                                borderColor: "rgba(110, 231, 183, 0.8)",
-                                boxShadow: "0 2px 8px rgba(16, 185, 129, 0.45)",
-                              }}
-                              title="Ascending trend (Last 3 months)"
-                            >
-                              <svg
-                                className="w-3.5 h-3.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="3"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                viewBox="0 0 24 24"
-                              >
-                                <polyline points="18 15 12 9 6 15" />
-                              </svg>
-                            </div>
-                          )}
-                          {player.trend === "neutral" && (
-                            <div
-                              className="inline-flex items-center justify-center w-6 h-6 rounded-full shadow-md border transition-transform duration-150 hover:scale-110"
-                              style={{
-                                background: "linear-gradient(135deg, rgba(234, 179, 8, 0.95) 0%, rgba(202, 138, 4, 0.95) 100%)",
-                                borderColor: "rgba(253, 224, 71, 0.8)",
-                                boxShadow: "0 2px 8px rgba(234, 179, 8, 0.45)",
-                              }}
-                              title="Steady performance (Last 3 months)"
-                            >
-                              <svg
-                                className="w-3.5 h-3.5 text-gray-950 drop-shadow-[0_1px_1px_rgba(255,255,255,0.4)]"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="3.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                viewBox="0 0 24 24"
-                              >
-                                <line x1="5" y1="12" x2="19" y2="12" />
-                                <polyline points="14 7 19 12 14 17" />
-                              </svg>
-                            </div>
-                          )}
-                          {player.trend === "down" && (
-                            <div
-                              className="inline-flex items-center justify-center w-6 h-6 rounded-full shadow-md border transition-transform duration-150 hover:scale-110"
-                              style={{
-                                background: "linear-gradient(135deg, rgba(239, 68, 68, 0.95) 0%, rgba(185, 28, 28, 0.95) 100%)",
-                                borderColor: "rgba(252, 165, 165, 0.8)",
-                                boxShadow: "0 2px 8px rgba(239, 68, 68, 0.45)",
-                              }}
-                              title="Descending trend (Last 3 months)"
-                            >
-                              <svg
-                                className="w-3.5 h-3.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="3"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                viewBox="0 0 24 24"
-                              >
-                                <polyline points="6 9 12 15 18 9" />
-                              </svg>
-                            </div>
-                          )}
-                          {player.trend == null && (
-                            <span className="text-muted-foreground/30 font-mono text-xs">—</span>
-                          )}
+                        {/* Last 3M monochrome arrow */}
+                        <TableCell className="text-center whitespace-nowrap px-2 font-mono text-[12px]">
+                          {player.trend === "up" && <span className="text-[var(--text)]" title="Ascending trend">▲</span>}
+                          {player.trend === "neutral" && <span className="text-[var(--text-muted)]" title="Steady">→</span>}
+                          {player.trend === "down" && <span className="text-[var(--text-muted)]" title="Descending">▼</span>}
+                          {player.trend == null && <span className="text-[var(--text-dim)]">—</span>}
                         </TableCell>
 
                         {/* Age Column */}
                         <TableCell className="text-center whitespace-nowrap">
                           {player.birthDate ? (
-                            <span className="font-mono text-xs font-semibold text-slate-200">
+                            <span className="font-mono text-[13px] text-[var(--text)]">
                               {Math.floor((Date.now() - new Date(player.birthDate).getTime()) / (365.25 * 24 * 3600 * 1000))}
                             </span>
                           ) : (
-                            <span className="text-muted-foreground/40 font-mono text-xs">—</span>
+                            <span className="text-[var(--text-dim)] font-mono text-xs">—</span>
                           )}
                         </TableCell>
 
-                        {/* Abbreviated English Position + Tactical Profile */}
+                        {/* Position + Tactical Profile */}
                         <TableCell className="text-center whitespace-nowrap">
                           <div className="inline-flex flex-col items-center gap-0.5">
-                            {getPositionPill(player.position)}
+                            <span className="font-mono text-[12px] font-bold text-[var(--text)] uppercase">{posCode}</span>
                             {player.perfil && (
-                              <span className="text-[9px] font-semibold text-emerald-300/90">
+                              <span className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
                                 {player.perfil}
                               </span>
                             )}
                           </div>
                         </TableCell>
 
-                        <TableCell>
-                          <div className="flex items-center gap-2.5">
+                        <TableCell className="whitespace-nowrap">
+                          <div className="flex items-center gap-2">
                             <EscudoEquipo
                               teamId={player.teamId}
                               badgeUrl={player.badgeUrl}
                               name={player.teamName}
-                              size={28}
+                              size={20}
                             />
                             <div className="min-w-0">
-                              <div className="text-xs text-white font-medium">{player.teamName}</div>
+                              <div className="text-[12px] text-[var(--text)] font-medium whitespace-nowrap truncate max-w-[125px]">
+                                {player.teamName}
+                              </div>
                               {player.leagueName && (
-                                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground mt-0.5">
-                                  {player.leagueLogoUrl && (
-                                    <img
-                                      src={player.leagueLogoUrl}
-                                      alt=""
-                                      className="h-3.5 w-auto max-w-[14px] object-contain bg-transparent shrink-0"
-                                      loading="lazy"
-                                    />
-                                  )}
-                                  <span className="truncate">{player.leagueName}</span>
+                                <div className="flex items-center gap-1 font-mono text-[9.5px] uppercase text-[var(--text-muted)] mt-0.5">
+                                  <span className="whitespace-nowrap truncate max-w-[105px]">{player.leagueName}</span>
                                   {(player.leagueCountry || guessLeagueCountry(player.leagueName)) && (
                                     <Bandera country={player.leagueCountry || guessLeagueCountry(player.leagueName)} size="xs" className="shrink-0 ml-0.5" />
                                   )}
@@ -1626,28 +1558,33 @@ function PlayersDirectoryContent() {
                           </div>
                         </TableCell>
 
-                        {/* Scoring Columns */}
-                        <TableCell className="text-center font-bold">
+                        {/* OVR in Unbounded scale colour (no box) */}
+                        <TableCell className="text-center">
                           <div className="inline-flex flex-col items-center" title={player.lowSample ? LOW_SAMPLE_LABEL : undefined}>
-                            {getScoreBadge(player.notaGlobal, true)}
+                            <span
+                              className="font-num text-[20px] font-medium leading-none tabular-nums"
+                              style={{ color: player.notaGlobal != null ? scoreColor(player.notaGlobal, 100) : "#5A5A57" }}
+                            >
+                              {player.notaGlobal != null ? Math.round(player.notaGlobal) : "—"}
+                            </span>
                             {player.lowSample && player.notaGlobal != null && (
-                              <span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-400/80">Low sample</span>
+                              <span className="mt-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]">Low sample</span>
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="text-center font-mono text-xs font-semibold text-amber-400 whitespace-nowrap">
+                        <TableCell className="text-center font-mono text-[13px] text-[var(--text)] whitespace-nowrap">
                           {fmtMarketValue(player.marketValue)}
                         </TableCell>
                         <TableCell className="text-center whitespace-nowrap">
                           <ContractCell until={player.contractUntil} />
                         </TableCell>
-                        <TableCell className="text-center font-mono text-xs text-slate-200" title={player.recentSeason || undefined}>
+                        <TableCell className="text-center font-mono text-[13px] text-[var(--text)]" title={player.recentSeason || undefined}>
                           {player.recentMatches ?? "—"}
                         </TableCell>
-                        <TableCell className="text-center font-mono text-xs text-slate-200 whitespace-nowrap" title={player.recentSeason || undefined}>
+                        <TableCell className="text-center font-mono text-[13px] text-[var(--text)] whitespace-nowrap" title={player.recentSeason || undefined}>
                           {player.recentMinutes != null ? `${player.recentMinutes}'` : "—"}
                         </TableCell>
-                        <TableCell className="text-center font-mono text-xs font-semibold text-white" title={player.recentSeason || undefined}>
+                        <TableCell className="text-center font-mono text-[13px] text-[var(--text)]" title={player.recentSeason || undefined}>
                           {player.recentGoals ?? "—"}
                         </TableCell>
                         <TableCell className="text-center">
@@ -1656,30 +1593,28 @@ function PlayersDirectoryContent() {
 
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              variant={savedWatchlist[player.id] ? "pitch" : "ghost"}
-                              size="xs"
+                            <button
+                              type="button"
                               onClick={() => toggleWatchlist(player.id)}
-                              leftIcon={
-                                savedWatchlist[player.id] ? (
-                                  <Check className="w-3 h-3 text-emerald-400" />
-                                ) : (
-                                  <Bookmark className="w-3 h-3" />
-                                )
-                              }
-                              className="h-7 px-2"
+                              className={`h-[30px] px-2.5 rounded-[2px] border font-mono text-[11px] uppercase tracking-[0.04em] inline-flex items-center gap-1 transition-colors ${
+                                savedWatchlist[player.id]
+                                  ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+                                  : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text-dim)]"
+                              }`}
                             >
-                              {savedWatchlist[player.id] ? "Saved" : "Track"}
-                            </Button>
-                            <Link href={`/players/${player.id}`}>
-                              <Button size="xs" variant="secondary" leftIcon={<Eye className="w-3 h-3" />} className="h-7 px-2.5">
-                                Profile
-                              </Button>
+                              {savedWatchlist[player.id] ? "✓ Saved" : "+ Track"}
+                            </button>
+                            <Link
+                              href={`/players/${player.id}`}
+                              className="h-[30px] px-3 rounded-[2px] border border-[var(--paper)] bg-[var(--paper)] hover:bg-white text-[var(--ink)] font-mono text-[11px] font-bold uppercase tracking-[0.04em] inline-flex items-center transition-colors"
+                            >
+                              Profile
                             </Link>
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))}
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ExpandableCard } from "./ExpandableCard";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
+import { getFlagUrl } from "@/components/scouting/Bandera";
 import { scoreColor } from "@/lib/scorePalette";
 
 export interface RatingMatchPoint {
@@ -30,13 +31,19 @@ type RangeKey = "1m" | "3m" | "6m" | "1y" | "all";
 const crestSizeForTier = (tier?: string | null): number => {
   switch (tier) {
     case "T1":
-      return 22;
+      return 24;
     case "T2":
-      return 19;
+      return 21;
     case "T3":
-      return 17;
+      return 18;
     case "T4":
-      return 15;
+      return 16;
+    case "T5":
+      return 14;
+    case "T6":
+      return 12;
+    case "T7":
+      return 11;
     default:
       return 13;
   }
@@ -45,6 +52,8 @@ const crestSizeForTier = (tier?: string | null): number => {
 const opponentBadgeSrc = (opp?: RatingMatchPoint["opponent"]): string | null => {
   if (!opp) return null;
   if (opp.badgeUrl) return opp.badgeUrl;
+  const flag = getFlagUrl(opp.name, 40);
+  if (flag) return flag;
   const isRm = opp.id === "vaikl8nl7hdr4y9jj4jyb9ey" || (opp.name || "").toLowerCase().includes("real madrid");
   if (isRm) return "https://pgrrozynqsqcgfyrpnts.supabase.co/storage/v1/object/public/team-badges/clubs/real_madrid_transparent.png";
   if (opp.id && !opp.id.startsWith("sd-")) {
@@ -192,7 +201,7 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
             const placeBelow = py < 90;
             return createPortal(
               <div
-                className="fixed z-[9999] pointer-events-none -translate-x-1/2 bg-[#0b1329]/95 border border-[#34d399]/50 rounded-lg px-2.5 py-1.5 shadow-2xl text-[11px] min-w-[165px]"
+                className="fixed z-[9999] pointer-events-none -translate-x-1/2 bg-[var(--panel)] border border-[var(--rule-strong)] rounded-[4px] px-2.5 py-1.5 shadow-2xl text-[11px] min-w-[165px]"
                 style={{
                   left: `${clampedX}px`,
                   top: placeBelow ? `${py + 16}px` : `${py - 12}px`,
@@ -241,9 +250,9 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
             const y = pt + ((maxY - v) / (maxY - minY)) * ch;
             return (
               <g key={v}>
-                <line x1={pl} x2={W - pr} y1={y} y2={y} stroke="#1c2a45" strokeDasharray="3 4" />
-                <text x={4} y={y + 3.5} fill="#8796b3" fontSize={10} fontFamily="monospace">
-                  {v.toFixed(1)}
+                <line x1={pl} x2={W - pr} y1={y} y2={y} stroke="#1E1E1C" />
+                <text x={4} y={y + 3.5} fill="#5A5A57" fontSize={10} fontFamily="monospace">
+                  {v.toFixed(0)}
                 </text>
               </g>
             );
@@ -251,15 +260,14 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
 
           {avgY != null && rangeAvg != null && (
             <>
-              <line x1={pl} x2={W - pr} y1={avgY} y2={avgY} stroke="#34d399" strokeDasharray="6 4" opacity={0.65} />
-              <text x={W - pr - 52} y={avgY - 4} fill="#34d399" fontSize={10} fontWeight={600}>
+              <line x1={pl} x2={W - pr} y1={avgY} y2={avgY} stroke="#8A8A86" strokeDasharray="2 4" opacity={0.75} />
+              <text x={W - pr - 52} y={avgY - 4} fill="#8A8A86" fontSize={10} fontFamily="monospace">
                 avg {rangeAvg.toFixed(2)}
               </text>
             </>
           )}
 
-          <path d={areaPath} fill="url(#s1RatingGrad)" />
-          <path d={path} fill="none" stroke="#34d399" strokeWidth={2.2} strokeLinecap="round" />
+          <path d={path} fill="none" stroke="#EDEBE6" strokeWidth={1.6} strokeLinecap="round" />
 
           {pts.map((p, i) => {
             const size = crestSizeForTier(p.opponent?.tier) + (hoveredIdx === i ? 2 : 0);
@@ -304,9 +312,9 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
                     cx={p.x}
                     cy={p.y}
                     r={hoveredIdx === i ? 5.5 : 4}
-                    fill="#0d172a"
-                    stroke={scoreColor(p.r, 10)}
-                    strokeWidth={2.2}
+                    fill={scoreColor(p.r, 10)}
+                    stroke="#131312"
+                    strokeWidth={1.5}
                   />
                 )}
               </g>
@@ -338,29 +346,26 @@ export const RatingEvolutionBlock: React.FC<RatingEvolutionBlockProps> = ({
   const controls = (
     <div className="flex items-center gap-2.5">
       {rangeAvg != null && (
-        <span className="text-[11px] text-[#8796b3] hidden sm:inline">
-          Range avg:{" "}
-          <strong className="font-mono text-[12.5px]" style={{ color: scoreColor(rangeAvg, 10) }}>
+        <span className="font-mono text-[11px] uppercase text-[var(--text-muted)] hidden sm:inline">
+          Range avg{" "}
+          <strong className="font-num text-[12px]" style={{ color: scoreColor(rangeAvg, 10) }}>
             {rangeAvg.toFixed(2)}
           </strong>
           {delta != null && (
-            <span
-              className="ml-1 text-[10.5px] font-semibold"
-              style={{ color: delta >= 0 ? "#34d399" : "#f05252" }}
-            >
-              {delta >= 0 ? `+${delta.toFixed(1)} ↑` : `${delta.toFixed(1)} ↓`}
+            <span className="ml-1.5 text-[11px] text-[var(--text-muted)]">
+              · {delta >= 0 ? `+${delta.toFixed(1)} ↑` : `${delta.toFixed(1)} ↓`}
             </span>
           )}
         </span>
       )}
-      <div className="inline-flex border border-[#1c2a45] rounded-[6px] overflow-hidden text-[10.5px]">
+      <div className="inline-flex border border-[var(--rule-strong)] rounded-[2px] overflow-hidden font-mono text-[11px]">
         {(["1m", "3m", "6m", "1y", "all"] as RangeKey[]).map((k) => (
           <button
             key={k}
             type="button"
             onClick={() => setRange(k)}
-            className={`px-2 py-[2px] uppercase font-semibold transition-colors ${
-              range === k ? "bg-[#34d399] text-[#04210f] font-bold" : "text-[#8796b3] hover:text-white"
+            className={`px-2 py-[2px] uppercase transition-colors ${
+              range === k ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "text-[var(--text-muted)] hover:text-[var(--text)]"
             }`}
           >
             {k === "all" ? "All" : k}

@@ -1,19 +1,31 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { Barlow_Condensed, Inter } from "next/font/google";
+import { Big_Shoulders_Display, Unbounded, Space_Mono, Space_Grotesk } from "next/font/google";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { AppShell } from "@/components/layout/AppShell";
 
-const display = Barlow_Condensed({
+const headFont = Big_Shoulders_Display({
   subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-display",
+  weight: ["800"],
+  variable: "--font-head",
 });
 
-const inter = Inter({
+const numFont = Unbounded({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-inter",
+  weight: ["300", "500", "700", "900"],
+  variable: "--font-num",
+});
+
+const monoFont = Space_Mono({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  variable: "--font-mono",
+});
+
+const textFont = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-text",
 });
 
 export const metadata: Metadata = {
@@ -36,8 +48,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`dark ${display.variable} ${inter.variable}`}>
-      <body className="bg-background text-foreground">
+    <html
+      lang="en"
+      className={`dark ${headFont.variable} ${numFont.variable} ${monoFont.variable} ${textFont.variable}`}
+    >
+      <body className="bg-[var(--bg)] text-[var(--text)]">
         <ThemeProvider>
           <AppShell>{children}</AppShell>
         </ThemeProvider>

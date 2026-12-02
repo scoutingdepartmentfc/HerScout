@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Trophy, Crown, Info } from "lucide-react";
+import { scoreColor } from "@/lib/scorePalette";
 
 interface Stat {
   key: string;
@@ -31,7 +32,7 @@ interface RadarData {
   stats: Stat[];
 }
 
-const COLORS = { player: "#38bdf8", league: "#e2e8f0", compare: "#c084fc", gold: "#F2C230" };
+const COLORS = { player: "#EDEBE6", league: "#8A8A86", compare: "#8A8A86", gold: "#EDEBE6" };
 
 const fmt = (v: number | null | undefined, pct?: boolean) =>
   v == null ? "—" : pct ? `${v.toFixed(0)}%` : v >= 10 ? v.toFixed(1) : v.toFixed(2);

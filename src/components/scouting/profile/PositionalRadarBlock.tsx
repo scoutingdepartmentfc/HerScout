@@ -98,16 +98,16 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
         >
           <defs>
             <radialGradient id={`rad-bg-${uid}`} cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#1b2d59" stopOpacity="0.45" />
-              <stop offset="100%" stopColor="#091226" stopOpacity="0.15" />
+              <stop offset="0%" stopColor="#1C1C1B" stopOpacity="0.4" />
+              <stop offset="100%" stopColor="#0C0C0C" stopOpacity="0.1" />
             </radialGradient>
             <linearGradient id={`rad-fill-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#5b8cff" stopOpacity="0.42" />
-              <stop offset="100%" stopColor="#7166F2" stopOpacity="0.22" />
+              <stop offset="0%" stopColor="#EDEBE6" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#EDEBE6" stopOpacity="0.06" />
             </linearGradient>
             <linearGradient id={`rad-cmp-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#f5b942" stopOpacity="0.24" />
-              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.08" />
+              <stop offset="0%" stopColor="#8A8A86" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#8A8A86" stopOpacity="0.04" />
             </linearGradient>
             <filter id={`rad-glow-${uid}`} x="-20%" y="-20%" width="140%" height="140%">
               <feGaussianBlur stdDeviation="2.5" result="blur" />
@@ -171,7 +171,7 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
                   y1={cy}
                   x2={x}
                   y2={y}
-                  stroke={isHov ? "#5b8cff" : "#1f2e4d"}
+                  stroke={isHov ? "#EDEBE6" : "#262624"}
                   strokeWidth={isHov ? 1.5 : 1}
                 />
                 <text
@@ -209,25 +209,25 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
             opacity={0.55}
           />
 
-          {/* Optional comparison player (amber gradient) */}
+          {/* Optional comparison player (dashed grey) */}
           {cmpPts && (
             <polygon
               points={cmpPts}
               fill={`url(#rad-cmp-${uid})`}
-              stroke="#f5b942"
-              strokeWidth={1.7}
+              stroke="#8A8A86"
+              strokeWidth={1.3}
+              strokeDasharray="3 3"
               opacity={0.9}
             />
           )}
 
-          {/* Target Player (blue-violet gradient + glow) */}
+          {/* Target Player (Mono white 1.5px + 7% fill) */}
           <polygon
             points={playerPts}
             fill={`url(#rad-fill-${uid})`}
-            stroke="#60a5fa"
-            strokeWidth={2.2}
+            stroke="#EDEBE6"
+            strokeWidth={1.5}
             strokeLinejoin="round"
-            filter={`url(#rad-glow-${uid})`}
           />
 
           {/* Interactive vertices */}

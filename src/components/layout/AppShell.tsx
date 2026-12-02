@@ -21,16 +21,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="app-backdrop h-screen flex flex-col antialiased selection:bg-primary/30 overflow-hidden">
+    <div className="relative min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] antialiased selection:bg-white/20">
+      {/* Subtle grain overlay across the entire app */}
+      <svg
+        className="pointer-events-none fixed inset-0 z-50 h-full w-full opacity-[0.07]"
+        style={{ mixBlendMode: "screen" }}
+        aria-hidden="true"
+      >
+        <filter id="sp-grain">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves={2} stitchTiles="stitch" />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#sp-grain)" />
+      </svg>
       <Navbar />
-      <main className={`flex-1 overflow-y-auto relative ${fullBleed ? "p-2 md:p-3" : isPlayerProfile ? "p-2.5 xl:px-3.5 xl:py-2.5" : "p-3 md:p-5"}`}>
-        {/* Subtle brand watermark behind page headers */}
-        {!isPlayerProfile && (
-          <div className="pointer-events-none absolute top-4 right-6 sm:right-12 z-0 opacity-[0.05] select-none">
-            <img src="/logo-brand.png" alt="" className="w-72 sm:w-96 max-h-48 object-contain" />
-          </div>
-        )}
-        <div className={fullBleed ? "relative z-10 min-h-full lg:h-full" : isPlayerProfile ? "relative z-10 min-h-full md:h-full flex flex-col" : `relative z-10 ${fullWidth ? "max-w-none" : "max-w-7xl"} mx-auto space-y-5`}>{children}</div>
+      <main
+        className={`flex-1 relative z-10 ${
+          fullBleed
+            ? "p-2 md:p-3"
+            : isPlayerProfile
+            ? "px-3 pb-4 pt-0 md:px-10 md:pb-6 md:pt-0"
+            : "px-4 py-5 md:px-10 md:py-6"
+        }`}
+      >
+        <div
+          className={
+            fullBleed
+              ? "relative z-10 min-h-full lg:h-full max-w-[2200px] mx-auto"
+              : isPlayerProfile
+              ? "relative z-10 min-h-full flex flex-col max-w-[2200px] mx-auto"
+              : `relative z-10 ${fullWidth ? "max-w-[2200px]" : "max-w-7xl"} mx-auto space-y-5`
+          }
+        >
+          {children}
+        </div>
       </main>
     </div>
   );

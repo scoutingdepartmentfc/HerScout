@@ -38,7 +38,7 @@ const navigation = [
 ];
 
 const pill =
-  "flex items-center gap-2 border border-white/10 bg-black/30 px-2.5 py-1.5 text-xs text-foreground hover:border-primary/60 transition-colors";
+  "flex h-[36px] items-center gap-2 border border-[var(--rule-strong)] bg-black/35 px-3 font-mono text-[12px] uppercase tracking-[0.05em] text-[#CFCFCB] hover:border-[var(--text-dim)] hover:text-[var(--text)] transition-colors";
 
 export const Navbar: React.FC = () => {
   const pathname = usePathname();
@@ -64,48 +64,73 @@ export const Navbar: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-navy-950/85 backdrop-blur-md">
-      {/* Manager bar */}
-      <div className="flex items-center justify-between gap-3 px-3 sm:px-5 py-2.5">
-        <Link href="/hub" className="flex items-center gap-3 min-w-0 group">
-          {/* logo1.png is a 720x405 sheet: crop to the white-on-black "S" mark */}
-          <div className="relative h-11 w-11 shrink-0 overflow-hidden border border-white/15 bg-black group-hover:border-primary transition-colors">
-            <img
-              src="/logo1.png"
-              alt="SPONDA"
-              className="absolute max-w-none"
-              style={{ width: 150, height: "auto", left: -92, top: -20 }}
+    <header className="hero relative z-30 w-full px-4 sm:px-10">
+      {/* Slow-moving smoke background (v3.4) */}
+      <svg className="fx" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1600 240">
+        <defs>
+          <filter id="sp-smoke" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.0028 0.011" numOctaves={5} seed={7} />
+            <feColorMatrix
+              type="matrix"
+              values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.28 -0.04"
             />
+          </filter>
+          <radialGradient id="sp-glow1" cx="22%" cy="15%" r="55%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.10" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="sp-glow2" cx="78%" cy="40%" r="50%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.07" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="sp-fade" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="65%" stopColor="#070707" stopOpacity="0" />
+            <stop offset="100%" stopColor="#070707" stopOpacity="0.95" />
+          </linearGradient>
+        </defs>
+        <g className="drift" style={{ mixBlendMode: "screen", opacity: 0.55 }}>
+          <rect width="1600" height="240" filter="url(#sp-smoke)" />
+        </g>
+        <rect width="1600" height="240" fill="url(#sp-glow1)" />
+        <rect width="1600" height="240" fill="url(#sp-glow2)" />
+        <rect width="1600" height="240" fill="url(#sp-fade)" />
+      </svg>
+
+      {/* Brand row (78 px) */}
+      <div className="flex items-center justify-between gap-4 h-[78px] border-b border-white/[0.09]">
+        <Link href="/hub" className="flex items-center gap-4 min-w-0 group">
+          <div className="h-[46px] w-[46px] shrink-0 flex items-center justify-center bg-[var(--paper)] text-[var(--ink)] font-display font-extrabold text-[30px] leading-none">
+            S
           </div>
           <div className="min-w-0 leading-none">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-2xl font-extrabold uppercase tracking-wide text-primary">SPONDA</span>
-              <span className="font-display text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-primary text-white">
+            <div className="flex items-center gap-2.5">
+              <span className="font-display text-[28px] font-extrabold uppercase tracking-[0.02em] text-[var(--text)] leading-none">
+                SPONDA
+              </span>
+              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] px-1.5 py-0.5 border border-[var(--text-muted)] text-[var(--text)]">
                 PRO
               </span>
             </div>
-            <div className="mt-1 font-display text-xs sm:text-sm font-semibold uppercase tracking-wide text-white truncate">
+            <div className="mt-[5px] font-mono text-[11.5px] uppercase tracking-[0.06em] text-[var(--text-muted)] truncate">
               {currentClub.name}
-              <span className="text-muted-foreground"> | </span>
-              <span className="text-primary">{userRole.replace("_", " ")}</span>
+              <span className="text-[#3A3A38] mx-1.5">|</span>
+              <span>{userRole.replace("_", " ")}</span>
             </div>
           </div>
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {/* Club switcher */}
           <div className="relative">
             <button onClick={() => setShowClubMenu(!showClubMenu)} className={pill}>
-              <span className="w-2 h-2" style={{ backgroundColor: `hsl(${currentClub.primaryColor})` }} />
-              <span className="hidden sm:inline font-display font-bold uppercase tracking-wide text-white">
-                {currentClub.shortName}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
+              <span className="w-2 h-2 bg-[var(--paper)]" />
+              <span className="hidden sm:inline">{currentClub.shortName}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
             </button>
 
             {showClubMenu && (
-              <div className="absolute right-0 mt-2 w-56 border border-border bg-card p-1 shadow-xl z-50">
-                <div className="px-2 py-1.5 font-display text-[11px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60">
+              <div className="absolute right-0 mt-2 w-56 border border-[var(--rule-strong)] bg-[var(--panel)] p-1 shadow-xl z-50">
+                <div className="px-2 py-1.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] border-b border-[var(--rule)]">
                   Switch Club Workspace
                 </div>
                 {[DEFAULT_THEME, ...clubs].map((club) => (
@@ -115,37 +140,37 @@ export const Navbar: React.FC = () => {
                       setClub(club);
                       setShowClubMenu(false);
                     }}
-                    className="flex w-full items-center justify-between px-2.5 py-1.5 text-xs text-left text-foreground hover:bg-secondary/60 transition-colors"
+                    className="flex w-full items-center justify-between px-2.5 py-1.5 text-xs text-left text-[var(--text)] hover:bg-[var(--hi)] transition-colors"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="w-2 h-2" style={{ backgroundColor: `hsl(${club.primaryColor})` }} />
+                      <span className="w-2 h-2 bg-[var(--text-muted)]" />
                       <span className="truncate">{club.name}</span>
                     </div>
-                    {currentClub.id === club.id && <Check className="w-3.5 h-3.5 text-primary" />}
+                    {currentClub.id === club.id && <Check className="w-3.5 h-3.5 text-[var(--text)]" />}
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Scout identity (match reports, attendance, stars) */}
+          {/* Scout identity */}
           <ScoutSwitcher pillClass={pill} />
 
           {/* Role simulator */}
           <div className="relative hidden sm:block">
             <button
               onClick={() => setShowRoleMenu(!showRoleMenu)}
-              className={`${pill} text-muted-foreground hover:text-white`}
+              className={pill}
               title="Simulate permissions"
             >
-              <Shield className="w-3.5 h-3.5 text-primary" />
-              <span className="font-display font-semibold uppercase tracking-wide">{userRole.replace("_", " ")}</span>
-              <ChevronDown className="w-3 h-3 text-muted-foreground" />
+              <Shield className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+              <span>{userRole.replace("_", " ")}</span>
+              <ChevronDown className="w-3 h-3 text-[var(--text-muted)]" />
             </button>
 
             {showRoleMenu && (
-              <div className="absolute right-0 mt-2 w-48 border border-border bg-card p-1 shadow-xl z-50">
-                <div className="px-2 py-1.5 font-display text-[11px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60">
+              <div className="absolute right-0 mt-2 w-48 border border-[var(--rule-strong)] bg-[var(--panel)] p-1 shadow-xl z-50">
+                <div className="px-2 py-1.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] border-b border-[var(--rule)]">
                   User Role Guard
                 </div>
                 {(["chief_scout", "scout", "analyst"] as UserRole[]).map((role) => (
@@ -155,15 +180,15 @@ export const Navbar: React.FC = () => {
                       setUserRole(role);
                       setShowRoleMenu(false);
                     }}
-                    className="flex w-full items-center justify-between px-2.5 py-1.5 text-xs text-left capitalize text-foreground hover:bg-secondary/60 transition-colors"
+                    className="flex w-full items-center justify-between px-2.5 py-1.5 text-xs text-left capitalize text-[var(--text)] hover:bg-[var(--hi)] transition-colors"
                   >
                     <span>{role.replace("_", " ")}</span>
-                    {userRole === role && <Check className="w-3.5 h-3.5 text-primary" />}
+                    {userRole === role && <Check className="w-3.5 h-3.5 text-[var(--text)]" />}
                   </button>
                 ))}
                 <a
                   href={isPlatformAdmin ? "/admin" : "/login"}
-                  className="mt-1 flex w-full items-center gap-1.5 border-t border-border/60 px-2.5 py-1.5 text-xs text-primary hover:bg-secondary/60"
+                  className="mt-1 flex w-full items-center gap-1.5 border-t border-[var(--rule)] px-2.5 py-1.5 text-xs text-[var(--text)] hover:bg-[var(--hi)]"
                 >
                   <Shield className="w-3.5 h-3.5" />
                   {isPlatformAdmin ? "Administration" : "Administrator login"}
@@ -176,34 +201,36 @@ export const Navbar: React.FC = () => {
           <div className="relative">
             <button
               onClick={() => setShowNotifications(!showNotifications)}
-              className={`${pill} px-2 text-muted-foreground hover:text-white`}
+              className={`${pill} w-[36px] justify-center px-0`}
               aria-label="Notifications"
             >
               <Bell className="w-4 h-4" />
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 border border-border bg-card shadow-2xl z-50">
-                <div className="px-3 py-2 border-b border-border/60 font-display text-sm font-bold uppercase tracking-wide text-white">
+              <div className="absolute right-0 mt-2 w-80 border border-[var(--rule-strong)] bg-[var(--panel)] shadow-2xl z-50">
+                <div className="px-3 py-2 border-b border-[var(--rule)] font-mono text-[11.5px] font-bold uppercase tracking-[0.04em] text-[var(--text)]">
                   Notifications & Alerts
                 </div>
-                <p className="p-4 text-center text-[11px] text-muted-foreground">No notifications yet.</p>
+                <p className="p-4 text-center text-[11.5px] text-[var(--text-muted)]">No notifications yet.</p>
               </div>
             )}
           </div>
 
           {/* Profile */}
-          <div className="flex items-center gap-2 pl-2 border-l border-white/10">
-            <div className="flex h-8 w-8 items-center justify-center bg-primary font-display text-sm font-bold text-white">
+          <div className="flex items-center gap-2.5 pl-1.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center bg-[var(--paper)] text-[var(--ink)] font-mono text-[12px] font-bold">
               {initials}
             </div>
             <div className="hidden lg:flex flex-col text-left">
-              <span className="text-xs font-medium text-white leading-tight">{user.name}</span>
-              <span className="text-[10px] text-muted-foreground leading-tight">{user.email || currentClub.shortName}</span>
+              <span className="text-[14px] font-semibold text-[var(--text)] leading-tight">{user.name}</span>
+              <span className="font-mono text-[11px] text-[var(--text-muted)] leading-tight">
+                {user.email || currentClub.shortName}
+              </span>
             </div>
             <button
               onClick={logout}
-              className="p-1.5 text-muted-foreground hover:text-white"
+              className={`${pill} w-[36px] justify-center px-0`}
               title="Log out"
               aria-label="Log out"
             >
@@ -213,21 +240,21 @@ export const Navbar: React.FC = () => {
         </div>
       </div>
 
-      {/* Angled tab bar (desktop) */}
-      <nav className="relative hidden lg:block border-y border-primary/40 bg-gradient-to-r from-primary/25 via-primary/10 to-primary/25">
-        <div className="flex px-4 py-1.5 gap-1">
+      {/* Main nav (desktop, 62 px, Big Shoulders 20 px uppercase) */}
+      <nav className="relative hidden lg:flex items-center h-[62px]">
+        <div className="flex flex-1 justify-between -ml-3.5 gap-1">
           {navigation.map((item) => {
             const active = isActive(item.href);
-            const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`tab-angled flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-5 py-1.5 font-display text-sm font-bold uppercase tracking-wider transition-colors ${
-                  active ? "bg-white text-navy-950" : "bg-primary/80 text-white hover:bg-primary"
+                className={`font-display text-[20px] font-extrabold uppercase tracking-[0.05em] leading-none px-3.5 pt-[9px] pb-[8px] border rounded-[2px] whitespace-nowrap transition-colors ${
+                  active
+                    ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)]"
+                    : "text-[var(--text-muted)] border-transparent hover:border-[var(--text-dim)] hover:text-[var(--text)]"
                 }`}
               >
-                <Icon className={`h-3.5 w-3.5 ${active ? "text-primary" : "text-white/80"}`} />
                 {item.name}
               </Link>
             );
@@ -235,18 +262,18 @@ export const Navbar: React.FC = () => {
         </div>
       </nav>
 
-      {/* Mobile / tablet: current section + expandable grid of tabs */}
-      <nav className="relative lg:hidden border-y border-primary/40 bg-gradient-to-r from-primary/25 via-primary/10 to-primary/25">
-        <div className="flex items-center gap-2 px-3 py-1.5">
-          <div className="tab-angled flex flex-1 min-w-0 items-center gap-2 bg-white px-4 py-2 font-display text-base font-bold uppercase tracking-wider text-navy-950">
-            <ActiveIcon className="h-4 w-4 shrink-0 text-primary" />
+      {/* Mobile / tablet nav */}
+      <nav className="relative lg:hidden py-2">
+        <div className="flex items-center gap-2">
+          <div className="flex flex-1 min-w-0 items-center gap-2 bg-[var(--paper)] text-[var(--ink)] px-3.5 py-2 rounded-[2px] font-display text-[18px] font-extrabold uppercase tracking-[0.05em]">
+            <ActiveIcon className="h-4 w-4 shrink-0" />
             <span className="truncate">{activeItem.name}</span>
           </div>
           <button
             onClick={() => setShowMobileNav(!showMobileNav)}
             aria-expanded={showMobileNav}
             aria-label={showMobileNav ? "Close menu" : "Open menu"}
-            className="tab-angled flex shrink-0 items-center gap-1.5 bg-primary px-5 py-2 font-display text-base font-bold uppercase tracking-wider text-white active:brightness-110"
+            className="flex shrink-0 items-center gap-1.5 border border-[var(--rule-strong)] bg-black/35 px-4 py-2 rounded-[2px] font-display text-[18px] font-extrabold uppercase tracking-[0.05em] text-[var(--text)]"
           >
             {showMobileNav ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             Menu
@@ -255,8 +282,8 @@ export const Navbar: React.FC = () => {
 
         {showMobileNav && (
           <>
-            <div className="absolute inset-x-0 top-full z-30 h-[100dvh] bg-black/60" onClick={() => setShowMobileNav(false)} />
-            <div className="absolute inset-x-0 top-full z-40 border-b border-primary/40 bg-navy-950/95 backdrop-blur-md p-3 shadow-2xl shadow-black/60">
+            <div className="fixed inset-0 z-30 bg-black/60" onClick={() => setShowMobileNav(false)} />
+            <div className="absolute inset-x-0 top-full z-40 border-b border-[var(--rule-strong)] bg-[#070707] p-3 shadow-2xl">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {navigation.map((item) => {
                   const active = isActive(item.href);
@@ -266,13 +293,13 @@ export const Navbar: React.FC = () => {
                       key={item.href}
                       href={item.href}
                       onClick={() => setShowMobileNav(false)}
-                      className={`tile-cut relative flex min-h-[64px] flex-col justify-between gap-2 border-t-2 p-2.5 font-display text-[15px] font-bold uppercase leading-tight tracking-wide transition-colors ${
+                      className={`flex min-h-[56px] flex-col justify-between gap-2 border p-2.5 rounded-[2px] font-display text-[16px] font-extrabold uppercase leading-tight tracking-[0.04em] transition-colors ${
                         active
-                          ? "border-white bg-white text-navy-950"
-                          : "border-primary bg-gradient-to-br from-primary/80 to-primary/40 text-white active:brightness-110"
+                          ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]"
+                          : "border-[var(--rule-strong)] bg-[var(--panel)] text-[var(--text-muted)] hover:text-[var(--text)]"
                       }`}
                     >
-                      <Icon className={`h-5 w-5 ${active ? "text-primary" : "text-white/90"}`} />
+                      <Icon className="h-4 w-4" />
                       {item.name}
                     </Link>
                   );

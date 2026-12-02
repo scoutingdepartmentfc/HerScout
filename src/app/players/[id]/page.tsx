@@ -65,7 +65,8 @@ export default function PlayerProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  // Global filters (Block 2)
+  // Global filters (Block 2) & Profile Tabs (SPEC v3.1 / DESIGN_MONO §7a)
+  const [activeTab, setActiveTab] = useState<"overview" | "stats" | "scouting" | "career" | "matches">("overview");
   const [selectedSeasonName, setSelectedSeasonName] = useState<string>("");
   const [selectedCompetition, setSelectedCompetition] = useState<string>("all");
   const [metricMode, setMetricMode] = useState<"per90" | "totals">("per90");
@@ -469,6 +470,15 @@ export default function PlayerProfilePage() {
       </div>
     );
 
+    const noMatchData = !posLoading && !posData?.available && (data.matchLog || []).length === 0;
+    const tabs: { id: typeof activeTab; label: string }[] = [
+      { id: "overview", label: "Overview" },
+      { id: "stats", label: "Stats" },
+      { id: "scouting", label: "Scouting" },
+      { id: "career", label: "Career & medical" },
+      { id: "matches", label: "Matches" },
+    ];
+
     return (
       <>
         {/* BLOCK 1: Header */}
@@ -489,74 +499,153 @@ export default function PlayerProfilePage() {
           onCreateReport={() => setReportOpen(true)}
         />
 
-        {/* BLOCK 2: Global Filters */}
-        <GlobalFiltersBar
-          competitions={availableCompetitions}
-          selectedCompetition={selectedCompetition}
-          onSelectCompetition={setSelectedCompetition}
-          seasons={availableSeasons}
-          selectedSeason={selectedSeasonName}
-          onSelectSeason={setSelectedSeasonName}
-          metricMode={metricMode}
-          onChangeMetricMode={setMetricMode}
-          updatedAt={data.latestUpdatedAt}
-          sdUrl={p.sdUrl}
-        />
-
-        {mode === "landscape" && (
-          /* 3-column bento: Col 1+2 share top row so Positional Stats and Positional Radar have the exact same height */
-          <div className="grid grid-cols-[minmax(640px,1.95fr)_minmax(0,1.45fr)] gap-2.5 flex-1 min-h-0">
-            <div className="flex flex-col gap-2.5 min-h-0">
-              <div className="grid grid-cols-[minmax(300px,0.9fr)_minmax(340px,1.05fr)] gap-2.5 items-stretch shrink-0">
-                <div className="shrink-0">{positionalBlock}</div>
-                <div className="min-h-0 flex flex-col [&>*]:flex-1 [&>*]:h-full">{radarBlock}</div>
-              </div>
-              <div className="grid grid-cols-[minmax(300px,0.9fr)_minmax(340px,1.05fr)] gap-2.5 flex-1 min-h-0">
-                <div className="flex flex-col gap-2.5 min-h-0">
-                  {similarBlock}
-                  {upcomingBlock}
-                </div>
-                <div className="flex flex-col min-h-0 [&>*]:flex-1">{reportBlock}</div>
-              </div>
-            </div>
-            <div className="flex flex-col gap-2.5 min-h-0">
-              <div className="min-h-0 shrink-0">{seasonBlock}</div>
-              <div className="min-h-0 shrink-0">{careerBlock}</div>
-              <div className="flex-1 min-h-[150px] flex flex-col [&>*]:flex-1 [&>*]:min-h-0">{ratingBlock}</div>
-              <div className="min-h-0 shrink-0">{ntInjury}</div>
-            </div>
+        {/* Tab bar + Global Filters (SPEC v3.1 / DESIGN_MONO §7a) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--rule-strong)]">
+          <div className="flex items-center gap-5 flex-wrap">
+            {tabs.map((t) => {
+              const on = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`font-mono text-[11.5px] uppercase tracking-[0.05em] py-2.5 border-b-2 transition-colors ${
+                    on
+                      ? "border-[var(--text)] text-[var(--text)] font-bold"
+                      : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
           </div>
-        )}
-
-        {mode === "portrait" && (
-          /* Portrait tablets: two columns on top, season/career/rating band below */
-          <div className="grid grid-cols-2 grid-rows-[minmax(0,1fr)_auto] gap-2.5 flex-1 min-h-0">
-            {column1}
-            {column2}
-            <div className="col-span-2 grid grid-cols-2 gap-2.5">
-              <div className="flex flex-col gap-2.5 min-w-0">
-                {seasonBlock}
-                {careerBlock}
-              </div>
-              <div className="flex flex-col gap-2.5 min-w-0">
-                {ratingBlock}
-                {ntInjury}
-              </div>
-            </div>
+          <div className="flex-1 min-w-[280px] pb-1.5">
+            <GlobalFiltersBar
+              competitions={availableCompetitions}
+              selectedCompetition={selectedCompetition}
+              onSelectCompetition={setSelectedCompetition}
+              seasons={availableSeasons}
+              selectedSeason={selectedSeasonName}
+              onSelectSeason={setSelectedSeasonName}
+              metricMode={metricMode}
+              onChangeMetricMode={setMetricMode}
+              updatedAt={data.latestUpdatedAt}
+              sdUrl={p.sdUrl}
+            />
           </div>
-        )}
+        </div>
 
-        {mode === "mobile" && (
-          /* Phones: stacked blocks with normal page scroll */
-          <div className="grid grid-cols-1 gap-2.5">
-            {column1}
-            {column2}
-            <div className="flex flex-col gap-2.5">
+        {/* OVERVIEW TAB (SPEC v3.5 ordered rows) */}
+        {activeTab === "overview" && (
+          <div className="flex flex-col gap-3.5">
+            {/* Row 1: Season stats + Career teams */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
               {seasonBlock}
               {careerBlock}
-              {ratingBlock}
-              {ntInjury}
             </div>
+
+            {/* Row 2 & 3: Positional Stats · Radar · Similar + Rating Evolution · Verdict (or slim empty-data strip) */}
+            {noMatchData ? (
+              <>
+                <div className="pn px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="font-mono text-[11.5px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
+                    No match data for this player yet <span className="text-[var(--text-dim)]">· source: none</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href="/admin"
+                      className="h-[30px] px-3 border border-[var(--rule-strong)] text-[var(--text)] hover:border-[var(--text-dim)] font-mono text-[11px] uppercase tracking-[0.04em] rounded-[2px] inline-flex items-center"
+                    >
+                      Request data
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setReportOpen(true)}
+                      className="h-[30px] px-3 border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[11px] font-bold uppercase tracking-[0.04em] rounded-[2px] inline-flex items-center"
+                    >
+                      + Match report
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
+                  {reportBlock}
+                  <NationalTeamBlock nationalTeams={nationalTeams} playerCountry={p.country} />
+                  <InjuryMedicalBlock
+                    injuries={data.injuries || []}
+                    availabilityNote={headerAgg.availNote}
+                    seasonLabel={seasonDisplayLabel}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
+                  {positionalBlock}
+                  {radarBlock}
+                  {similarBlock}
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
+                  <div className="lg:col-span-2 flex flex-col [&>*]:flex-1">{ratingBlock}</div>
+                  {reportBlock}
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
+                  {strengthsBlock}
+                  <NationalTeamBlock nationalTeams={nationalTeams} playerCountry={p.country} />
+                  <InjuryMedicalBlock
+                    injuries={data.injuries || []}
+                    availabilityNote={headerAgg.availNote}
+                    seasonLabel={seasonDisplayLabel}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Row 5: Upcoming matches strip */}
+            {upcomingBlock}
+          </div>
+        )}
+
+        {/* STATS TAB */}
+        {activeTab === "stats" && (
+          <div className="flex flex-col gap-3.5">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
+              {positionalBlock}
+              {radarBlock}
+              {strengthsBlock}
+            </div>
+            {seasonBlock}
+          </div>
+        )}
+
+        {/* SCOUTING TAB */}
+        {activeTab === "scouting" && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
+            {reportBlock}
+            {historyBlock}
+          </div>
+        )}
+
+        {/* CAREER & MEDICAL TAB */}
+        {activeTab === "career" && (
+          <div className="flex flex-col gap-3.5">
+            {careerBlock}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
+              <NationalTeamBlock nationalTeams={nationalTeams} playerCountry={p.country} />
+              <InjuryMedicalBlock
+                injuries={data.injuries || []}
+                availabilityNote={headerAgg.availNote}
+                seasonLabel={seasonDisplayLabel}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* MATCHES TAB */}
+        {activeTab === "matches" && (
+          <div className="flex flex-col gap-3.5">
+            {ratingBlock}
+            {upcomingBlock}
           </div>
         )}
       </>
@@ -609,11 +698,9 @@ export default function PlayerProfilePage() {
       />
 
 
-      <FitToScreenCanvas
-        className="flex flex-col gap-2"
-      >
-        {renderBody}
-      </FitToScreenCanvas>
+      <div className="flex flex-col gap-4 w-full">
+        {renderBody("landscape")}
+      </div>
     </>
   );
 }

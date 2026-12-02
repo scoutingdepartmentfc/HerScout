@@ -58,7 +58,9 @@ export const POSITION_MAP: Record<string, PositionInfo> = {
 
 export function getPositionBadge(pos?: string | null): { code: string; fullEn: string; category: string } {
   if (!pos) return { code: "—", fullEn: "Unknown", category: "MID" };
-  const clean = pos.toLowerCase().trim();
+  const str = Array.isArray(pos) ? String(pos[0] ?? "") : typeof pos === "string" ? pos : String(pos);
+  const clean = str.toLowerCase().trim();
+  if (!clean) return { code: "—", fullEn: "Unknown", category: "MID" };
   const found = POSITION_MAP[clean];
   if (found) {
     return { code: found.code, fullEn: found.en, category: found.category };

@@ -74,78 +74,61 @@ export const InjuryMedicalBlock: React.FC<InjuryMedicalBlockProps> = ({
 
   return (
     <ExpandableCard
-      title="Injury & medical"
-      tag={injuries.length ? `${injuries.length} injuries · ${totalDays} days out` : "0 injuries"}
-      tagTone={injuries.length ? "red" : "green"}
-      className="flex-1 min-h-0"
+      title="Availability & injuries"
+      subtitle={injuries.length ? `${injuries.length} injuries · ${totalDays} days out` : "0 injuries"}
+      className="h-full"
       expandedContent={<InjuryAnatomy injuries={injuries} />}
     >
-      <div className="grid grid-cols-[68px_1fr] gap-2.5 flex-1 min-h-0">
-        {/* Compact Body Silhouette */}
-        <div className="flex flex-col items-center justify-center">
-          <svg width="68" height="142" viewBox="0 0 70 150" className="shrink-0">
-            <circle cx="35" cy="14" r="10" fill="#2a3a5c" />
-            <rect x="20" y="27" width="30" height="50" rx="9" fill="#2a3a5c" />
-            <rect x="9" y="30" width="8" height="42" rx="4" fill="#2a3a5c" />
-            <rect x="53" y="30" width="8" height="42" rx="4" fill="#2a3a5c" />
-            <rect x="21" y="78" width="12" height="66" rx="5" fill="#2a3a5c" />
-            <rect x="37" y="78" width="12" height="66" rx="5" fill="#2a3a5c" />
-
-            {Array.from(dotMap.entries()).map(([key, dot]) => (
-              <circle
-                key={key}
-                cx={dot.cx}
-                cy={dot.cy}
-                r={zoneFilter === key ? 7 : 5.5}
-                fill={dot.serious ? "#F05252" : "#F4C35E"}
-                opacity={0.9}
-                stroke={zoneFilter === key ? "#ffffff" : "none"}
-                strokeWidth={1.5}
-                className="cursor-pointer"
-                onClick={() => setZoneFilter(zoneFilter === key ? null : key)}
-              />
-            ))}
-          </svg>
-        </div>
-
-        {/* Status + Scrollable History */}
-        <div className="flex-1 min-h-0 overflow-y-auto s1-scroll-fade pr-1 space-y-1.5">
-          <div
-            className="border-l-[3px] px-2 py-[3px] bg-white/[0.03] rounded-r-[5px] text-[10.5px]"
-            style={{ borderColor: ongoing ? "#F05252" : "#34d399" }}
-          >
-            <strong className="text-[11px] text-[#e6edf7] block">
-              Status: {ongoing ? "Injured" : "Available"}
-            </strong>
-            <div className="text-[#8796b3]">
-              Injury risk: {risk} · Availability {seasonLabel || ""}: {availPct}%
+      <div className="flex flex-col gap-3 flex-1 min-h-0">
+        {/* 3 Mono KPIs (Status · Risk · Availability) */}
+        <div className="grid grid-cols-3 gap-3 pb-2 border-b border-[var(--rule)]">
+          <div>
+            <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">Status</div>
+            <div className="font-num text-[17px] font-medium text-[var(--text)] mt-0.5">
+              {ongoing ? "Injured" : "Available"}
             </div>
           </div>
+          <div>
+            <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">Risk</div>
+            <div className="font-num text-[17px] font-medium text-[var(--text)] capitalize mt-0.5">{risk}</div>
+          </div>
+          <div>
+            <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
+              {seasonLabel || "Availability"}
+            </div>
+            <div className="font-num text-[17px] font-medium text-[var(--text)] mt-0.5">{availPct}%</div>
+          </div>
+        </div>
 
+        {/* Injury history table */}
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
           {visibleInjuries.length === 0 ? (
-            <div className="text-[10.5px] text-[#8796b3] pt-1">
+            <div className="py-4 text-xs text-[var(--text-muted)]">
               Clean medical record — no recorded injuries.
             </div>
           ) : (
-            visibleInjuries.map((inj, i) => {
-              const serious = (inj.days || 0) >= 30 || !inj.until_date;
-              return (
-                <div
-                  key={`${inj.from_date}-${i}`}
-                  className="border-l-[3px] px-2 py-[3px] bg-white/[0.03] rounded-r-[5px] text-[10.5px]"
-                  style={{ borderColor: serious ? "#F05252" : "#F4C35E" }}
-                >
-                  <strong className="text-[11px] text-[#e6edf7] block truncate">
-                    {inj.injury}
-                  </strong>
-                  <div className="text-[#8796b3] truncate">
-                    {fmtMonth(inj.from_date)}
-                    {inj.days != null ? ` · ${inj.days} days` : ""}
-                    {inj.games_missed != null ? ` · ${inj.games_missed} matches` : ""}
-                  </div>
-                </div>
-              );
-            })
+            <table className="w-full border-collapse text-[13px] tabular-nums">
+              <thead>
+                <tr className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] border-b border-[var(--rule-strong)]">
+                  <th className="py-1 text-left font-normal">Injury</th>
+                  <th className="py-1 text-right font-normal">Date</th>
+                  <th className="py-1 text-right font-normal">Days</th>
+                  <th className="py-1 text-right font-normal">Matches</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleInjuries.map((inj, i) => (
+                  <tr key={`${inj.from_date}-${i}`} className="border-b border-[var(--rule)] last:border-b-0">
+                    <td className="py-2 text-left text-[var(--text)] truncate max-w-[140px]">{inj.injury}</td>
+                    <td className="py-2 text-right font-mono text-[11.5px] uppercase text-[var(--text-muted)]">
+                      {fmtMonth(inj.from_date)}
+                    </td>
+                    <td className="py-2 text-right text-[var(--text)]">{inj.days ?? "—"}</td>
+                    <td className="py-2 text-right text-[var(--text)]">{inj.games_missed ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </div>
       </div>

@@ -31,57 +31,58 @@ export const NationalTeamBlock: React.FC<NationalTeamBlockProps> = ({
     d ? new Date(d).toLocaleDateString("en-GB") : null;
 
   const renderList = () => (
-    <div className="flex flex-col gap-[7px]">
-      {nationalTeams.map((nt) => {
-        const caps = nt.caps ?? 0;
-        const goals = nt.goals ?? 0;
-        const isSenior = !/U-?\d+/i.test(nt.team_name);
-        const pct = Math.max(6, Math.round((caps / maxCaps) * 100));
-        const debut = fmtDate(nt.debut_date);
-        return (
-          <div key={nt.team_name} className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-[3px] text-[11px] items-center">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <Bandera country={getCountry(nt.team_name)} size="xs" />
-              <strong className="text-[#e6edf7] truncate">{nt.team_name}</strong>
-              {isSenior && (
-                <span className="text-[8.5px] font-bold uppercase tracking-[0.06em] px-1.5 py-[1px] rounded bg-[#f5b94222] text-[#f5b942] border border-[#f5b94266]">
-                  Senior
+    <table className="w-full border-collapse text-[13.5px] tabular-nums">
+      <thead>
+        <tr className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] border-b border-[var(--rule-strong)]">
+          <th className="py-1.5 text-left font-normal w-6">#</th>
+          <th className="py-1.5 text-left font-normal">Category</th>
+          <th className="py-1.5 text-left font-normal">Debut</th>
+          <th className="py-1.5 text-right font-normal">Caps</th>
+          <th className="py-1.5 text-right font-normal">Goals</th>
+        </tr>
+      </thead>
+      <tbody>
+        {nationalTeams.map((nt, i) => {
+          const caps = nt.caps ?? 0;
+          const goals = nt.goals ?? 0;
+          const isSenior = !/U-?\d+/i.test(nt.team_name);
+          const debut = fmtDate(nt.debut_date);
+          return (
+            <tr key={nt.team_name} className="border-b border-[var(--rule)] last:border-b-0">
+              <td className="py-2 font-mono text-[11px] text-[var(--text-muted)]">{i + 1}</td>
+              <td className="py-2 text-left">
+                <span className="inline-flex items-center gap-2">
+                  <Bandera country={getCountry(nt.team_name)} size="xs" />
+                  <span className={isSenior ? "font-semibold text-[var(--text)]" : "text-[var(--text)]"}>
+                    {nt.team_name}
+                  </span>
                 </span>
-              )}
-              {debut && <span className="text-[10px] text-[#5a6884] truncate">Debut {debut}</span>}
-            </div>
-            <div className="font-mono text-[11px] whitespace-nowrap">
-              <strong className="text-[#e6edf7]">{caps}</strong> <span className="text-[#8796b3]">caps</span> ·{" "}
-              <strong className="text-[#e6edf7]">{goals}</strong> <span className="text-[#8796b3]">g</span>
-            </div>
-            <div className="col-span-2 h-[4px] bg-[#1a2640] rounded-[2px] relative overflow-hidden">
-              <div
-                className="absolute inset-y-0 left-0 rounded-[2px]"
-                style={{ width: `${pct}%`, backgroundColor: "#7166F2" }}
-              />
-            </div>
-          </div>
-        );
-      })}
-    </div>
+              </td>
+              <td className="py-2 font-mono text-[12px] text-[var(--text-muted)]">{debut || "—"}</td>
+              <td className="py-2 text-right text-[var(--text)]">{caps}</td>
+              <td className="py-2 text-right text-[var(--text)]">{goals}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 
   return (
     <ExpandableCard
       title="National team"
-      tag={`${totalCaps} caps · ${totalGoals} goals`}
-      tagTone="green"
-      className="flex-1 min-h-0"
+      subtitle={`${totalCaps} caps · ${totalGoals} goals`}
+      className="h-full"
       expandedContent={
-        nationalTeams.length ? renderList() : <p className="text-xs text-[#8796b3]">No international caps recorded.</p>
+        nationalTeams.length ? renderList() : <p className="text-xs text-[var(--text-muted)]">No international caps recorded.</p>
       }
     >
       {nationalTeams.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center text-xs text-[#8796b3]">
+        <div className="flex-1 flex items-center justify-center text-xs text-[var(--text-muted)] py-6">
           No international appearances recorded.
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto s1-scroll-fade pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
           {renderList()}
         </div>
       )}

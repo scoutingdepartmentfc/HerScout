@@ -9,6 +9,7 @@ import { LoadingState, ErrorState } from "@/components/ui/StatusStates";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { getFlagUrl } from "@/components/scouting/Bandera";
 import { TierSelector } from "@/components/clubs/TierSelector";
+import { MovesView } from "@/components/clubs/MovesView";
 import { CLUB_TIERS, LEAGUE_TIERS } from "@/lib/clubTiers";
 import { scoreColor } from "@/lib/scorePalette";
 
@@ -56,6 +57,7 @@ export default function ClubsPage() {
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
   const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null);
+  const [clubsTab, setClubsTab] = useState<"leagues_clubs" | "moves">("leagues_clubs");
   const [tierChip, setTierChip] = useState<TierFilterChip>("ALL");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: ClubSortKey; dir: "asc" | "desc" }>({ key: "opta", dir: "desc" });
@@ -186,54 +188,107 @@ export default function ClubsPage() {
   const clubTierIds = CLUB_TIERS.map((t) => t.id);
 
   return (
-    <div className="space-y-3 text-[#e6edf7]">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h1 className="text-[22px] font-extrabold uppercase tracking-tight text-white">Clubs &amp; Leagues</h1>
-          <span className="text-[12px] text-[#8796b3]">
-            {stats.totalLeagues} leagues · {stats.totalClubs} clubs
-            {(stats.leaguesWithoutTier > 0 || stats.clubsWithoutTier > 0) && (
-              <>
-                {" · "}
-                <span className="text-[#c8d3e6]">
-                  {stats.leaguesWithoutTier} leagues and {stats.clubsWithoutTier} clubs without tier
-                </span>
-              </>
-            )}
-          </span>
+    <div className="space-y-4 text-[var(--text)]">
+      {/* Top Meta Line */}
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] border-b border-[var(--rule)] pb-2.5">
+        <div className="flex flex-wrap items-center gap-3">
+          <span>{stats.totalLeagues} LEAGUES · {stats.totalClubs} CLUBS</span>
+          {(stats.leaguesWithoutTier > 0 || stats.clubsWithoutTier > 0) && (
+            <span>
+              {stats.leaguesWithoutTier} LEAGUES AND {stats.clubsWithoutTier} CLUBS WITHOUT TIER
+            </span>
+          )}
+          <span className="text-[var(--text-dim)]">TIERS SET BY ADMIN / SPORTING DIRECTOR</span>
         </div>
 
         {isAdmin && (
           <button
             type="button"
             onClick={() => setEditMode((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-colors ${
+            className={`inline-flex items-center gap-1.5 border px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
               editMode
-                ? "bg-[#e6edf7] text-[#0A0A14] border-[#e6edf7]"
-                : "border-[#253759] bg-[#0b1426] text-[#e6edf7] hover:border-[#e6edf7]/60"
+                ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)]"
+                : "border-[var(--panel-border)] bg-transparent text-[var(--text)] hover:border-[var(--rule-strong)]"
             }`}
           >
             <Pencil className="w-3 h-3" />
-            {editMode ? "Done" : "Edit"}
+            {editMode ? "DONE" : "EDIT TIERS"}
           </button>
         )}
       </div>
 
-      {/* Main 2-column split (7a) */}
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-[0.02em] text-[var(--text)] leading-none">
+            {clubsTab === "moves" ? "MOVES" : "CLUBS & LEAGUES"}
+          </h1>
+          <p className="text-[12px] text-[var(--text-muted)] mt-1.5">
+            {clubsTab === "moves"
+              ? "How moves work, by tier and by league. Faded = fewer than 3 moves. Every % shows its number of moves."
+              : "Tag every league (L1–L5) and every club (T1–T7) with one click. Used for match context and recommendations."}
+          </p>
+        </div>
+
+        <div className="font-mono text-[10px] uppercase tracking-[0.1em] flex items-center gap-2.5">
+          <span className="text-[var(--text-dim)]">SCORING</span>
+          <span className="text-[#7369F0]">90–100</span>
+          <span className="text-[#6EE891]">80–89</span>
+          <span className="text-[#55B862]">72–79</span>
+          <span className="text-[#F4C35C]">60–71</span>
+          <span className="text-[var(--text)]">0–59</span>
+        </div>
+      </div>
+
+      {/* Sub-tabs: LEAGUES & CLUBS | MOVES */}
+      <div className="flex items-center gap-6 border-b border-[var(--rule)]">
+        <button
+          type="button"
+          onClick={() => setClubsTab("leagues_clubs")}
+          className={`pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.12em] border-b-2 -mb-px transition-colors cursor-pointer ${
+            clubsTab === "leagues_clubs"
+              ? "border-[var(--text)] text-[var(--text)] font-bold"
+              : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+          }`}
+        >
+          LEAGUES &amp; CLUBS
+        </button>
+        <button
+          type="button"
+          onClick={() => setClubsTab("moves")}
+          className={`pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.12em] border-b-2 -mb-px transition-colors cursor-pointer ${
+            clubsTab === "moves"
+              ? "border-[var(--text)] text-[var(--text)] font-bold"
+              : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+          }`}
+        >
+          MOVES
+        </button>
+      </div>
+
+      {clubsTab === "moves" ? (
+        <MovesView leagues={leagues} clubs={clubs} />
+      ) : (
+        <>
+
+      {/* Main 2-column split */}
       <div className="grid grid-cols-1 lg:grid-cols-[430px_minmax(0,1fr)] gap-4 items-start">
         {/* LEFT: Leagues table */}
-        <div className="rounded-[10px] border border-[#1c2a45] bg-[#0a1326]/90 overflow-hidden">
-          <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#1c2a45]">
-            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#8796b3]">Leagues · League Tier</span>
-            <span className="text-[10px] text-[#8796b3]">L1 top → L5 lower</span>
+        <div className="pn overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--rule)]">
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              LEAGUES · L1–L5
+            </span>
+            <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+              L1 TOP → L5 LOWER
+            </span>
           </div>
 
-          <div className="max-h-[calc(100vh-210px)] overflow-y-auto divide-y divide-[#131d33]">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-2 px-3.5 py-2 text-[9.5px] font-bold uppercase tracking-wider text-[#5a6884] bg-[#081022]/60">
-              <span>League</span>
-              <span>{canEditNow ? "Tier · Click" : "Tier"}</span>
-              <span className="text-right">Clubs</span>
+          <div className="max-h-[calc(100vh-240px)] overflow-y-auto divide-y divide-[var(--rule)]">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-2 px-4 py-2 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)] bg-[#0E0E0D]">
+              <span>LEAGUE</span>
+              <span>{canEditNow ? "TIER · CLICK" : "LEAGUE TIER"}</span>
+              <span className="text-right">CLUBS</span>
             </div>
 
             {leagues.map((l) => {
@@ -243,19 +298,19 @@ export default function ClubsPage() {
                 <div
                   key={l.id}
                   onClick={() => setSelectedLeagueId((cur) => (cur === l.id ? null : l.id))}
-                  className={`grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-2 px-3.5 py-2 cursor-pointer transition-colors ${
-                    selected ? "bg-[#132145]/90" : "hover:bg-white/[0.025]"
+                  className={`grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-2 px-4 py-2.5 cursor-pointer transition-colors ${
+                    selected ? "bg-[var(--hi)]" : "hover:bg-[var(--hi)]/50"
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-5 h-3.5 rounded-[2px] overflow-hidden bg-[#132145] shrink-0 flex items-center justify-center">
+                    <span className="w-5 h-3.5 overflow-hidden bg-[#1B1B1A] shrink-0 flex items-center justify-center">
                       {flag ? (
                         <img src={flag} alt={l.country || ""} className="w-full h-full object-cover" />
                       ) : (
-                        <span className="text-[8px] text-[#8796b3]">🌐</span>
+                        <span className="text-[8px] text-[var(--text-dim)]">🌐</span>
                       )}
                     </span>
-                    <span className={`text-[12px] truncate ${selected ? "font-bold text-white" : "font-medium text-[#e6edf7]"}`}>
+                    <span className={`text-[12.5px] truncate ${selected ? "font-bold text-[var(--text)]" : "font-medium text-[var(--text)]"}`}>
                       {l.name}
                     </span>
                   </div>
@@ -268,7 +323,7 @@ export default function ClubsPage() {
                     onSelect={(t) => updateTier("league", l.id, t)}
                   />
 
-                  <span className="text-right font-mono text-[11.5px] text-[#8796b3] tabular-nums">{l.clubCount}</span>
+                  <span className="text-right font-mono text-[11.5px] text-[var(--text-muted)] tabular-nums">{l.clubCount}</span>
                 </div>
               );
             })}
@@ -276,21 +331,21 @@ export default function ClubsPage() {
         </div>
 
         {/* RIGHT: Clubs table */}
-        <div className="rounded-[10px] border border-[#1c2a45] bg-[#0a1326]/90 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[#1c2a45]">
+        <div className="pn overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--rule)]">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#8796b3] mr-1">
-                {selectedLeague ? `${selectedLeague.name} · ` : ""}Clubs · Club Tier
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] mr-1">
+                {selectedLeague ? `${selectedLeague.name.toUpperCase()} · ` : ""}CLUBS
               </span>
               {(
                 [
-                  ["ALL", "All"],
+                  ["ALL", "ALL"],
                   ["T1", "T1"],
                   ["T2", "T2"],
                   ["T3", "T3"],
                   ["T4", "T4"],
                   ["T5_T7", "T5–T7"],
-                  ["NONE", `No tier · ${noTierCount}`],
+                  ["NONE", `NO TIER · ${noTierCount}`],
                 ] as [TierFilterChip, string][]
               ).map(([key, label]) => {
                 const active = tierChip === key;
@@ -299,10 +354,10 @@ export default function ClubsPage() {
                     key={key}
                     type="button"
                     onClick={() => setTierChip(key)}
-                    className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold border transition-colors ${
+                    className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.08em] border transition-colors cursor-pointer ${
                       active
-                        ? "bg-[#e6edf7] text-[#0A0A14] border-[#e6edf7]"
-                        : "border-[#253759] text-[#8796b3] hover:text-[#e6edf7]"
+                        ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                        : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
                     }`}
                   >
                     {label}
@@ -313,81 +368,81 @@ export default function ClubsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedLeagueId(null)}
-                  className="ml-1 text-[10px] text-[#8796b3] underline hover:text-white"
+                  className="ml-1 font-mono text-[10px] uppercase text-[var(--text-muted)] underline hover:text-[var(--text)]"
                 >
-                  Clear league
+                  CLEAR
                 </button>
               )}
             </div>
 
-            <div className="relative w-full sm:w-[210px]">
-              <Search className="w-3.5 h-3.5 text-[#8796b3] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <div className="relative w-full sm:w-[200px]">
+              <Search className="w-3.5 h-3.5 text-[var(--text-dim)] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search club..."
-                className="w-full rounded-[6px] border border-[#1c2a45] bg-[#081022] pl-8 pr-2.5 py-1 text-[11.5px] text-[#e6edf7] placeholder:text-[#5a6884] focus:outline-none focus:border-[#8796b3]"
+                className="w-full border border-[var(--panel-border)] bg-[#0C0C0C] pl-8 pr-2.5 py-1.5 text-[11.5px] text-[var(--text)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--text)]"
               />
             </div>
           </div>
 
-          <div className="max-h-[calc(100vh-210px)] overflow-y-auto overflow-x-auto">
+          <div className="max-h-[calc(100vh-240px)] overflow-y-auto overflow-x-auto">
             <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 bg-[#081022] z-10 border-b border-[#1c2a45]">
-                <tr className="text-[9.5px] font-bold uppercase tracking-wider text-[#5a6884]">
-                  <th className="px-3.5 py-2 cursor-pointer hover:text-white select-none" onClick={() => toggleSort("name")}>
-                    Club
+              <thead className="sticky top-0 bg-[#0E0E0D] z-10 border-b border-[var(--rule)]">
+                <tr className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                  <th className="px-4 py-2.5 cursor-pointer hover:text-[var(--text)] select-none font-normal" onClick={() => toggleSort("name")}>
+                    CLUB
                     {sort.key === "name" && (sort.dir === "desc" ? <ArrowDown className="w-3 h-3 inline ml-0.5" /> : <ArrowUp className="w-3 h-3 inline ml-0.5" />)}
                   </th>
-                  <th className="px-2 py-2 cursor-pointer hover:text-white select-none" onClick={() => toggleSort("tier")}>
-                    {canEditNow ? "Club Tier · Click to set" : "Club Tier"}
+                  <th className="px-2 py-2.5 cursor-pointer hover:text-[var(--text)] select-none font-normal" onClick={() => toggleSort("tier")}>
+                    {canEditNow ? "CLUB TIER · CLICK" : "CLUB TIER"}
                     {sort.key === "tier" && (sort.dir === "desc" ? <ArrowDown className="w-3 h-3 inline ml-0.5" /> : <ArrowUp className="w-3 h-3 inline ml-0.5" />)}
                   </th>
-                  <th className="px-2 py-2 text-right cursor-pointer hover:text-white select-none" onClick={() => toggleSort("opta")}>
-                    Opta
+                  <th className="px-2 py-2.5 text-right cursor-pointer hover:text-[var(--text)] select-none font-normal" onClick={() => toggleSort("opta")}>
+                    OPTA
                     {sort.key === "opta" && (sort.dir === "desc" ? <ArrowDown className="w-3 h-3 inline ml-0.5" /> : <ArrowUp className="w-3 h-3 inline ml-0.5" />)}
                   </th>
-                  <th className="px-2 py-2 text-right cursor-pointer hover:text-white select-none" onClick={() => toggleSort("squad")}>
-                    Squad
+                  <th className="px-2 py-2.5 text-right cursor-pointer hover:text-[var(--text)] select-none font-normal" onClick={() => toggleSort("squad")}>
+                    SQUAD
                     {sort.key === "squad" && (sort.dir === "desc" ? <ArrowDown className="w-3 h-3 inline ml-0.5" /> : <ArrowUp className="w-3 h-3 inline ml-0.5" />)}
                   </th>
-                  <th className="px-2 py-2 text-right cursor-pointer hover:text-white select-none" onClick={() => toggleSort("ovr")}>
-                    Avg OVR
+                  <th className="px-2 py-2.5 text-right cursor-pointer hover:text-[var(--text)] select-none font-normal" onClick={() => toggleSort("ovr")}>
+                    AVG OVR
                     {sort.key === "ovr" && (sort.dir === "desc" ? <ArrowDown className="w-3 h-3 inline ml-0.5" /> : <ArrowUp className="w-3 h-3 inline ml-0.5" />)}
                   </th>
-                  <th className="px-2 py-2 text-right cursor-pointer hover:text-white select-none" onClick={() => toggleSort("value")}>
-                    Squad Value
+                  <th className="px-2 py-2.5 text-right cursor-pointer hover:text-[var(--text)] select-none font-normal" onClick={() => toggleSort("value")}>
+                    SQUAD VALUE
                     {sort.key === "value" && (sort.dir === "desc" ? <ArrowDown className="w-3 h-3 inline ml-0.5" /> : <ArrowUp className="w-3 h-3 inline ml-0.5" />)}
                   </th>
-                  <th className="px-3 py-2 w-8" />
+                  <th className="px-3 py-2.5 w-8" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#131d33] text-[12px]">
+              <tbody className="divide-y divide-[var(--rule)] text-[12.5px]">
                 {visibleClubs.map((c) => {
                   const cFlag = getFlagUrl(c.country, 40);
                   return (
                   <tr
                     key={c.id}
                     onClick={() => router.push(`/clubs/${c.id}`)}
-                    className="hover:bg-white/[0.025] cursor-pointer transition-colors"
+                    className="hover:bg-[var(--hi)]/60 cursor-pointer transition-colors"
                   >
-                    <td className="px-3.5 py-2 whitespace-nowrap">
+                    <td className="px-4 py-2.5 whitespace-nowrap">
                       <Link
                         href={`/clubs/${c.id}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-2.5 text-[#e6edf7] hover:underline"
+                        className="inline-flex items-center gap-2.5 text-[var(--text)] hover:underline"
                       >
-                        <EscudoEquipo teamId={c.id} badgeUrl={c.badgeUrl} name={c.name} size={22} />
+                        <EscudoEquipo teamId={c.id} badgeUrl={c.badgeUrl} name={c.name} size={20} />
                         <span className="font-semibold">{c.name}</span>
                         {(cFlag || c.leagueName) && (
-                          <span className="inline-flex items-center gap-1.5 text-[10.5px] font-normal text-[#8796b3]">
-                            {cFlag && <img src={cFlag} alt={c.country || ""} className="w-3.5 h-2.5 rounded-[2px] object-cover shrink-0" />}
-                            {c.leagueName && <span className="truncate max-w-[180px]">{c.leagueName}</span>}
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-[var(--text-dim)]">
+                            {cFlag && <img src={cFlag} alt={c.country || ""} className="w-3.5 h-2.5 object-cover shrink-0" />}
+                            {c.leagueName && <span className="truncate max-w-[150px]">{c.leagueName}</span>}
                           </span>
                         )}
                       </Link>
                     </td>
-                    <td className="px-2 py-2 whitespace-nowrap">
+                    <td className="px-2 py-2.5 whitespace-nowrap">
                       <TierSelector
                         options={clubTierIds}
                         value={c.tier}
@@ -397,23 +452,23 @@ export default function ClubsPage() {
                         onSelect={(t) => updateTier("club", c.id, t)}
                       />
                     </td>
-                    <td className="px-2 py-2 text-right font-mono text-[11.5px] text-[#c8d3e6] tabular-nums">
+                    <td className="px-2 py-2.5 text-right font-mono text-[11.5px] text-[var(--text-muted)] tabular-nums">
                       {c.optaRating != null ? c.optaRating.toFixed(1) : "—"}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono text-[11.5px] text-[#c8d3e6] tabular-nums">
+                    <td className="px-2 py-2.5 text-right font-mono text-[11.5px] text-[var(--text-muted)] tabular-nums">
                       {c.squadCount}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono text-[12px] font-extrabold tabular-nums">
+                    <td className="px-2 py-2.5 text-right font-score text-[13px] font-bold tabular-nums">
                       {c.avgOvr != null ? (
                         <span style={{ color: scoreColor(c.avgOvr, 100) }}>{c.avgOvr}</span>
                       ) : (
-                        <span className="text-[#5a6884]">—</span>
+                        <span className="text-[var(--text-dim)]">—</span>
                       )}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono text-[11.5px] text-[#e6edf7] tabular-nums">
+                    <td className="px-2 py-2.5 text-right font-mono text-[11.5px] text-[var(--text)] tabular-nums">
                       {fmtValue(c.squadValue)}
                     </td>
-                    <td className="px-3 py-2 text-right text-[#8796b3]">
+                    <td className="px-3 py-2.5 text-right text-[var(--text-dim)]">
                       <ArrowRight className="w-3.5 h-3.5 inline" />
                     </td>
                   </tr>
@@ -421,7 +476,7 @@ export default function ClubsPage() {
                 })}
                 {visibleClubs.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-[12px] text-[#8796b3]">
+                    <td colSpan={7} className="px-4 py-10 text-center font-mono text-[11px] text-[var(--text-dim)]">
                       No clubs match the current filter.
                     </td>
                   </tr>
@@ -432,11 +487,13 @@ export default function ClubsPage() {
         </div>
       </div>
 
-      <div className="text-[11px] text-[#5a6884]">
+      <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
         {isAdmin
-          ? "Click Edit to set League (L1–L5) or Club (T1–T7) tiers · click a club name to open its page."
-          : "Read-only tier view (Administrator login required to edit) · click a club name to open its page."}
+          ? "CLICK EDIT TIERS TO SET LEAGUE (L1–L5) OR CLUB (T1–T7) TIERS · CLICK A CLUB TO OPEN ITS PAGE"
+          : "ONLY ADMIN AND SPORTING DIRECTOR CAN CHANGE TIERS · CLICK A CLUB TO OPEN ITS PAGE"}
       </div>
+        </>
+      )}
     </div>
   );
 }

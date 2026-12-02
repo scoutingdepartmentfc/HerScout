@@ -88,34 +88,24 @@ export const UpcomingMatchesBlock: React.FC<UpcomingMatchesBlockProps> = ({
 
   return (
     <>
-      <div
-        className="s1-card px-3 py-2.5 flex-1 flex flex-col min-h-0"
-        style={{ borderColor: "#7166F266" }}
-      >
-        <div className="flex items-center gap-2 mb-2 shrink-0">
-          <span className="s1-title text-[12px] text-[#e6edf7] whitespace-nowrap">
-            Upcoming matches
-          </span>
-          <span
-            className="text-[9.5px] font-bold tracking-[0.06em] px-1.5 py-[2px] rounded border uppercase"
-            style={{ background: "#7166F222", color: "#a59cff", borderColor: "#7166F266" }}
-          >
-            {assignedCount}/{matches.length} assigned
-          </span>
-          <Link
-            href="/matches"
-            className="ml-auto text-[10.5px] font-semibold text-[#5b8cff] hover:underline whitespace-nowrap"
-          >
-            View in Matches →
-          </Link>
+      <div className="pn px-4 py-3.5 flex flex-col min-h-0">
+        <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+          <span className="s1-title whitespace-nowrap">Upcoming matches</span>
+          <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
+            <span>{assignedCount}/{matches.length} assigned</span>
+            <span>·</span>
+            <Link href="/matches" className="hover:text-[var(--text)] transition-colors whitespace-nowrap">
+              Assignments appear in Matches →
+            </Link>
+          </div>
         </div>
 
         {matches.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-xs text-[#8796b3] py-4">
+          <div className="py-3 text-xs text-[var(--text-muted)]">
             No upcoming fixtures scheduled for this club.
           </div>
         ) : (
-          <div className="flex flex-col gap-[5px] justify-center flex-1">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {matches.slice(0, 3).map((m) => {
               const dt = new Date(m.date);
               const dayNum = dt.toLocaleDateString("en-GB", { day: "2-digit" });
@@ -129,30 +119,20 @@ export const UpcomingMatchesBlock: React.FC<UpcomingMatchesBlockProps> = ({
               return (
                 <div
                   key={m.id}
-                  className="grid grid-cols-[48px_1fr_auto] gap-2.5 items-center bg-[#0b1426] border border-[#1c2a45] rounded-[7px] px-2 py-[5px]"
+                  className="flex items-center gap-3.5 py-1 md:pr-4 md:border-r md:border-[var(--rule)] md:last:border-r-0 md:last:pr-0 min-w-0"
                 >
-                  <div className="text-center border-r border-[#1c2a45] pr-2 leading-tight">
-                    <strong className="block text-[16px] font-extrabold text-[#e6edf7]">
-                      {dayNum}
-                    </strong>
-                    <small className="text-[8.5px] text-[#8796b3] uppercase whitespace-nowrap">
-                      {weekdayMonth}
-                    </small>
+                  <div className="shrink-0 font-num text-[14px] font-light text-[var(--text)] whitespace-nowrap w-[62px]">
+                    {dayNum} {dt.toLocaleDateString("en-GB", { month: "short" })}
                   </div>
 
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-[#8796b3] truncate">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13.5px] font-semibold text-[var(--text)] truncate">
+                      {m.isHome ? "vs " : "at "}
+                      {m.opponent.name}
+                    </div>
+                    <div className="font-mono text-[11px] uppercase tracking-[0.03em] text-[var(--text-muted)] truncate mt-0.5">
                       {m.competition}
                       {m.week ? ` · J${m.week}` : ""} · {timeStr}
-                    </div>
-                    <div className="text-[12px] font-bold text-[#e6edf7] truncate">
-                      {m.isHome ? "vs " : "@ "}
-                      {m.opponent.name}{" "}
-                      {m.venue && (
-                        <span className="text-[10px] font-normal text-[#5a6884]">
-                          {m.venue} ({m.isHome ? "H" : "A"})
-                        </span>
-                      )}
                     </div>
                   </div>
 
@@ -160,12 +140,7 @@ export const UpcomingMatchesBlock: React.FC<UpcomingMatchesBlockProps> = ({
                     <button
                       type="button"
                       onClick={() => openModal(m)}
-                      className="text-[10.5px] font-bold px-2.5 py-[5px] rounded-[5px] whitespace-nowrap transition-colors"
-                      style={{
-                        background: "#6BE88F22",
-                        color: "#6BE88F",
-                        border: "1px solid #6BE88F66",
-                      }}
+                      className="h-[28px] px-2.5 rounded-[2px] border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[11px] font-bold uppercase tracking-[0.04em] whitespace-nowrap transition-colors shrink-0"
                     >
                       ✓ {m.assignment.scoutName} · {m.assignment.mode}
                     </button>
@@ -173,9 +148,9 @@ export const UpcomingMatchesBlock: React.FC<UpcomingMatchesBlockProps> = ({
                     <button
                       type="button"
                       onClick={() => openModal(m)}
-                      className="text-[10.5px] font-bold px-2.5 py-[5px] rounded-[5px] bg-[#3B6FF5] hover:bg-[#5B8CFF] text-white whitespace-nowrap transition-colors"
+                      className="h-[28px] px-3 rounded-[2px] border border-[var(--rule-strong)] bg-transparent hover:border-[var(--text-dim)] text-[var(--text)] font-mono text-[11px] uppercase tracking-[0.04em] whitespace-nowrap transition-colors shrink-0"
                     >
-                      + Assign scout
+                      + Scout
                     </button>
                   )}
                 </div>

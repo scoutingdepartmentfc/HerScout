@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Star } from "lucide-react";
-import { scoreColor, SCORE_ON_TEXT } from "@/lib/scorePalette";
+import { scoreColor } from "@/lib/scorePalette";
 import { clampStars, tapRatingBlock } from "@/lib/matchReportLogic";
 import type { Tri } from "./types";
 
@@ -16,10 +16,10 @@ export function RatingBar({
   onChange: (v: number) => void;
   size?: "lg" | "sm";
 }) {
-  const color = value != null ? scoreColor(value, 10) : "#1a2640";
+  const color = value != null ? scoreColor(value, 10) : "var(--track)";
   const lg = size === "lg";
   return (
-    <div className={`flex ${lg ? "gap-1.5" : "gap-[3px]"}`} role="group" aria-label="Match rating">
+    <div className={`flex ${lg ? "gap-1.5" : "gap-[2px]"}`} role="group" aria-label="Match rating">
       {Array.from({ length: 10 }, (_, i) => {
         const block = i + 1;
         const full = value != null && value >= block;
@@ -30,13 +30,27 @@ export function RatingBar({
             type="button"
             tabIndex={-1}
             onClick={() => onChange(tapRatingBlock(value, block))}
-            className={`relative overflow-hidden ${lg ? "h-10 flex-1 min-w-[26px] rounded-[6px] text-[12px] font-bold" : "h-[18px] w-[11px] rounded-[2px]"} border border-[#1c2a45] bg-[#111b30] text-[#5a6884] transition-colors hover:border-[#5b8cff]`}
+            className={`relative overflow-hidden ${
+              lg
+                ? "h-8 flex-1 min-w-[24px] font-mono text-[10.5px] font-bold"
+                : "h-[14px] w-[8px]"
+            } bg-[var(--track)] text-[var(--text-dim)] transition-opacity hover:opacity-90 cursor-pointer`}
             title={`${block}`}
           >
             {(full || half) && (
-              <span className="absolute inset-y-0 left-0" style={{ width: full ? "100%" : "50%", backgroundColor: color }} />
+              <span
+                className="absolute inset-y-0 left-0"
+                style={{ width: full ? "100%" : "50%", backgroundColor: color }}
+              />
             )}
-            {lg && <span className="relative" style={{ color: full ? SCORE_ON_TEXT : undefined }}>{block}</span>}
+            {lg && (
+              <span
+                className="relative"
+                style={{ color: full ? "#111111" : undefined }}
+              >
+                {block}
+              </span>
+            )}
           </button>
         );
       })}
@@ -44,32 +58,31 @@ export function RatingBar({
   );
 }
 
-/** Score chip for /10 values. */
+/** Score text for /10 values (Mono: coloured text, no box). */
 export function ScoreChip({ value, className = "" }: { value: number | null | undefined; className?: string }) {
-  if (value == null) return <span className={`text-[#5a6884] ${className}`}>—</span>;
+  if (value == null) return <span className={`font-mono text-[var(--text-dim)] ${className}`}>—</span>;
   return (
     <span
-      className={`inline-block rounded-[4px] px-1.5 font-extrabold tabular-nums ${className}`}
-      style={{ backgroundColor: scoreColor(value, 10), color: SCORE_ON_TEXT }}
+      className={`font-mono font-bold tabular-nums ${className}`}
+      style={{ color: scoreColor(value, 10) }}
     >
       {Number(value).toFixed(1)}
     </span>
   );
 }
 
-/** Read-only or interactive 0.5–5 stars. */
+/** Read-only or interactive 0.5–5 monochrome stars. */
 export function Stars({
   value,
   onChange,
-  tone = "now",
-  size = 18,
+  size = 15,
 }: {
   value: number | null;
   onChange?: (v: number) => void;
   tone?: "now" | "potential";
   size?: number;
 }) {
-  const fill = tone === "now" ? "#F4C35E" : "#8f87ff";
+  const fill = "#EDEBE6";
   return (
     <span className="inline-flex items-center gap-[2px]">
       {Array.from({ length: 5 }, (_, i) => {
@@ -91,10 +104,10 @@ export function Stars({
                   },
                 }
               : {})}
-            className="relative inline-block"
+            className={`relative inline-block ${onChange ? "cursor-pointer" : ""}`}
             style={{ width: size, height: size }}
           >
-            <Star className="absolute inset-0 text-[#2a3756]" style={{ width: size, height: size }} fill="#2a3756" />
+            <Star className="absolute inset-0 text-[#2A2A28]" style={{ width: size, height: size }} fill="#2A2A28" />
             {portion > 0 && (
               <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: portion === 1 ? size : size / 2 }}>
                 <Star style={{ width: size, height: size, color: fill }} fill={fill} />
@@ -118,21 +131,21 @@ export function StarsAdjust({
 }) {
   const step = (d: number) => onChange(clampStars((value ?? 2.5) + d));
   const btn =
-    "h-6 min-w-[30px] px-1 rounded-[5px] border border-[#22304d] bg-[#0b1426] text-[11px] font-bold text-[#c8d3e6] hover:border-[#5b8cff]";
+    "h-5 w-5 border border-[var(--panel-border)] bg-transparent font-mono text-[10px] text-[var(--text-muted)] hover:border-[var(--rule-strong)] hover:text-[var(--text)] flex items-center justify-center cursor-pointer";
   return (
-    <div className="flex items-center gap-1.5 flex-wrap">
-      <Stars value={value} onChange={onChange} tone={tone} size={20} />
-      <button type="button" tabIndex={-1} className={btn} onClick={() => step(-0.5)}>
-        −½
+    <div className="inline-flex items-center gap-1">
+      <Stars value={value} onChange={onChange} tone={tone} size={14} />
+      <button type="button" tabIndex={-1} className={btn} onClick={() => step(-0.5)} title="−0.5">
+        −
       </button>
-      <button type="button" tabIndex={-1} className={btn} onClick={() => step(0.5)}>
-        +½
+      <button type="button" tabIndex={-1} className={btn} onClick={() => step(0.5)} title="+0.5">
+        +
       </button>
     </div>
   );
 }
 
-/** ▲ Better / = Same / ▼ Worse */
+/** ▲ Better / = Same / ▼ Worse (Mono: active = paper fill) */
 export function TriToggle({
   value,
   onChange,
@@ -142,26 +155,33 @@ export function TriToggle({
   onChange: (v: Tri | undefined) => void;
   compact?: boolean;
 }) {
-  const opts: { v: Tri; label: string; on: string }[] = [
-    { v: 1, label: compact ? "▲" : "▲ Better", on: "border-[#34d399] bg-[#34d399]/15 text-[#6BE88F]" },
-    { v: 0, label: compact ? "=" : "= Same", on: "border-[#c8d3e6] bg-white/10 text-white" },
-    { v: -1, label: compact ? "▼" : "▼ Worse", on: "border-[#f05252] bg-[#f05252]/15 text-[#ff8a8a]" },
+  const opts: { v: Tri; label: string }[] = [
+    { v: 1, label: compact ? "▲" : "▲ Better" },
+    { v: 0, label: compact ? "=" : "= Same" },
+    { v: -1, label: compact ? "▼" : "▼ Worse" },
   ];
   return (
-    <div className={`grid grid-cols-3 ${compact ? "gap-1" : "gap-1.5"}`}>
-      {opts.map((o) => (
-        <button
-          key={o.v}
-          type="button"
-          tabIndex={-1}
-          onClick={() => onChange(value === o.v ? undefined : o.v)}
-          className={`rounded-[6px] border font-semibold transition-colors ${compact ? "h-6 w-7 text-[10px]" : "h-8 text-[11.5px]"} ${
-            value === o.v ? o.on : "border-[#22304d] text-[#5a6884] hover:text-[#c8d3e6]"
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div className={`grid grid-cols-3 ${compact ? "gap-1" : "gap-1"}`}>
+      {opts.map((o) => {
+        const active = value === o.v;
+        return (
+          <button
+            key={o.v}
+            type="button"
+            tabIndex={-1}
+            onClick={() => onChange(active ? undefined : o.v)}
+            className={`border font-mono transition-colors cursor-pointer ${
+              compact ? "h-6 w-6 text-[10px]" : "h-7 text-[10.5px]"
+            } ${
+              active
+                ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                : "bg-transparent text-[var(--text-dim)] border-[var(--panel-border)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -171,7 +191,6 @@ export function Section({
   hint,
   right,
   children,
-  accent = false,
   className = "",
 }: {
   title: string;
@@ -182,12 +201,18 @@ export function Section({
   className?: string;
 }) {
   return (
-    <section
-      className={`rounded-[10px] border px-3.5 py-3 ${accent ? "border-[#f5b942]/40 bg-[#14182a]" : "border-[#1c2a45] bg-[#0d1628]"} ${className}`}
-    >
-      <div className="flex items-center gap-2 mb-2 flex-wrap">
-        <b className={`s1-title text-[11.5px] ${accent ? "text-[#f5b942]" : "text-[#e6edf7]"}`}>{title}</b>
-        {hint && <span className="text-[10.5px] text-[#5a6884]">{hint}</span>}
+    <section className={`py-3 border-t border-[var(--rule)] ${className}`}>
+      <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            {title}
+          </span>
+          {hint && (
+            <span className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-[var(--text-dim)]">
+              {hint}
+            </span>
+          )}
+        </div>
         {right && <div className="ml-auto">{right}</div>}
       </div>
       {children}
@@ -197,7 +222,7 @@ export function Section({
 
 export function AutoBadge({ label = "AUTO" }: { label?: string }) {
   return (
-    <span className="text-[9px] font-extrabold tracking-[0.06em] text-[#5b8cff] border border-[#5b8cff44] rounded-[4px] px-[5px] py-[1px]">
+    <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-dim)] border border-[var(--panel-border)] px-1 py-[1px]">
       {label}
     </span>
   );

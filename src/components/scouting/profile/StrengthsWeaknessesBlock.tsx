@@ -1,20 +1,17 @@
 "use client";
 
 import React from "react";
-import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { ExpandableCard } from "./ExpandableCard";
 import { PositionalStatItem } from "./PositionalStatsBlock";
-import { scoreColor, SCORE_ON_TEXT } from "@/lib/scorePalette";
+import { scoreColor } from "@/lib/scorePalette";
 
 interface Props {
   stats: PositionalStatItem[];
   metricMode: "per90" | "totals";
   loading?: boolean;
-  /** How many metrics per side */
   count?: number;
 }
 
-/** Top and bottom positional metrics by league percentile, as two columns of chips. */
 export const StrengthsWeaknessesBlock: React.FC<Props> = ({ stats, metricMode, loading = false, count = 3 }) => {
   const ranked = stats
     .filter((s) => s.leaguePercentile != null)
@@ -27,15 +24,15 @@ export const StrengthsWeaknessesBlock: React.FC<Props> = ({ stats, metricMode, l
   const label = (st: PositionalStatItem) =>
     metricMode === "totals" && !st.isPct ? st.label.replace(/\s*\/90/gi, "") : st.label;
 
-  const renderList = (items: PositionalStatItem[], tone: "good" | "bad", full: boolean) => (
-    <div className="flex flex-col gap-1 min-w-0">
-      <div
-        className={`flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.08em] ${
-          tone === "good" ? "text-[#34d399]" : "text-[#ff8a8a]"
-        }`}
-      >
-        {tone === "good" ? <ThumbsUp className="w-3 h-3" /> : <ThumbsDown className="w-3 h-3" />}
-        {tone === "good" ? "Strengths" : "Weaknesses"}
+  const autoSummary =
+    strengths.length > 0 && weaknesses.length > 0
+      ? `Strongest in ${strengths.map((s) => label(s).toLowerCase()).join(", ")}; lower percentile output in ${weaknesses.map((w) => label(w).toLowerCase()).join(", ")}.`
+      : null;
+
+  const renderList = (items: PositionalStatItem[], title: string) => (
+    <div className="flex flex-col min-w-0">
+      <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] mb-1">
+        {title}
       </div>
       {items.map((st) => {
         const pct = st.leaguePercentile as number;
@@ -43,17 +40,15 @@ export const StrengthsWeaknessesBlock: React.FC<Props> = ({ stats, metricMode, l
           <div
             key={st.key}
             title={`${st.label}: percentile ${pct} · rank #${st.leagueRank ?? "—"} / ${st.leagueTotal || "—"}`}
-            className={`flex items-center gap-1.5 min-w-0 rounded-[6px] border px-1.5 py-[3px] ${
-              tone === "good" ? "border-[#34d399]/30 bg-[#34d399]/[0.07]" : "border-[#f05252]/30 bg-[#f05252]/[0.07]"
-            }`}
+            className="grid grid-cols-[40px_minmax(0,1fr)] gap-2.5 items-center py-2 border-b border-[var(--rule)] last:border-b-0"
           >
             <span
-              className="shrink-0 min-w-[26px] text-center rounded-[4px] text-[11px] font-extrabold tabular-nums px-1 leading-[18px]"
-              style={{ backgroundColor: scoreColor(pct, 100), color: SCORE_ON_TEXT }}
+              className="font-num text-[20px] font-medium leading-none tabular-nums"
+              style={{ color: scoreColor(pct, 100) }}
             >
               {pct}
             </span>
-            <span className={`text-[10.5px] font-semibold text-[#e6edf7] leading-tight ${full ? "" : "truncate"}`}>
+            <span className="text-[13.5px] text-[var(--text)] truncate">
               {label(st)}
             </span>
           </div>
@@ -62,27 +57,35 @@ export const StrengthsWeaknessesBlock: React.FC<Props> = ({ stats, metricMode, l
     </div>
   );
 
-  const body = (full: boolean) =>
+  const body = () =>
     loading && stats.length === 0 ? (
-      <div className="py-4 text-center text-xs text-[#8796b3] animate-pulse">Computing...</div>
+      <div className="py-6 text-center text-xs text-[var(--text-muted)] animate-pulse">Computing...</div>
     ) : n === 0 ? (
-      <div className="py-4 text-center text-xs text-[#8796b3]">Not enough positional metrics for this filter.</div>
+      <div className="py-6 text-center text-xs text-[var(--text-muted)]">Not enough positional metrics for this filter.</div>
     ) : (
-      <div className="grid grid-cols-2 gap-2">
-        {renderList(strengths, "good", full)}
-        {renderList(weaknesses, "bad", full)}
+      <div className="flex flex-col flex-1 justify-between">
+        <div className="grid grid-cols-2 gap-4">
+          {renderList(strengths, "Strengths")}
+          {renderList(weaknesses, "Weaknesses")}
+        </div>
+        {autoSummary && (
+          <div className="mt-3.5 pt-3 border-t border-[var(--rule)]">
+            <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] mb-1">
+              Summary
+            </div>
+            <p className="text-[13px] leading-[1.5] text-[var(--text)]">{autoSummary}</p>
+          </div>
+        )}
       </div>
     );
 
   return (
     <ExpandableCard
       title="Strengths & Weaknesses"
-      tag="vs league"
-      tagTone="purple"
-      className="flex-none"
-      hideExpand
+      subtitle="Percentile vs league"
+      className="h-full"
     >
-      {body(false)}
+      {body()}
     </ExpandableCard>
   );
 };

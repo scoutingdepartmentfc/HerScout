@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, Eye, NotebookPen } from "lucide-react";
+import { Eye, Pencil } from "lucide-react";
 import { useThemeContext } from "@/context/ThemeContext";
 import { useCurrentScout } from "@/lib/useCurrentScout";
 import { tapRatingBlock } from "@/lib/matchReportLogic";
@@ -37,7 +37,10 @@ export default function MatchReportPage() {
   const [noteOpen, setNoteOpen] = useState(false);
   const attendanceSent = useRef<string | null>(null);
 
-  const headers = useMemo(() => ({ "Content-Type": "application/json", "x-user-org-id": currentClub.id }), [currentClub.id]);
+  const headers = useMemo(
+    () => ({ "Content-Type": "application/json", "x-user-org-id": currentClub.id }),
+    [currentClub.id]
+  );
 
   // Load the match context for the current scout
   const load = useCallback(async () => {
@@ -54,11 +57,21 @@ export default function MatchReportPage() {
       setDrafts(Object.fromEntries(c.players.map((p) => [p.id, draftFrom(p)])));
       setMatchNote(c.matchNote || "");
       setMode(c.attendance?.mode || c.assignmentMode || "live");
+
+      // Auto-select first ratable player if none selected
+      if (!search?.get("player")) {
+        const firstRatable = c.players.find((p) => p.inDatabase && p.watchlist) || c.players.find((p) => p.inDatabase);
+        if (firstRatable) setSelectedId((prev) => prev || firstRatable.id);
+      }
+
       const explicitMode = search?.get("mode");
       if (explicitMode !== "pitch") {
-        const hasLineups = !!(c.match.home.formation || c.match.away.formation || c.players.some((p) => p.minutes != null));
-        const hasExistingReports = c.players.some((p) => !!p.report);
-        if (!hasLineups || hasExistingReports) {
+        const hasLineups = !!(
+          c.match.home.formation ||
+          c.match.away.formation ||
+          c.players.some((p) => p.minutes != null)
+        );
+        if (!hasLineups) {
           setView("list");
         }
       }
@@ -67,7 +80,7 @@ export default function MatchReportPage() {
     } finally {
       setLoading(false);
     }
-  }, [matchId, scoutId, headers]);
+  }, [matchId, scoutId, headers, search]);
 
   useEffect(() => {
     if (scoutsLoaded) load();
@@ -77,10 +90,15 @@ export default function MatchReportPage() {
   const recordAttendance = useCallback(
     (m: "live" | "video") => {
       if (!scoutId) return;
-      fetch(`/api/matches/${matchId}/attendance`, { method: "POST", headers, body: JSON.stringify({ scoutId, mode: m }) }).catch(() => {});
+      fetch(`/api/matches/${matchId}/attendance`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ scoutId, mode: m }),
+      }).catch(() => {});
     },
     [matchId, scoutId, headers]
   );
+
   useEffect(() => {
     if (!ctx || !scoutId || attendanceSent.current === scoutId) return;
     attendanceSent.current = scoutId;
@@ -92,6 +110,8 @@ export default function MatchReportPage() {
   const selected = players.find((p) => p.id === selectedId) || null;
   const selIndex = selected ? ratable.findIndex((p) => p.id === selected.id) : -1;
   const ratedCount = players.filter((p) => p.report || drafts[p.id]?.matchRating != null).length;
+  const targetsCount = players.filter((p) => p.watchlist).length;
+  const notRatedCount = players.filter((p) => !p.report && drafts[p.id]?.matchRating == null).length;
 
   const patch = useCallback((pid: string, ch: Partial<Draft>) => {
     setDrafts((prev) => ({ ...prev, [pid]: { ...prev[pid], ...ch, dirty: true } }));
@@ -138,7 +158,14 @@ export default function MatchReportPage() {
           throw new Error(j.error || "Save failed");
         }
         const savedBy = new Map<string, any>((j.reports || []).map((r: any) => [r.player_id, r]));
-        setCtx((c) => (c ? { ...c, players: c.players.map((p) => (savedBy.has(p.id) ? { ...p, report: savedBy.get(p.id) } : p)) } : c));
+        setCtx((c) =>
+          c
+            ? {
+                ...c,
+                players: c.players.map((p) => (savedBy.has(p.id) ? { ...p, report: savedBy.get(p.id) } : p)),
+              }
+            : c
+        );
         setDrafts((prev) => {
           const next = { ...prev };
           savedBy.forEach((_r, pid) => (next[pid] = { ...next[pid], dirty: false }));
@@ -178,7 +205,8 @@ export default function MatchReportPage() {
     if (view !== "pitch" || !selected) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable))
+        return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (/^[0-9]$/.test(e.key)) {
         const block = e.key === "0" ? 10 : Number(e.key);
@@ -196,7 +224,11 @@ export default function MatchReportPage() {
 
   const saveNote = async () => {
     if (!scoutId) return;
-    await fetch(`/api/matches/${matchId}/note`, { method: "PUT", headers, body: JSON.stringify({ scoutId, text: matchNote }) });
+    await fetch(`/api/matches/${matchId}/note`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ scoutId, text: matchNote }),
+    });
     setNoteOpen(false);
     flash("Match note saved");
   };
@@ -206,42 +238,35 @@ export default function MatchReportPage() {
 
   const m = ctx.match;
   const dateStr = m.date ? new Date(m.date).toLocaleDateString("en-GB") : "";
-  const tierChip = (t: string | null) => (
-    <span className="rounded-[4px] border border-[#2f3e5e] px-1.5 py-[1px] text-[10.5px] font-extrabold text-[#c8d3e6]" title={t ? `Club tier ${t}` : "Tier not set"}>
-      {t || "T?"}
-    </span>
-  );
+
+  // Tier difficulty text for header strip
+  const homeTierNum = m.home.tier ? Number(m.home.tier.replace(/\D/g, "")) : null;
+  const awayTierNum = m.away.tier ? Number(m.away.tier.replace(/\D/g, "")) : null;
+  const tierDiffLabel =
+    homeTierNum && awayTierNum
+      ? homeTierNum < awayTierNum
+        ? "▼ EASIER"
+        : homeTierNum > awayTierNum
+        ? "▲ HARDER"
+        : "= SAME LEVEL"
+      : null;
 
   return (
-    <div className="flex flex-col gap-2.5 min-h-full lg:h-full">
-      {/* Header */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-[#1c2a45] bg-[#0a1020] px-3 py-2">
-        <Link
-          href="/matches"
-          className="flex items-center gap-1.5 rounded-[7px] border border-[#22304d] px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#c8d3e6] hover:text-white"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Matches
+    <div className="flex flex-col gap-4 pb-8">
+      {/* Top Meta Line (matches 4a & 4b) */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] border-b border-[var(--rule)] pb-2.5">
+        <Link href="/matches" className="hover:text-[var(--text)] transition-colors">
+          ← MATCHES
         </Link>
-        <span className="s1-title text-[14px] text-white">Match report</span>
-        <div className="flex items-center gap-2 text-[14px] font-bold text-white">
-          <EscudoEquipo teamId={m.home.id} badgeUrl={m.home.badgeUrl} name={m.home.name} size={22} />
-          <span className="truncate max-w-[160px]">{m.home.name}</span>
-          {tierChip(m.home.tier)}
-          <span className="text-[22px] font-extrabold tracking-wide px-1">
-            {m.home.score ?? "–"}–{m.away.score ?? "–"}
-          </span>
-          {tierChip(m.away.tier)}
-          <span className="truncate max-w-[160px]">{m.away.name}</span>
-          <EscudoEquipo teamId={m.away.id} badgeUrl={m.away.badgeUrl} name={m.away.name} size={22} />
-        </div>
-        <span className="text-[11.5px] text-[#8796b3]">
-          {[m.competition, m.week ? `J${m.week}` : null, dateStr, m.venue].filter(Boolean).join(" · ")}
-        </span>
-
-        {/* Scout + live/video */}
-        {scout ? (
-          <div className="flex items-center gap-1 rounded-[7px] border border-[#22304d] px-2 py-1 text-[12px] text-[#c8d3e6]">
-            <Eye className="w-3.5 h-3.5" /> {scout.name} ·
+        <span>·</span>
+        <span>{[m.competition, m.week ? `MD${m.week}` : null, dateStr].filter(Boolean).join(" · ")}</span>
+        {scout && (
+          <>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1">
+              <Eye className="w-3 h-3" /> {scout.name}
+            </span>
+            <span>·</span>
             <select
               value={mode}
               onChange={(e) => {
@@ -249,88 +274,166 @@ export default function MatchReportPage() {
                 setMode(v);
                 recordAttendance(v);
               }}
-              className="bg-transparent text-white outline-none"
+              className="bg-transparent text-[var(--text)] font-mono text-[10px] uppercase outline-none cursor-pointer"
             >
-              <option value="live">Live</option>
-              <option value="video">Video</option>
+              <option value="live" className="bg-[#131312]">LIVE</option>
+              <option value="video" className="bg-[#131312]">VIDEO</option>
             </select>
-          </div>
-        ) : null}
+          </>
+        )}
+        <span>·</span>
+        <span>
+          RATED <strong className="text-[var(--text)]">{ratedCount}</strong> / {players.length} PLAYED
+        </span>
+      </div>
 
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setNoteOpen(!noteOpen)}
-            disabled={!scoutId}
-            className="flex items-center gap-1.5 rounded-[7px] border border-[#22304d] px-2.5 py-1.5 text-[11.5px] text-[#c8d3e6] hover:text-white disabled:opacity-40"
-            title={matchNote || "Shared match note"}
-          >
-            <NotebookPen className="w-3.5 h-3.5" /> Match note{matchNote ? " ✓" : ""}
-          </button>
-          {noteOpen && (
-            <div className="absolute left-0 z-30 mt-1 w-[360px] rounded-[10px] border border-[#2a3a5c] bg-[#0d1628] p-2.5 shadow-2xl">
-              <textarea
-                autoFocus
-                value={matchNote}
-                onChange={(e) => setMatchNote(e.target.value)}
-                rows={4}
-                placeholder="Shared note for this match (one per match)"
-                className="w-full resize-none rounded-[8px] border border-[#22304d] bg-[#0b1426] px-2.5 py-2 text-[12.5px] text-white outline-none focus:border-[#5b8cff]"
-              />
-              <div className="mt-1.5 flex justify-end gap-2">
-                <button type="button" onClick={() => setNoteOpen(false)} className="px-2.5 py-1 text-[11px] text-[#8796b3]">
-                  Cancel
-                </button>
-                <button type="button" onClick={saveNote} className="rounded-[6px] bg-[#3B6FF5] px-3 py-1 text-[11px] font-bold text-white">
-                  Save note
-                </button>
-              </div>
-            </div>
-          )}
+      {/* Main Header Row: MATCH REPORT + Fixture + View Toggle + Match Note + Publish All */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-[0.02em] text-[var(--text)] leading-none">
+            MATCH REPORT
+          </h1>
+
+          <div className="flex items-center gap-2.5 text-[14px] font-bold text-[var(--text)]">
+            <EscudoEquipo teamId={m.home.id} badgeUrl={m.home.badgeUrl} name={m.home.name} size={22} />
+            <span className="truncate max-w-[165px]">{m.home.name}</span>
+            <span className="font-score text-[20px] font-bold tracking-wide px-1 tabular-nums">
+              {m.home.score ?? "–"}–{m.away.score ?? "–"}
+            </span>
+            <span className="truncate max-w-[165px]">{m.away.name}</span>
+            <EscudoEquipo teamId={m.away.id} badgeUrl={m.away.badgeUrl} name={m.away.name} size={22} />
+          </div>
+
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+            {[
+              m.home.tier || m.away.tier ? `${m.home.tier || "T?"} VS ${m.away.tier || "T?"}` : null,
+              tierDiffLabel,
+              m.venue,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
-          <div className="flex overflow-hidden rounded-[7px] border border-[#22304d] text-[11.5px]">
-            <button type="button" onClick={() => setView("pitch")} className={`px-3 py-1.5 ${view === "pitch" ? "bg-[#16223a] text-white" : "text-[#8796b3]"}`}>
-              Pitch
+        <div className="flex flex-wrap items-center gap-2 ml-auto">
+          {/* PITCH | LIST Toggle */}
+          <div className="inline-flex border border-[var(--panel-border)]">
+            <button
+              type="button"
+              onClick={() => setView("pitch")}
+              className={`px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                view === "pitch"
+                  ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
+                  : "bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              PITCH
             </button>
-            <button type="button" onClick={() => setView("list")} className={`px-3 py-1.5 ${view === "list" ? "bg-[#16223a] text-white" : "text-[#8796b3]"}`}>
-              List (all {players.length})
+            <button
+              type="button"
+              onClick={() => setView("list")}
+              className={`px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                view === "list"
+                  ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
+                  : "bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              LIST
             </button>
           </div>
-          <span className="rounded-[7px] border border-[#22304d] px-2.5 py-1.5 text-[12px] text-[#c8d3e6]">
-            Rated <b className="text-[#6BE88F]">{ratedCount}</b> / {players.length} played
-          </span>
+
+          {/* MATCH NOTE */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setNoteOpen(!noteOpen)}
+              disabled={!scoutId}
+              className="px-3 py-2 border border-[var(--panel-border)] font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              title={matchNote || "Shared match note"}
+            >
+              MATCH NOTE <Pencil className="w-3 h-3" />
+              {matchNote ? " ✓" : ""}
+            </button>
+            {noteOpen && (
+              <div className="pn absolute right-0 z-30 mt-1.5 w-[360px] p-3.5 shadow-2xl">
+                <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)] mb-2">
+                  SHARED MATCH NOTE
+                </div>
+                <textarea
+                  autoFocus
+                  value={matchNote}
+                  onChange={(e) => setMatchNote(e.target.value)}
+                  rows={4}
+                  placeholder="Shared note for this match (one per match)..."
+                  className="w-full resize-none border border-[var(--panel-border)] bg-[#0C0C0C] px-3 py-2 text-[12px] text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none focus:border-[var(--text)]"
+                />
+                <div className="mt-2.5 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNoteOpen(false)}
+                    className="px-3 py-1.5 border border-[var(--panel-border)] font-mono text-[10px] uppercase text-[var(--text-muted)] hover:text-[var(--text)]"
+                  >
+                    CANCEL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveNote}
+                    className="px-3.5 py-1.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase"
+                  >
+                    SAVE NOTE
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* PUBLISH ALL (n) */}
           <button
             type="button"
             onClick={publishAll}
             disabled={saving || !scoutId}
-            className="rounded-[7px] bg-[#3B6FF5] hover:bg-[#5B8CFF] px-3.5 py-1.5 text-[12px] font-bold uppercase tracking-[0.06em] text-white disabled:opacity-40"
+            className="px-4 py-2 border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.12em] hover:opacity-90 disabled:opacity-40 cursor-pointer"
           >
-            Publish all
+            PUBLISH ALL ({ratedCount})
           </button>
         </div>
       </div>
 
+      {/* Scout warning / toast */}
       {!scoutId && (
-        <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-[#f5b942]/40 bg-[#f5b942]/[0.06] px-3 py-2 text-[12.5px] text-[#f5d08a]">
-          Choose who you are before rating — attendance, reports and stars are saved under your scout name.
-          <ScoutSwitcher pillClass="flex items-center gap-1.5 rounded-[7px] border border-[#f5b942]/50 px-2.5 py-1 text-[12px]" />
+        <div className="pn flex flex-wrap items-center gap-3 px-4 py-2.5 font-mono text-[11px] text-[var(--text)]">
+          <span>Choose who you are before rating — attendance, reports and stars are saved under your scout name.</span>
+          <ScoutSwitcher pillClass="flex items-center gap-1.5 border border-[var(--rule-strong)] px-2.5 py-1 font-mono text-[10.5px]" />
         </div>
       )}
       {(saveError || toast) && (
-        <div className={`rounded-[8px] px-3 py-1.5 text-[12px] ${saveError ? "bg-[#f05252]/15 text-[#ff8a8a]" : "bg-[#34d399]/15 text-[#6BE88F]"}`}>
+        <div
+          className={`border px-4 py-2 font-mono text-[11px] uppercase tracking-[0.08em] ${
+            saveError
+              ? "border-[#D21F12] bg-[#D21F12]/10 text-[#D21F12]"
+              : "border-[var(--rule-strong)] bg-[#131312] text-[var(--text)]"
+          }`}
+        >
           {saveError || toast}
         </div>
       )}
 
+      {/* Main Content */}
       {players.length === 0 ? (
-        <div className="rounded-[10px] border border-[#1c2a45] bg-[#0b1222] p-8 text-center text-[13px] text-[#8796b3]">
+        <div className="pn p-10 text-center font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
           No lineup for this match yet — players who played appear here once the lineup and minutes are available.
         </div>
       ) : view === "pitch" ? (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(360px,0.75fr)_minmax(0,1.6fr)] gap-3 flex-1 min-h-0">
-          <PitchLineup ctx={ctx} drafts={drafts} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setSaveError(null); }} />
+        <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-4 items-stretch min-h-[600px]">
+          <PitchLineup
+            ctx={ctx}
+            drafts={drafts}
+            selectedId={selectedId}
+            onSelect={(id) => {
+              setSelectedId(id);
+              setSaveError(null);
+            }}
+          />
           {selected && drafts[selected.id] ? (
             <RatingPanel
               ctx={ctx}
@@ -350,74 +453,89 @@ export default function MatchReportPage() {
               matchNote={matchNote}
             />
           ) : (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-[12px] border border-dashed border-[#2a3a5c] bg-[#0b1222] p-8 text-center text-[13px] text-[#8796b3]">
-              Click a player on the pitch to rate her.
+            <div className="pn flex flex-col items-center justify-center gap-3 p-8 text-center">
+              <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                Click a player on the pitch to rate her.
+              </p>
               <button
                 type="button"
                 onClick={() => ratable[0] && setSelectedId(ratable[0].id)}
-                className="rounded-[7px] bg-[#3B6FF5] px-4 py-2 text-[12px] font-bold uppercase tracking-[0.06em] text-white"
+                className="px-4 py-2 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.12em] cursor-pointer"
               >
-                Start with the first player
+                START WITH FIRST PLAYER
               </button>
             </div>
           )}
         </div>
       ) : (
-        <div className="flex flex-col flex-1 min-h-0 rounded-[12px] border border-[#1c2a45] bg-[#0b1222] overflow-hidden">
-          <div className="flex flex-wrap items-center gap-3 border-b border-[#1c2a45] px-3 py-2.5">
-            <b className="s1-title text-[12.5px] text-white">Quick rate · all players who played</b>
-            <span className="text-[11px] text-[#5a6884]">
-              Type a number (e.g. 7.5) or use −/+ · Tab = next player · stars pre-filled · click a row to open the full panel
-            </span>
-            <div className="ml-auto flex items-center gap-1 rounded-[7px] border border-[#22304d] px-2 py-1 text-[11.5px] text-[#8796b3]">
-              Show:
+        /* LIST VIEW (matches 4b) */
+        <div className="space-y-3">
+          {/* Filter strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5">
               {(
                 [
-                  ["all", "All"],
-                  ["targets", "Targets ★"],
-                  ["not_rated", "Not rated"],
+                  ["all", `ALL ${players.length}`],
+                  ["targets", `TARGETS ${targetsCount}`],
+                  ["not_rated", `NOT RATED ${notRatedCount}`],
                 ] as const
-              ).map(([k, l]) => (
-                <button key={k} type="button" onClick={() => setFilter(k)} className={`px-1.5 ${filter === k ? "font-bold text-white" : "hover:text-white"}`}>
-                  {l}
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setFilter(k)}
+                  className={`px-3 py-1.5 border font-mono text-[10px] uppercase tracking-[0.1em] transition-colors cursor-pointer ${
+                    filter === k
+                      ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                      : "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
+                  }`}
+                >
+                  {label}
                 </button>
               ))}
             </div>
+            <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+              TAB = NEXT PLAYER · CLICK A ROW = FULL PANEL
+            </span>
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto">
+
+          {/* Table */}
+          <div className="pn overflow-hidden">
             <QuickRateList
               ctx={ctx}
               drafts={drafts}
               onChange={patch}
               filter={filter}
-              selectedId={null}
+              selectedId={selectedId}
               onOpen={(id) => {
                 setSelectedId(id);
                 setView("pitch");
               }}
             />
-          </div>
-          <div className="flex flex-wrap items-center gap-2 border-t border-[#1c2a45] px-3 py-2.5">
-            <span className="text-[11.5px] text-[#8796b3]">
-              {ratedCount} rated · {players.length - ratedCount} to go · ~10 s per player in list mode
-            </span>
-            <div className="ml-auto flex gap-2">
-              <button
-                type="button"
-                onClick={saveAllDirty}
-                disabled={saving || !scoutId}
-                className="h-9 rounded-[7px] border border-[#22304d] px-4 text-[12px] font-bold uppercase tracking-[0.06em] text-white disabled:opacity-40"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                onClick={publishAll}
-                disabled={saving || !scoutId}
-                className="h-9 rounded-[7px] bg-[#3B6FF5] hover:bg-[#5B8CFF] px-4 text-[12px] font-bold uppercase tracking-[0.06em] text-white disabled:opacity-40"
-              >
-                Publish all
-              </button>
+
+            {/* Footer bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--rule)] px-4 py-3">
+              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                {ratedCount} RATED · {players.length - ratedCount} TO GO
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={saveAllDirty}
+                  disabled={saving || !scoutId}
+                  className="px-4 py-1.5 border border-[var(--panel-border)] font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text)] hover:border-[var(--rule-strong)] disabled:opacity-35 cursor-pointer"
+                >
+                  SAVE DRAFT
+                </button>
+                <button
+                  type="button"
+                  onClick={publishAll}
+                  disabled={saving || !scoutId}
+                  className="px-4 py-1.5 border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.12em] hover:opacity-90 disabled:opacity-35 cursor-pointer"
+                >
+                  PUBLISH ALL ({ratedCount})
+                </button>
+              </div>
             </div>
           </div>
         </div>

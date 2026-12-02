@@ -55,24 +55,24 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
           const formGlyph =
             sim.form === "up" ? "▲" : sim.form === "down" ? "▼" : sim.form === "neutral" ? "■" : "—";
           const formColor =
-            sim.form === "up" ? "#34d399" : sim.form === "down" ? "#f05252" : "#8796b3";
+            sim.form === "up" ? "#EDEBE6" : "#8A8A86";
 
           return (
-            <tr key={sim.id} className="border-b border-[#16223a] last:border-b-0 hover:bg-white/[0.02]">
-              <td className="py-[4px] px-1 whitespace-nowrap">
+            <tr key={sim.id} className="border-b border-[var(--rule)] last:border-b-0 hover:bg-white/[0.02]">
+              <td className="py-1.5 px-1 whitespace-nowrap">
                 <Link href={`/players/${sim.id}`} className="flex items-center gap-2 group">
-                  <div className="w-[26px] h-[26px] rounded-full bg-gradient-to-br from-[#2a3c63] to-[#1a2540] flex items-center justify-center text-[10px] font-bold text-[#8796b3] overflow-hidden shrink-0 border border-white/10">
+                  <div className="w-[26px] h-[26px] rounded-full bg-[var(--hi)] flex items-center justify-center text-[10px] font-mono font-bold text-[var(--text-muted)] overflow-hidden shrink-0 border border-[var(--rule-strong)]">
                     {sim.photoUrl ? (
-                      <img src={sim.photoUrl} alt={sim.name} className="w-full h-full object-cover object-top" />
+                      <img src={sim.photoUrl} alt={sim.name} className="w-full h-full object-cover object-top mono-photo" />
                     ) : (
                       initials
                     )}
                   </div>
                   <div className="min-w-0">
-                    <div className="font-bold text-[11px] uppercase text-[#e6edf7] group-hover:text-[#5b8cff] truncate max-w-[130px]">
+                    <div className="font-semibold text-[13px] text-[var(--text)] group-hover:underline truncate max-w-[130px]">
                       {sim.name}
                     </div>
-                    <div className="flex items-center gap-1 text-[10px] text-[#8796b3] truncate max-w-[135px]">
+                    <div className="flex items-center gap-1 font-mono text-[11px] uppercase text-[var(--text-muted)] truncate max-w-[135px]">
                       {sim.country && <Bandera country={sim.country} size="xs" />}
                       <span className="truncate">{sim.teamName || "—"}</span>
                     </div>
@@ -80,14 +80,8 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
                 </Link>
               </td>
 
-              <td className="py-[4px] px-1 whitespace-nowrap">
-                <span className="inline-block align-middle w-[44px] h-[6px] rounded-[3px] bg-[#1a2640] relative mr-1.5 overflow-hidden">
-                  <span
-                    className="absolute inset-y-0 left-0 rounded-[3px] bg-[#5b8cff]"
-                    style={{ width: `${Math.max(4, Math.min(100, sim.similarity))}%` }}
-                  />
-                </span>
-                <strong className="font-bold text-[#e6edf7] tabular-nums">{sim.similarity}%</strong>
+              <td className="py-1.5 px-1 whitespace-nowrap">
+                <span className="font-num text-[12px] font-medium text-[var(--text)] tabular-nums">{sim.similarity}%</span>
               </td>
 
               <td className="py-[4px] px-1 text-[#e6edf7] tabular-nums">{sim.age ?? "—"}</td>

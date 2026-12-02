@@ -272,6 +272,12 @@ export const COUNTRY_ISO_MAP: Record<string, string> = {
   Uzbekistan: "uz",
   Kazakhstan: "kz",
   Nepal: "np",
+  Bhutan: "bt",
+  Singapore: "sg",
+  Bangladesh: "bd",
+  Myanmar: "mm",
+  "Hong Kong": "hk",
+  "Hong Kong, China": "hk",
   Afghanistan: "af",
   Afganistán: "af",
   Fiji: "fj",
@@ -282,9 +288,12 @@ export const COUNTRY_ISO_MAP: Record<string, string> = {
 export function getFlagUrl(countryName?: string | null, width: 20 | 40 | 80 = 40): string | null {
   if (!countryName) return null;
   const trimmed = countryName.trim();
+  const base = trimmed.replace(/\s+(?:U-?\d{2}|Sub-?\d{2}|Women|W|Femenino|B)$/i, "").trim();
   const code =
     COUNTRY_ISO_MAP[trimmed] ||
     COUNTRY_ISO_MAP[trimmed.toLowerCase()] ||
+    COUNTRY_ISO_MAP[base] ||
+    COUNTRY_ISO_MAP[base.toLowerCase()] ||
     (trimmed.length === 2 ? trimmed.toLowerCase() : null);
   if (!code) return null;
   return `https://flagcdn.com/w${width}/${code}.png`;

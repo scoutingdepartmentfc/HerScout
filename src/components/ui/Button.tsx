@@ -26,25 +26,25 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const sizeStyles = {
-      xs: "h-7 px-2.5 text-xs rounded-sm",
-      sm: "h-8 px-3 text-sm rounded-sm",
-      md: "h-9 px-4 text-sm rounded-sm",
-      lg: "h-11 px-6 text-base rounded-sm",
+      xs: "h-[30px] px-2.5 text-[11px] rounded-[2px]",
+      sm: "h-8 px-3 text-[11.5px] rounded-[2px]",
+      md: "h-[34px] px-3.5 text-[11.5px] rounded-[2px]",
+      lg: "h-[38px] px-5 text-[12px] rounded-[2px]",
     };
 
     const variantStyles = {
       primary:
-        "bg-primary text-white hover:bg-primary/90 shadow-sm border border-transparent focus-visible:ring-primary/40",
+        "bg-[var(--paper)] text-[var(--ink)] hover:bg-white border border-[var(--paper)] focus-visible:ring-[var(--text)]",
       secondary:
-        "bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-border/60 focus-visible:ring-secondary/40",
+        "bg-[var(--hi)] text-[var(--text)] hover:border-[var(--text-dim)] border border-[var(--rule-strong)] focus-visible:ring-[var(--text)]",
       outline:
-        "bg-transparent text-foreground hover:bg-white/5 border border-border hover:border-white/20 focus-visible:ring-white/20",
+        "bg-transparent text-[var(--text)] hover:border-[var(--text-dim)] border border-[var(--rule-strong)] focus-visible:ring-[var(--text)]",
       ghost:
-        "bg-transparent text-muted-foreground hover:text-foreground hover:bg-white/5 border border-transparent",
+        "bg-transparent text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--hi)] border border-transparent",
       destructive:
-        "bg-destructive/15 text-destructive border border-destructive/30 hover:bg-destructive/25 focus-visible:ring-destructive/30",
+        "bg-transparent text-[var(--alert)] border border-[var(--alert)]/40 hover:bg-[var(--alert)]/10 focus-visible:ring-[var(--alert)]",
       pitch:
-        "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 focus-visible:ring-emerald-500/30",
+        "bg-transparent text-[var(--text)] border border-[var(--rule-strong)] hover:border-[var(--text-dim)]",
     };
 
     return (
@@ -52,7 +52,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || isLoading}
         className={cn(
-          "inline-flex items-center justify-center gap-2 font-display font-bold uppercase tracking-wider transition-all duration-150 outline-none select-none focus-visible:ring-2 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]",
+          "inline-flex items-center justify-center gap-2 font-mono font-normal uppercase tracking-[0.04em] transition-colors duration-150 outline-none select-none focus-visible:ring-1 disabled:opacity-50 disabled:cursor-not-allowed",
           sizeStyles[size],
           variantStyles[variant],
           className

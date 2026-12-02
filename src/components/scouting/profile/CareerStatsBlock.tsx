@@ -26,44 +26,44 @@ export const CareerStatsBlock: React.FC<CareerStatsBlockProps> = ({ rows }) => {
   const uniqueClubs = new Set(rows.map((r) => r.teamName)).size;
 
   const renderTable = () => (
-    <table className="w-full border-collapse text-[11.5px] tabular-nums">
-      <thead className="sticky top-0 z-10 bg-[#111d34]">
-        <tr className="text-[9.5px] text-[#8796b3] uppercase tracking-[0.05em] border-b border-[#1c2a45]">
-          <th className="text-left font-semibold py-1 px-1.5">Season</th>
-          <th className="text-left font-semibold py-1 px-1.5">Team</th>
-          <th className="text-right font-semibold py-1 px-1.5">Apps</th>
-          <th className="text-right font-semibold py-1 px-1.5">Gls</th>
-          <th className="text-right font-semibold py-1 px-1.5">Ast</th>
-          <th className="text-right font-semibold py-1 px-1.5">Rating</th>
+    <table className="w-full border-collapse text-[13px] tabular-nums">
+      <thead className="sticky top-0 z-10 bg-[var(--panel)]">
+        <tr className="font-mono text-[11px] text-[var(--text-muted)] uppercase tracking-[0.04em] border-b border-[var(--rule-strong)]">
+          <th className="text-left font-normal py-1.5 px-1.5">Season</th>
+          <th className="text-left font-normal py-1.5 px-1.5">Team</th>
+          <th className="text-right font-normal py-1.5 px-1.5">Apps</th>
+          <th className="text-right font-normal py-1.5 px-1.5">Gls</th>
+          <th className="text-right font-normal py-1.5 px-1.5">Ast</th>
+          <th className="text-right font-normal py-1.5 px-1.5">Rating</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => {
           const rtColor = r.rating != null ? scoreColor(r.rating, 10) : null;
           return (
-            <tr key={r.key} className="border-b border-[#16223a] hover:bg-white/[0.02]">
-              <td className="py-[5px] px-1.5 text-left text-[#e6edf7] whitespace-nowrap">
+            <tr key={r.key} className="border-b border-[var(--rule)] hover:bg-white/[0.02]">
+              <td className="py-2 px-1.5 text-left text-[var(--text)] whitespace-nowrap">
                 {r.seasonName}
               </td>
-              <td className="py-[5px] px-1.5 text-left">
-                <span className="inline-flex items-center gap-1.5 text-[#e6edf7] font-medium">
-                  <EscudoEquipo teamId={r.teamId} badgeUrl={r.badgeUrl} name={r.teamName} size={16} />
+              <td className="py-2 px-1.5 text-left">
+                <span className="inline-flex items-center gap-1.5 text-[var(--text)] font-medium">
+                  <EscudoEquipo teamId={r.teamId} badgeUrl={r.badgeUrl} name={r.teamName} size={18} />
                   <span className="truncate max-w-[180px]">{r.teamName}</span>
                 </span>
               </td>
-              <td className="py-[5px] px-1.5 text-right text-[#e6edf7]">{r.apps}</td>
-              <td className="py-[5px] px-1.5 text-right text-[#e6edf7]">{r.goals}</td>
-              <td className="py-[5px] px-1.5 text-right text-[#e6edf7]">{r.assists}</td>
-              <td className="py-[5px] px-1.5 text-right">
+              <td className="py-2 px-1.5 text-right text-[var(--text)]">{r.apps}</td>
+              <td className="py-2 px-1.5 text-right text-[var(--text)]">{r.goals}</td>
+              <td className="py-2 px-1.5 text-right text-[var(--text)]">{r.assists}</td>
+              <td className="py-2 px-1.5 text-right">
                 {r.rating != null && rtColor ? (
                   <span
-                    className="inline-block min-w-[36px] text-center rounded-[4px] px-1.5 py-[1px] font-extrabold"
-                    style={{ backgroundColor: rtColor, color: SCORE_ON_TEXT }}
+                    className="font-num font-bold text-[13px]"
+                    style={{ color: rtColor }}
                   >
                     {r.rating.toFixed(2)}
                   </span>
                 ) : (
-                  <span className="text-[#5a6884]">—</span>
+                  <span className="text-[var(--text-dim)]">—</span>
                 )}
               </td>
             </tr>

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shield } from "lucide-react";
+import { getFlagUrl } from "./Bandera";
 
 export const EscudoEquipo: React.FC<{
   teamId?: string | null;
@@ -37,9 +38,12 @@ export const EscudoEquipo: React.FC<{
       ? `https://secure.cache.images.core.optasports.com/soccer/teams/150x150/${teamId}.png`
       : null;
 
-  // Curated transparent badges from DB/Storage take first priority
+  const flagUrl = getFlagUrl(name, 40);
+
+  // Curated transparent badges from DB/Storage take first priority; national teams fall back to flagUrl
   const sources = [
     badgeUrl,
+    flagUrl,
     optaHighRes,
     optaBadge,
     isRealMadrid ? "https://pgrrozynqsqcgfyrpnts.supabase.co/storage/v1/object/public/team-badges/clubs/real_madrid_transparent.png" : null,

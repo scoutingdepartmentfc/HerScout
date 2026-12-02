@@ -49,13 +49,13 @@ export const TierSelector: React.FC<TierSelectorProps> = ({
                   ? `${opt}`
                   : "Administrator login required to edit"
             }
-            className={`h-[22px] min-w-[24px] px-1.5 rounded-[4px] font-mono text-[10px] leading-none transition-colors ${
+            className={`h-[22px] min-w-[24px] px-1.5 font-mono text-[10px] leading-none transition-colors ${
               active
-                ? "bg-[#e6edf7] text-[#0A0A14] border border-[#e6edf7] font-extrabold"
+                ? "bg-[var(--paper)] text-[var(--ink)] border border-[var(--paper)] font-bold"
                 : isUnset
-                  ? "border border-dashed border-[#334569] text-[#8796b3] bg-transparent"
-                  : "border border-[#253759] text-[#8796b3] bg-transparent"
-            } ${editable ? "hover:border-[#e6edf7]/70 hover:text-[#e6edf7] cursor-pointer" : "cursor-default opacity-85"}`}
+                  ? "border border-dashed border-[var(--rule-strong)] text-[var(--text-dim)] bg-transparent"
+                  : "border border-[var(--panel-border)] text-[var(--text-dim)] bg-transparent"
+            } ${editable ? "hover:border-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer" : "cursor-default opacity-85"}`}
           >
             {opt}
           </button>

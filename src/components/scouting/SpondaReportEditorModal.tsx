@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
-import { Button } from "@/components/ui/Button";
 import {
   ClubTierId,
   PILLAR_BLOCKS_TO_SCORE,
@@ -31,24 +30,16 @@ import {
   computeScoutScore,
   normalizePositionCode,
 } from "@/lib/spondaReportOptions";
-import { scoreColor, SCORE_ON_TEXT } from "@/lib/scorePalette";
+import { scoreColor } from "@/lib/scorePalette";
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
-  Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Lock,
   Maximize2,
   Minimize2,
   Plus,
   Search,
-  Sparkles,
-  Star,
-  Upload,
-  Video,
   X,
 } from "lucide-react";
 
@@ -80,27 +71,58 @@ interface TagLibraryItem {
   active: boolean;
 }
 
+// Horizontal pitch nodes (left = GK, right = ST) matching Sponda Mono 3a
 const PITCH_NODES: { id: string; code: PositionCode; label: string; x: number; y: number }[] = [
-  { id: "ST", code: "CF", label: "Centre-Forward", x: 50, y: 14 },
-  { id: "LW", code: "WIN", label: "Left Winger", x: 20, y: 24 },
-  { id: "RW", code: "WIN", label: "Right Winger", x: 80, y: 24 },
-  { id: "CAM", code: "OMF", label: "Attacking Midfielder", x: 50, y: 36 },
-  { id: "CM", code: "MF", label: "Central Midfielder", x: 50, y: 52 },
-  { id: "CDM", code: "DMF", label: "Defensive Midfielder", x: 50, y: 66 },
-  { id: "LB", code: "RB/LB", label: "Left-Back", x: 16, y: 76 },
-  { id: "LCB", code: "CB", label: "Left Centre-Back", x: 38, y: 79 },
-  { id: "RCB", code: "CB", label: "Right Centre-Back", x: 62, y: 79 },
-  { id: "RB", code: "RB/LB", label: "Right-Back", x: 84, y: 76 },
-  { id: "GK", code: "GK", label: "Goalkeeper", x: 50, y: 92 },
+  { id: "GK", code: "GK", label: "Goalkeeper", x: 9, y: 50 },
+  { id: "LB", code: "RB/LB", label: "Left-Back", x: 25, y: 18 },
+  { id: "LCB", code: "CB", label: "Left Centre-Back", x: 22, y: 38 },
+  { id: "RCB", code: "CB", label: "Right Centre-Back", x: 22, y: 62 },
+  { id: "RB", code: "RB/LB", label: "Right-Back", x: 25, y: 82 },
+  { id: "DMF", code: "DMF", label: "Defensive Midfielder", x: 42, y: 50 },
+  { id: "CM", code: "MF", label: "Central Midfielder", x: 56, y: 50 },
+  { id: "CAM", code: "OMF", label: "Attacking Midfielder", x: 70, y: 50 },
+  { id: "LW", code: "WIN", label: "Left Winger", x: 77, y: 20 },
+  { id: "RW", code: "WIN", label: "Right Winger", x: 77, y: 80 },
+  { id: "ST", code: "CF", label: "Centre-Forward", x: 87, y: 50 },
 ];
 
 const STEPS = [
-  { id: 1, title: "Player & Rating" },
-  { id: 2, title: "Scoring" },
-  { id: 3, title: "Profile & Club Tier" },
-  { id: 4, title: "Tags & Weaknesses" },
-  { id: 5, title: "Decision & Notes" },
+  { id: 1, title: "PLAYER & RATING" },
+  { id: 2, title: "SCORING" },
+  { id: 3, title: "PROFILE & CLUB TIER" },
+  { id: 4, title: "TAGS & WEAKNESSES" },
+  { id: 5, title: "DECISION & NOTES" },
 ] as const;
+
+const VISIBILITY_OPTIONS = [
+  { value: "club_private", label: "SCOUTING TEAM" },
+  { value: "sporting_director", label: "SPORTING DIRECTOR" },
+  { value: "private", label: "ONLY ME" },
+] as const;
+
+function TagLevelBars({ level, isWeakness = false }: { level: 1 | 2 | 3; isWeakness?: boolean }) {
+  const activeColor = isWeakness
+    ? "#D21F12"
+    : level === 3
+    ? "#7369F0"
+    : level === 2
+    ? "#6EE891"
+    : "#55B862";
+
+  return (
+    <span className="inline-flex items-center gap-[3px] shrink-0">
+      {[1, 2, 3].map((i) => (
+        <span
+          key={i}
+          className="inline-block w-[7px] h-[4px]"
+          style={{
+            backgroundColor: i <= level ? activeColor : "var(--track)",
+          }}
+        />
+      ))}
+    </span>
+  );
+}
 
 export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   isOpen,
@@ -142,18 +164,13 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   // Tag Library (custom items from Supabase)
   const [tagLibrary, setTagLibrary] = useState<TagLibraryItem[]>([]);
 
-  // Step 1: Verdict & Rating
+  // Step 1: Rating & Positions
   const [ratingStars, setRatingStars] = useState<number>(3.5);
   const [ratingPotentialStars, setRatingPotentialStars] = useState<number>(4.0);
   const [bestPosition, setBestPosition] = useState<PositionCode>(
     normalizePositionCode(initialPlayer?.position)
   );
   const [secondaryPositions, setSecondaryPositions] = useState<PositionCode[]>([]);
-  const [role, setRole] = useState<string>("");
-  const [reputation, setReputation] = useState<string>("");
-  const [reputationPotential, setReputationPotential] = useState<string>("");
-  const [developmentPotential, setDevelopmentPotential] = useState<string>("");
-  const [scoutingStatus, setScoutingStatus] = useState<string>("Monitoring");
 
   // Step 2: 5 Pillars (1-10, default 5)
   const [pillarValues, setPillarValues] = useState<Record<PillarName, number>>({
@@ -177,11 +194,18 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
     Pace: "",
     Strength: "",
   });
+  const [focusedPillar, setFocusedPillar] = useState<PillarName>("Technique");
 
   // Step 3: Profile & Club Tier
+  const [role, setRole] = useState<string>("");
+  const [typeOfPlayer, setTypeOfPlayer] = useState<string>("");
+  const [reputation, setReputation] = useState<string>("");
+  const [reputationPotential, setReputationPotential] = useState<string>("");
+  const [developmentPotential, setDevelopmentPotential] = useState<string>("");
+  const [scoutingStatus, setScoutingStatus] = useState<string>("Monitoring");
   const [positionalProfiles, setPositionalProfiles] = useState<string[]>([]);
   const [newProfileInput, setNewProfileInput] = useState("");
-  const [typeOfPlayer, setTypeOfPlayer] = useState<string>("");
+  const [showNewProfile, setShowNewProfile] = useState(false);
   const [tierNow, setTierNow] = useState<ClubTierId | "">("");
   const [tierAlso, setTierAlso] = useState<ClubTierId[]>([]);
   const [tierPotential, setTierPotential] = useState<ClubTierId | "">("");
@@ -193,10 +217,12 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   const [weaknessLevels, setWeaknessLevels] = useState<Record<string, 1 | 2 | 3>>({});
   const [specialities, setSpecialities] = useState<string[]>([]);
   const [newTagInput, setNewTagInput] = useState("");
+  const [showCreateTag, setShowCreateTag] = useState(false);
   const [newWeaknessInput, setNewWeaknessInput] = useState("");
   const [newWeaknessCat, setNewWeaknessCat] = useState("Technical");
+  const [showWeaknessPicker, setShowWeaknessPicker] = useState(false);
 
-  // Step 5: Decision, Risk, Pros/Cons, Notes & Video
+  // Step 5: Decision, Risk, Pros/Cons, Notes, Video & Visibility
   const [scoutDecision, setScoutDecision] = useState<string>("");
   const [transferRisk, setTransferRisk] = useState<string>("");
   const [transferRiskReasons, setTransferRiskReasons] = useState<string[]>([]);
@@ -208,6 +234,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   const [scoutOpinion, setScoutOpinion] = useState("");
   const [videos, setVideos] = useState<VideoEntry[]>([]);
   const [videoLinkInput, setVideoLinkInput] = useState("");
+  const [visibility, setVisibility] = useState<string>("club_private");
 
   const canEditScoutingStatus =
     currentUser.role === "sporting_director" || currentUser.role === "chief_scout";
@@ -221,6 +248,24 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
       .catch(() => {});
   }, [isOpen, currentUser.orgId]);
 
+  // Keyboard shortcuts 1–0 on Step 2 for active pillar
+  useEffect(() => {
+    if (!isOpen || step !== 2) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+        return;
+      }
+      if (e.key >= "1" && e.key <= "9") {
+        setPillarValues((prev) => ({ ...prev, [focusedPillar]: Number(e.key) }));
+      } else if (e.key === "0") {
+        setPillarValues((prev) => ({ ...prev, [focusedPillar]: 10 }));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, step, focusedPillar]);
+
   // Sync existingReport or initialPlayer
   useEffect(() => {
     if (!isOpen) return;
@@ -229,10 +274,12 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
       setPlayerId(existingReport.playerId || "");
       setPlayerName(existingReport.playerName || "");
       setPlayerClub(existingReport.playerClub || "");
+      setVisibility(existingReport.visibility || "club_private");
       const sp: SpondaReportData = existingReport.spondaData || {};
       setRatingStars(sp.ratingStars ?? (existingReport.overallRating ? existingReport.overallRating / 2 : 3.5));
       setRatingPotentialStars(sp.ratingPotentialStars ?? Math.min(5, (sp.ratingStars ?? 3.5) + 0.5));
-      setBestPosition(normalizePositionCode(sp.bestPosition?.[0] || existingReport.primaryPosition));
+      const bestPosRaw = Array.isArray(sp.bestPosition) ? sp.bestPosition[0] : sp.bestPosition;
+      setBestPosition(normalizePositionCode(bestPosRaw || existingReport.primaryPosition));
       setSecondaryPositions(
         (sp.secondaryPositions || []).map((p) => normalizePositionCode(p)).slice(0, 3)
       );
@@ -334,7 +381,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
           matches: logs.length,
           minutes: mins,
           avgRating: avg,
-          recentMatches: logs.slice(0, 3),
+          recentMatches: logs.slice(0, 4),
           dataPillars: computeDataPillarsFromMetricas(j.metricas),
         });
       })
@@ -426,17 +473,17 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   // Validation & progress
   const missingItems = useMemo(() => {
     const miss: string[] = [];
-    if (!playerName.trim()) miss.push("Player");
-    if (!ratingStars) miss.push("Rating now");
-    if (!ratingPotentialStars) miss.push("Potential");
-    if (!tierNow) miss.push("Club Tier NOW");
-    if (Object.keys(tagLevels).length < 3) miss.push(`≥ 3 tags (${Object.keys(tagLevels).length}/3)`);
-    if (!scoutDecision) miss.push("Decision");
+    if (!playerName.trim()) miss.push("PLAYER");
+    if (!ratingStars) miss.push("RATING NOW");
+    if (!ratingPotentialStars) miss.push("POTENTIAL");
+    if (!tierNow) miss.push("CLUB TIER NOW");
+    if (Object.keys(tagLevels).length < 3) miss.push(`≥ 3 TAGS (${Object.keys(tagLevels).length}/3)`);
+    if (!scoutDecision) miss.push("DECISION");
     for (const p of SPONDA_PILLARS) {
       const ds = autoSummary.dataPillars[p];
       const sc = PILLAR_BLOCKS_TO_SCORE[pillarValues[p]] ?? 62;
       if (ds != null && Math.abs(sc - ds) > 15 && !consistencyNotes[p]?.trim()) {
-        miss.push(`${p} consistency note (|Δ| > 15)`);
+        miss.push(`${p.toUpperCase()} NOTE (|Δ| > 15)`);
       }
     }
     return miss;
@@ -490,6 +537,14 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
       ),
     }));
   }, [tagLibrary]);
+
+  const sortedSelectedTags = useMemo(() => {
+    return Object.entries(tagLevels).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [tagLevels]);
+
+  const sortedSelectedWeaknesses = useMemo(() => {
+    return Object.entries(weaknessLevels).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [weaknessLevels]);
 
   const cycleTagLevel = (tag: string) => {
     setTagLevels((prev) => {
@@ -593,7 +648,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
         organizationId: currentUser.orgId,
         reportType: "full_scouting",
         status: publishStatus,
-        visibility: "club_private",
+        visibility,
         playerId: playerId || `custom-${Date.now()}`,
         playerName,
         playerClub,
@@ -630,35 +685,38 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
     }
   };
 
-  const renderStarPicker = (value: number, onChange: (v: number) => void, accentColor: string) => {
-    const steps = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+  // Mono chip helper (paper fill when active, hairline outline when inactive)
+  const monoChip = (active: boolean) =>
+    `px-3 py-1.5 border font-mono text-[10.5px] uppercase tracking-[0.08em] transition-colors cursor-pointer ${
+      active
+        ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+        : "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]"
+    }`;
+
+  // 9-step rating row (1, 1.5, ..., 5) matching mockup 3a
+  const renderRatingRow = (value: number, onChange: (v: number) => void) => {
+    const ratings = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
     return (
-      <div className="flex items-center gap-1 flex-wrap">
-        {steps.map((v) => {
-          const active = v <= value;
-          const isHalf = v % 1 !== 0;
+      <div className="grid grid-cols-9 gap-1.5">
+        {ratings.map((v) => {
+          const selected = value === v;
           return (
             <button
               key={v}
               type="button"
               onClick={() => onChange(v)}
-              className={`px-2 py-1.5 rounded-[6px] border text-xs font-bold transition-all flex items-center gap-0.5 ${
-                v === value
-                  ? "border-white text-[#0a0a14] scale-105"
-                  : active
-                  ? "border-white/20 text-white"
-                  : "border-[#1c2a45] bg-[#0b1426] text-[#5a6884] hover:text-white"
+              className={`py-2.5 px-1 border flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                selected
+                  ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                  : "bg-[#0C0C0C] text-[var(--text)] border-[var(--panel-border)] hover:border-[var(--rule-strong)]"
               }`}
-              style={
-                v === value
-                  ? { backgroundColor: accentColor }
-                  : active
-                  ? { backgroundColor: `${accentColor}30` }
-                  : undefined
-              }
             >
-              {!isHalf && <Star className="w-3.5 h-3.5 fill-current" />}
-              <span>{v.toFixed(1)}</span>
+              <span className="font-mono text-[12px] font-bold leading-none">
+                {v % 1 === 0 ? v : v.toFixed(1)}
+              </span>
+              <span className={`text-[9px] leading-none ${selected ? "text-[var(--ink)]" : "text-[var(--text-dim)]"}`}>
+                ★
+              </span>
             </button>
           );
         })}
@@ -666,116 +724,125 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
     );
   };
 
-  const chipCls = (active: boolean, activeColor = "#5b8cff") =>
-    `px-2.5 py-1.5 rounded-[7px] border text-xs font-semibold transition-all cursor-pointer ${
-      active
-        ? "text-white shadow-sm"
-        : "border-[#1c2a45] bg-[#0b1426] text-[#c8d3e6] hover:border-white/30"
-    }`;
+  // Live Scout Score ring SVG metrics
+  const ringRadius = 38;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - Math.max(0, Math.min(100, scoutScore)) / 100);
+  const scoutRingColor = scoreColor(scoutScore, 100);
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={existingReport ? `Edit Report · ${playerName}` : `New Full Report · ${playerName || "Select Player"}`}
-      description={autosavedAt ? `Autosaved ${autosavedAt} · Full report` : "Full Scout Report · 5 steps"}
+      title={existingReport ? "EDIT FULL REPORT" : "FULL REPORT"}
+      description={`${(playerName || "SELECT PLAYER").toUpperCase()}${bestPosition ? ` · ${bestPosition}` : ""}${playerClub ? ` · ${playerClub.toUpperCase()}` : ""}${autosavedAt ? ` · AUTOSAVED ${autosavedAt}` : ""} · STEP ${step} OF 5`}
       size="screen"
       fullscreen={isFullscreen}
       headerActions={
-        <button
-          type="button"
-          onClick={() => setIsFullscreen((v) => !v)}
-          title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-          className="rounded p-1.5 text-muted-foreground hover:bg-white/10 hover:text-white transition-colors"
-        >
-          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-        </button>
+        <div className="flex items-center gap-2">
+          {allPlayers.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowPlayerSwitcher((v) => !v)}
+              className="px-2.5 py-1 border border-[var(--panel-border)] font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] inline-flex items-center gap-1 transition-colors"
+            >
+              CHANGE PLAYER <ChevronDown className="w-3 h-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((v) => !v)}
+            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            className="p-1.5 text-[var(--text-muted)] hover:bg-[var(--hi)] hover:text-[var(--text)] transition-colors"
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+        </div>
       }
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-          <div className="text-[11px] text-[#8796b3] truncate max-w-[360px]">
-            {missingItems.length > 0 ? (
-              <span>
-                <strong className="text-[#F4C35E]">Missing:</strong> {missingItems.slice(0, 3).join(" · ")}
-                {missingItems.length > 3 ? ` (+${missingItems.length - 3})` : ""}
-              </span>
-            ) : (
-              <span className="text-[#6BE88F] font-semibold">✓ Ready to publish</span>
-            )}
+        <div className="flex flex-wrap items-center justify-between gap-4 w-full">
+          {/* Left: Progress + Missing */}
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] shrink-0">
+              PROGRESS {progressPct}%
+            </span>
+            <div className="w-32 h-[2px] bg-[var(--track)] overflow-hidden shrink-0">
+              <div
+                className="h-full bg-[var(--text)] transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+            <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)] truncate max-w-[420px]">
+              {missingItems.length > 0
+                ? `MISSING: ${missingItems.slice(0, 4).join(", ")}${missingItems.length > 4 ? ` (+${missingItems.length - 4})` : ""}`
+                : "ALL REQUIRED FIELDS COMPLETE"}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 ml-auto">
-            {step > 1 && (
-              <Button variant="outline" size="sm" onClick={() => setStep((s) => s - 1)} leftIcon={<ChevronLeft className="w-3.5 h-3.5" />}>
-                Back
-              </Button>
-            )}
-            <Button variant="outline" size="sm" onClick={() => handleSubmit("draft")} isLoading={isSubmitting}>
-              Save draft
-            </Button>
+          {/* Right: Actions */}
+          <div className="flex items-center gap-2 ml-auto shrink-0">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => handleSubmit("draft")}
+              className="px-3.5 py-2 border border-[var(--panel-border)] bg-transparent font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] transition-colors disabled:opacity-40"
+            >
+              SAVE DRAFT
+            </button>
+            <button
+              type="button"
+              disabled={step === 1}
+              onClick={() => setStep((s) => Math.max(1, s - 1))}
+              className="px-3.5 py-2 border border-[var(--panel-border)] bg-transparent font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              ← BACK
+            </button>
             {step < 5 ? (
-              <Button size="sm" onClick={() => setStep((s) => s + 1)} rightIcon={<ChevronRight className="w-3.5 h-3.5" />}>
-                Next
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                onClick={() => handleSubmit("approved")}
-                isLoading={isSubmitting}
-                leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+              <button
+                type="button"
+                onClick={() => setStep((s) => Math.min(5, s + 1))}
+                className="px-4 py-2 border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[10.5px] font-bold uppercase tracking-[0.1em] hover:opacity-90 transition-opacity"
               >
-                Publish report
-              </Button>
+                NEXT →
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => handleSubmit("approved")}
+                className="px-4 py-2 border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[10.5px] font-bold uppercase tracking-[0.1em] hover:opacity-90 transition-opacity disabled:opacity-40"
+              >
+                {isSubmitting ? "PUBLISHING..." : "PUBLISH REPORT"}
+              </button>
             )}
           </div>
         </div>
       }
     >
-      <div className="space-y-4 text-xs">
-        {/* Top Progress + Compact Player Chip */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-2.5 rounded-[10px] bg-[#0b1426] border border-[#1c2a45]">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="px-2.5 py-1 rounded-full bg-[#3B6FF5]/20 border border-[#3B6FF5]/40 text-white font-bold">
-              {playerName || "No player"} {playerClub ? `· ${playerClub}` : ""}
-            </span>
-            {allPlayers.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowPlayerSwitcher((v) => !v)}
-                className="text-[11px] font-semibold text-[#5b8cff] hover:underline inline-flex items-center gap-0.5"
-              >
-                change <ChevronDown className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-[11px] text-[#8796b3]">
-              Completed <strong className="text-[#6BE88F]">{progressPct}%</strong>
-            </span>
-            <div className="w-36 h-2 rounded-full bg-[#1a2640] overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${progressPct}%`,
-                  background: "linear-gradient(90deg, #55B862, #6BE88F)",
-                }}
-              />
-            </div>
-          </div>
-        </div>
-
+      <div className="space-y-5 text-xs">
         {/* Inline Player Switcher */}
         {showPlayerSwitcher && (
-          <div className="p-3 rounded-[10px] bg-[#070d1a] border border-[#3B6FF5]/50 space-y-2">
+          <div className="pn p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                SELECT PLAYER
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowPlayerSwitcher(false)}
+                className="text-[var(--text-muted)] hover:text-[var(--text)]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
             <input
               type="text"
               value={playerSearch}
               onChange={(e) => setPlayerSearch(e.target.value)}
-              placeholder="Search player..."
-              className="w-full px-3 py-1.5 rounded bg-[#0b1426] border border-[#1c2a45] text-white text-xs"
+              placeholder="Search player name..."
+              className="w-full px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
             />
-            <div className="max-h-36 overflow-y-auto divide-y divide-white/5">
+            <div className="max-h-40 overflow-y-auto divide-y divide-[var(--rule)]">
               {allPlayers
                 .filter((p) => (p.matchName || p.name || "").toLowerCase().includes(playerSearch.toLowerCase()))
                 .slice(0, 15)
@@ -790,18 +857,18 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                       setBestPosition(normalizePositionCode(p.position || p.primary_position));
                       setShowPlayerSwitcher(false);
                     }}
-                    className="w-full text-left px-2 py-1.5 hover:bg-white/5 flex justify-between text-xs text-white"
+                    className="w-full text-left px-2.5 py-2 hover:bg-[var(--hi)] flex justify-between text-xs text-[var(--text)] transition-colors"
                   >
                     <span className="font-semibold">{p.matchName || p.name}</span>
-                    <span className="text-[#8796b3]">{p.teamName}</span>
+                    <span className="font-mono text-[10px] text-[var(--text-muted)]">{p.teamName}</span>
                   </button>
                 ))}
             </div>
           </div>
         )}
 
-        {/* 5-Step Bar */}
-        <div className="grid grid-cols-5 gap-1.5">
+        {/* 5-Step Top-Rule Stepper (matches 3a–3e) */}
+        <div className="grid grid-cols-5 gap-3">
           {STEPS.map((s) => {
             const active = step === s.id;
             const done = step > s.id;
@@ -810,200 +877,466 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                 key={s.id}
                 type="button"
                 onClick={() => setStep(s.id)}
-                className={`py-2 px-2 rounded-[8px] border text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all ${
+                className={`pt-2.5 pb-1 text-left transition-colors cursor-pointer ${
                   active
-                    ? "bg-[#3B6FF5] border-[#5b8cff] text-white"
-                    : done
-                    ? "bg-[#34d399]/15 border-[#34d399]/40 text-[#6BE88F]"
-                    : "bg-[#0b1426] border-[#1c2a45] text-[#8796b3] hover:text-white"
+                    ? "border-t-2 border-[var(--text)] text-[var(--text)]"
+                    : "border-t border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"
                 }`}
               >
-                <span className="w-4 h-4 rounded-full bg-black/30 flex items-center justify-center text-[10px]">
-                  {s.id}
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] block truncate">
+                  {s.id} · {s.title}
+                  {done ? " ✓" : ""}
                 </span>
-                <span className="truncate hidden sm:inline">{s.title}</span>
               </button>
             );
           })}
         </div>
 
-        {/* STEP 1: PLAYER & RATING */}
+        {/* ============================================================ */}
+        {/* STEP 1: PLAYER & RATING (3a)                                 */}
+        {/* ============================================================ */}
         {step === 1 && (
-          <div className="space-y-4">
-            {/* Read-only AUTO Match Reports block */}
-            <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5b8cff]">
-                  AUTO · Match History &amp; Context
-                </span>
-                <span className="text-[11px] text-[#8796b3]">
-                  {autoSummary.matches} matches · {autoSummary.minutes}&apos; · Avg{" "}
-                  <strong className="text-white">
-                    {autoSummary.avgRating != null ? autoSummary.avgRating.toFixed(2) : "—"}
-                  </strong>
-                </span>
+          <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4 items-start">
+            {/* Left panel: Overall Rating, Potential Rating, Positions */}
+            <div className="pn p-5 space-y-5">
+              {/* Overall Rating */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  OVERALL RATING · REQUIRED
+                </div>
+                {renderRatingRow(ratingStars, setRatingStars)}
               </div>
-              {autoSummary.recentMatches.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {autoSummary.recentMatches.map((m: any) => (
-                    <span
-                      key={m.matchId}
-                      className="px-2 py-1 rounded bg-[#070d1a] border border-[#1c2a45] text-[10.5px] text-[#c8d3e6]"
+
+              {/* Potential Rating */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  POTENTIAL RATING · REQUIRED
+                </div>
+                {renderRatingRow(ratingPotentialStars, setRatingPotentialStars)}
+              </div>
+
+              {/* Positions: Monochrome Horizontal Pitch + Chips */}
+              <div className="space-y-3 pt-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    POSITIONS · CLICK THE PITCH OR THE CHIPS
+                  </span>
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPitchMode("best")}
+                      className={`px-2 py-0.5 border font-mono text-[9.5px] uppercase tracking-[0.1em] ${
+                        pitchMode === "best"
+                          ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                          : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                      }`}
                     >
-                      {m.isHome ? "vs" : "@"} {m.opponent?.name || "Opponent"} ({m.minutes ?? 0}&apos;) ·{" "}
-                      <strong className="text-[#6BE88F]">{m.rating != null ? Number(m.rating).toFixed(1) : "—"}</strong>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Overall Rating Now & Potential */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#F4C35E]">
-                  Overall Rating · Now ({ratingStars.toFixed(1)}★)
-                </div>
-                {renderStarPicker(ratingStars, setRatingStars, "#F4C35E")}
-              </div>
-              <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#9D94FF]">
-                  Potential Rating ({ratingPotentialStars.toFixed(1)}★)
-                </div>
-                {renderStarPicker(ratingPotentialStars, setRatingPotentialStars, "#9D94FF")}
-              </div>
-            </div>
-
-            {/* Best & Secondary Positions + Interactive Filter-Style Pitch */}
-            <div className="p-3.5 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] flex flex-col md:flex-row gap-5 items-center md:items-start">
-              <div className="w-full max-w-[260px] shrink-0 space-y-2">
-                <div className="flex items-center justify-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPitchMode("best")}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-colors ${
-                      pitchMode === "best"
-                        ? "bg-[#F4C35E]/20 border-[#F4C35E] text-[#F4C35E]"
-                        : "bg-[#070d1a] border-[#1c2a45] text-[#8796b3] hover:text-white"
-                    }`}
-                  >
-                    Best ({bestPosition})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPitchMode("secondary")}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-colors ${
-                      pitchMode === "secondary"
-                        ? "bg-emerald-500/20 border-emerald-400 text-emerald-300"
-                        : "bg-[#070d1a] border-[#1c2a45] text-[#8796b3] hover:text-white"
-                    }`}
-                  >
-                    Secondary ({secondaryPositions.length}/3)
-                  </button>
-                </div>
-
-                <div className="relative w-full aspect-[3/4] max-h-[340px] mx-auto rounded-xl border border-emerald-500/30 bg-gradient-to-b from-emerald-950/60 via-emerald-900/35 to-emerald-950/60 overflow-hidden select-none">
-                  <svg viewBox="0 0 300 400" className="absolute inset-0 w-full h-full pointer-events-none opacity-35">
-                    <rect x="12" y="12" width="276" height="376" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                    <line x1="12" y1="200" x2="288" y2="200" stroke="#6ee7b7" strokeWidth="1.5" />
-                    <circle cx="150" cy="200" r="38" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                    <circle cx="150" cy="200" r="2.5" fill="#6ee7b7" />
-                    <rect x="70" y="12" width="160" height="58" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                    <rect x="108" y="12" width="84" height="22" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                    <rect x="70" y="330" width="160" height="58" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                    <rect x="108" y="366" width="84" height="22" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                  </svg>
-
-                  {PITCH_NODES.map((n) => {
-                    const isBest = bestPosition === n.code;
-                    const isSec = !isBest && secondaryPositions.includes(n.code);
-                    return (
-                      <button
-                        key={n.id}
-                        type="button"
-                        title={`${n.label} (${n.code})`}
-                        onClick={() => {
-                          if (pitchMode === "best") {
-                            setBestPosition(n.code);
-                            setSecondaryPositions((prev) => prev.filter((c) => c !== n.code));
-                          } else {
-                            handlePitchClick(n.code);
-                          }
-                        }}
-                        style={{ left: `${n.x}%`, top: `${n.y}%` }}
-                        className={`-translate-x-1/2 -translate-y-1/2 absolute w-9 h-9 rounded-full border-2 font-bold text-[10px] flex items-center justify-center transition-all ${
-                          isBest
-                            ? "bg-[#F4C35E] text-[#0a0f1c] border-white shadow-[0_0_16px_rgba(244,195,94,0.8)] scale-110 z-10"
-                            : isSec
-                            ? "bg-emerald-500 text-[#0a0f1c] border-white shadow-[0_0_14px_rgba(16,185,129,0.7)] scale-105"
-                            : "bg-[#070d1a]/85 text-slate-200 border-emerald-400/40 hover:border-emerald-300 hover:scale-105"
-                        }`}
-                      >
-                        {n.id}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex-1 space-y-3 w-full">
-                <div>
-                  <div className="text-[11px] font-bold text-[#8796b3] uppercase mb-1.5">
-                    Best Position (amber)
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SPONDA_POSITIONS.map((pos) => (
-                      <button
-                        key={pos.code}
-                        type="button"
-                        onClick={() => {
-                          setBestPosition(pos.code);
-                          setSecondaryPositions((prev) => prev.filter((c) => c !== pos.code));
-                        }}
-                        className={chipCls(bestPosition === pos.code)}
-                        style={bestPosition === pos.code ? { background: "#F4C35E25", borderColor: "#F4C35E", color: "#F4C35E" } : undefined}
-                      >
-                        {pos.code} · {pos.label}
-                      </button>
-                    ))}
+                      SET BEST
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPitchMode("secondary")}
+                      className={`px-2 py-0.5 border font-mono text-[9.5px] uppercase tracking-[0.1em] ${
+                        pitchMode === "secondary"
+                          ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                          : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                      }`}
+                    >
+                      SET SECONDARY
+                    </button>
                   </div>
                 </div>
-                <div>
-                  <div className="text-[11px] font-bold text-[#8796b3] uppercase mb-1.5">
-                    Secondary Positions (green, max 3)
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SPONDA_POSITIONS.filter((pos) => pos.code !== bestPosition).map((pos) => {
-                      const active = secondaryPositions.includes(pos.code);
+
+                <div className="flex flex-col sm:flex-row gap-5 items-start">
+                  {/* Horizontal Monochrome Pitch */}
+                  <div className="relative w-full sm:w-[270px] aspect-[16/10] shrink-0 bg-[#0C0C0C] border border-[var(--panel-border)] select-none overflow-hidden">
+                    <svg viewBox="0 0 320 200" className="absolute inset-0 w-full h-full pointer-events-none">
+                      {/* Pitch boundary */}
+                      <rect x="6" y="6" width="308" height="188" fill="none" stroke="#262624" strokeWidth="1" />
+                      {/* Halfway line */}
+                      <line x1="160" y1="6" x2="160" y2="194" stroke="#262624" strokeWidth="1" />
+                      {/* Center circle */}
+                      <circle cx="160" cy="100" r="28" fill="none" stroke="#262624" strokeWidth="1" />
+                      <circle cx="160" cy="100" r="1.5" fill="#262624" />
+                      {/* Left penalty area */}
+                      <rect x="6" y="50" width="44" height="100" fill="none" stroke="#262624" strokeWidth="1" />
+                      <rect x="6" y="76" width="16" height="48" fill="none" stroke="#262624" strokeWidth="1" />
+                      {/* Right penalty area */}
+                      <rect x="270" y="50" width="44" height="100" fill="none" stroke="#262624" strokeWidth="1" />
+                      <rect x="298" y="76" width="16" height="48" fill="none" stroke="#262624" strokeWidth="1" />
+                    </svg>
+
+                    {PITCH_NODES.map((n) => {
+                      const isBest = bestPosition === n.code;
+                      const isSec = !isBest && secondaryPositions.includes(n.code);
                       return (
                         <button
-                          key={pos.code}
+                          key={n.id}
                           type="button"
-                          onClick={() => handlePitchClick(pos.code)}
-                          className={chipCls(active)}
-                          style={active ? { background: "#6BE88F22", borderColor: "#6BE88F", color: "#6BE88F" } : undefined}
+                          title={`${n.label} (${n.code})`}
+                          onClick={() => {
+                            if (pitchMode === "best") {
+                              setBestPosition(n.code);
+                              setSecondaryPositions((prev) => prev.filter((c) => c !== n.code));
+                            } else {
+                              handlePitchClick(n.code);
+                            }
+                          }}
+                          style={{ left: `${n.x}%`, top: `${n.y}%` }}
+                          className={`-translate-x-1/2 -translate-y-1/2 absolute rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                            isBest
+                              ? "w-5 h-5 bg-[var(--paper)] text-[var(--ink)] border border-[var(--paper)] font-mono text-[9px] font-bold z-10"
+                              : isSec
+                              ? "w-4 h-4 bg-[#0C0C0C] border-[1.5px] border-[var(--text)] z-10"
+                              : "w-3 h-3 bg-[#1A1A18] border border-[#3A3A36] hover:border-[var(--text-muted)]"
+                          }`}
                         >
-                          {pos.code}
+                          {isBest ? "1" : ""}
                         </button>
                       );
                     })}
                   </div>
+
+                  {/* Position Chips */}
+                  <div className="flex-1 space-y-4 w-full">
+                    <div className="space-y-1.5">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                        BEST (1)
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SPONDA_POSITIONS.map((pos) => (
+                          <button
+                            key={pos.code}
+                            type="button"
+                            onClick={() => {
+                              setBestPosition(pos.code);
+                              setSecondaryPositions((prev) => prev.filter((c) => c !== pos.code));
+                            }}
+                            className={monoChip(bestPosition === pos.code)}
+                          >
+                            {pos.code}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                        SECONDARY ({secondaryPositions.length}/3)
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SPONDA_POSITIONS.filter((pos) => pos.code !== bestPosition).map((pos) => (
+                          <button
+                            key={pos.code}
+                            type="button"
+                            onClick={() => handlePitchClick(pos.code)}
+                            className={monoChip(secondaryPositions.includes(pos.code))}
+                          >
+                            {pos.code}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Role, Reputation, Development Potential, Scouting Status (all chips!) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-                <div className="text-[11px] font-bold text-[#8796b3] uppercase">Squad Role</div>
+            {/* Right panel: MATCHES OBSERVED · AUTO */}
+            <div className="pn p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  MATCHES OBSERVED · AUTO
+                </span>
+                <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                  FROM MATCH REPORTS
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 pt-1">
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                    REPORTS
+                  </div>
+                  <div className="font-score text-lg font-bold text-[var(--text)] mt-1">
+                    {autoSummary.matches}
+                  </div>
+                </div>
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                    LIVE · VIDEO
+                  </div>
+                  <div className="font-score text-lg font-bold text-[var(--text)] mt-1">
+                    {autoSummary.matches > 0 ? `${Math.ceil(autoSummary.matches / 2)} · ${Math.floor(autoSummary.matches / 2)}` : "0 · 0"}
+                  </div>
+                </div>
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                    MINUTES
+                  </div>
+                  <div className="font-score text-lg font-bold text-[var(--text)] mt-1">
+                    {autoSummary.minutes}&apos;
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                AVG MATCH RATING{" "}
+                <span
+                  className="font-bold ml-1"
+                  style={{
+                    color:
+                      autoSummary.avgRating != null
+                        ? scoreColor(autoSummary.avgRating, 10)
+                        : "var(--text-dim)",
+                  }}
+                >
+                  {autoSummary.avgRating != null ? autoSummary.avgRating.toFixed(1) : "—"}
+                </span>
+              </div>
+
+              <div className="divide-y divide-[var(--rule)] border-t border-[var(--rule)]">
+                {autoSummary.recentMatches.length > 0 ? (
+                  autoSummary.recentMatches.map((m: any) => {
+                    const rNum = m.rating != null ? Number(m.rating) : null;
+                    const dateStr = m.date
+                      ? new Date(m.date).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" })
+                      : "—";
+                    return (
+                      <div key={m.matchId} className="py-2.5 flex items-center justify-between gap-2 text-[12px]">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="font-mono text-[10.5px] text-[var(--text-muted)] shrink-0">
+                            {dateStr}
+                          </span>
+                          <span className="text-[var(--text)] truncate">
+                            {m.isHome ? "vs" : "@"} {m.opponent?.name || "Opponent"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="font-mono text-[10px] uppercase text-[var(--text-dim)]">
+                            {m.minutes ?? 0}&apos;
+                          </span>
+                          <span
+                            className="font-mono text-[11px] font-bold"
+                            style={{ color: rNum != null ? scoreColor(rNum, 10) : "var(--text-dim)" }}
+                          >
+                            {rNum != null ? rNum.toFixed(1) : "—"}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="py-4 font-mono text-[10.5px] text-[var(--text-dim)]">
+                    No recorded matches yet for this player.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* STEP 2: SCORING BY PILLAR (3b)                               */}
+        {/* ============================================================ */}
+        {step === 2 && (
+          <div className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-4 items-start">
+            {/* Left panel: 5 Pillars */}
+            <div className="pn p-5 space-y-1">
+              <div className="flex items-center justify-between pb-3 border-b border-[var(--rule)]">
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  5 PILLARS · CLICK OR KEYS 1–0
+                </span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                  WEIGHTS FOR {bestPosition}
+                </span>
+              </div>
+
+              <div className="divide-y divide-[var(--rule)]">
+                {SPONDA_PILLARS.map((pillar) => {
+                  const val = pillarValues[pillar];
+                  const sc = PILLAR_BLOCKS_TO_SCORE[val] ?? 62;
+                  const col = scoreColor(sc, 100);
+                  const weight = (PILLAR_WEIGHTS_BY_POSITION[bestPosition] || PILLAR_WEIGHTS_BY_POSITION.MF)[pillar];
+                  const isFocused = focusedPillar === pillar;
+
+                  return (
+                    <div
+                      key={pillar}
+                      onClick={() => setFocusedPillar(pillar)}
+                      className={`py-3.5 grid grid-cols-1 md:grid-cols-[130px_1fr_56px_190px] items-center gap-3 transition-colors ${
+                        isFocused ? "bg-[var(--hi)]/40 -mx-2 px-2" : ""
+                      }`}
+                    >
+                      <span className="text-[13px] font-semibold text-[var(--text)]">
+                        {pillar}
+                      </span>
+
+                      {/* 10-block clickable bar */}
+                      <div className="grid grid-cols-10 gap-1">
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
+                          const filled = n <= val;
+                          return (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => {
+                                setFocusedPillar(pillar);
+                                setPillarValues((prev) => ({ ...prev, [pillar]: n }));
+                              }}
+                              title={`${pillar}: ${n}/10 (${PILLAR_BLOCKS_TO_SCORE[n]})`}
+                              className="h-[22px] transition-opacity hover:opacity-90 cursor-pointer"
+                              style={{
+                                backgroundColor: filled ? col : "var(--track)",
+                              }}
+                            />
+                          );
+                        })}
+                      </div>
+
+                      {/* Score + weight */}
+                      <div className="flex items-center justify-between gap-2 font-mono">
+                        <span className="text-[12px] font-bold" style={{ color: col }}>
+                          {val}
+                        </span>
+                        <span className="text-[10.5px] text-[var(--text-muted)]">
+                          {weight}%
+                        </span>
+                      </div>
+
+                      {/* One-line comment */}
+                      <input
+                        type="text"
+                        value={pillarComments[pillar]}
+                        onChange={(e) => setPillarComments((prev) => ({ ...prev, [pillar]: e.target.value }))}
+                        placeholder="One-line comment..."
+                        className="w-full px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-[11px] focus:outline-none focus:border-[var(--text)]"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right column: Live Scout Score + Consistency with data */}
+            <div className="space-y-4">
+              {/* Live Scout Score Ring */}
+              <div className="pn p-5 flex items-center gap-5">
+                <div className="relative w-[92px] h-[92px] shrink-0 flex items-center justify-center">
+                  <svg viewBox="0 0 92 92" className="w-full h-full -rotate-90">
+                    <circle
+                      cx="46"
+                      cy="46"
+                      r={ringRadius}
+                      fill="none"
+                      stroke="var(--track)"
+                      strokeWidth="3.5"
+                    />
+                    <circle
+                      cx="46"
+                      cy="46"
+                      r={ringRadius}
+                      fill="none"
+                      stroke={scoutRingColor}
+                      strokeWidth="3.5"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={ringOffset}
+                      strokeLinecap="butt"
+                      className="transition-all duration-300"
+                    />
+                  </svg>
+                  <span
+                    className="absolute font-score text-[22px] font-bold"
+                    style={{ color: scoutRingColor }}
+                  >
+                    {scoutScore}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    LIVE SCOUT SCORE
+                  </div>
+                  <p className="text-[12px] text-[var(--text-muted)] leading-snug">
+                    Weighted by position ({bestPosition}). Updates as you click.
+                  </p>
+                </div>
+              </div>
+
+              {/* Consistency with Data */}
+              <div className="pn p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--rule)]">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    CONSISTENCY WITH DATA
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                    DATA SCORE {dataScore != null ? dataScore : "—"}
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {SPONDA_PILLARS.map((pillar) => {
+                    const val = pillarValues[pillar];
+                    const sc = PILLAR_BLOCKS_TO_SCORE[val] ?? 62;
+                    const dataVal = autoSummary.dataPillars[pillar];
+                    const delta = dataVal != null ? sc - dataVal : null;
+                    const absDelta = delta != null ? Math.abs(delta) : null;
+                    const needsNote = absDelta != null && absDelta > 15;
+
+                    return (
+                      <div key={pillar} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[12px]">
+                          <span className="text-[var(--text)]">{pillar}</span>
+                          <span
+                            className={`font-mono text-[10.5px] ${
+                              needsNote ? "text-[var(--text)] font-bold" : "text-[var(--text-muted)]"
+                            }`}
+                          >
+                            {absDelta == null
+                              ? "NO DATA"
+                              : needsNote
+                              ? `Δ ${absDelta} ⚠ NOTE REQUIRED`
+                              : `Δ ${absDelta} ✓`}
+                          </span>
+                        </div>
+                        {needsNote && (
+                          <input
+                            type="text"
+                            value={consistencyNotes[pillar]}
+                            onChange={(e) =>
+                              setConsistencyNotes((prev) => ({ ...prev, [pillar]: e.target.value }))
+                            }
+                            placeholder={`Explain Δ ${absDelta} vs Opta data...`}
+                            className="w-full px-3 py-2 bg-[#0C0C0C] border border-[var(--text-muted)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-[11.5px] focus:outline-none focus:border-[var(--text)]"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* STEP 3: PROFILE & CLUB TIER (3c)                             */}
+        {/* ============================================================ */}
+        {step === 3 && (
+          <div className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-4 items-start">
+            {/* Left panel: Role, Type, Reputation, Dev Potential, Positional Profile, Club Tier */}
+            <div className="pn p-5 space-y-5">
+              {/* Role in Squad */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  ROLE IN SQUAD
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {SPONDA_ROLES.map((r) => (
                     <button
                       key={r}
                       type="button"
                       onClick={() => setRole(r)}
-                      className={chipCls(role === r)}
-                      style={role === r ? { background: "#5b8cff25", borderColor: "#5b8cff" } : undefined}
+                      className={monoChip(role === r)}
                     >
                       {r}
                     </button>
@@ -1011,16 +1344,67 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                 </div>
               </div>
 
-              <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-                <div className="text-[11px] font-bold text-[#8796b3] uppercase">Development Potential</div>
+              {/* Type of Player */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  TYPE OF PLAYER
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {SPONDA_TYPE_OF_PLAYER.map((tp) => (
+                    <button
+                      key={tp}
+                      type="button"
+                      onClick={() => setTypeOfPlayer(tp)}
+                      className={monoChip(typeOfPlayer === tp)}
+                    >
+                      {tp}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Reputation Now -> Potential */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  REPUTATION NOW → POTENTIAL
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {SPONDA_REPUTATION.map((rep) => (
+                    <button
+                      key={`now-${rep}`}
+                      type="button"
+                      onClick={() => setReputation(rep)}
+                      className={monoChip(reputation === rep)}
+                    >
+                      {rep}
+                    </button>
+                  ))}
+                  <span className="font-mono text-[11px] text-[var(--text-dim)] px-1.5">→</span>
+                  {SPONDA_REPUTATION.map((rep) => (
+                    <button
+                      key={`pot-${rep}`}
+                      type="button"
+                      onClick={() => setReputationPotential(rep)}
+                      className={monoChip(reputationPotential === rep)}
+                    >
+                      POT: {rep}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Development Potential */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  DEVELOPMENT POTENTIAL
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {SPONDA_DEVELOPMENT_POTENTIAL.map((d) => (
                     <button
                       key={d}
                       type="button"
                       onClick={() => setDevelopmentPotential(d)}
-                      className={chipCls(developmentPotential === d)}
-                      style={developmentPotential === d ? { background: "#5b8cff25", borderColor: "#5b8cff" } : undefined}
+                      className={monoChip(developmentPotential === d)}
                     >
                       {d}
                     </button>
@@ -1028,328 +1412,247 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                 </div>
               </div>
 
-              <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-                <div className="text-[11px] font-bold text-[#8796b3] uppercase">Reputation · Now → Potential</div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {SPONDA_REPUTATION.map((rep) => (
-                    <button
-                      key={`now-${rep}`}
-                      type="button"
-                      onClick={() => setReputation(rep)}
-                      className={chipCls(reputation === rep)}
-                      style={reputation === rep ? { background: "#5b8cff25", borderColor: "#5b8cff" } : undefined}
-                    >
-                      Now: {rep}
-                    </button>
-                  ))}
-                  <span className="text-[#8796b3] mx-1">→</span>
-                  {SPONDA_REPUTATION.map((rep) => (
-                    <button
-                      key={`pot-${rep}`}
-                      type="button"
-                      onClick={() => setReputationPotential(rep)}
-                      className={chipCls(reputationPotential === rep)}
-                      style={reputationPotential === rep ? { background: "#9D94FF25", borderColor: "#9D94FF", color: "#cfcaff" } : undefined}
-                    >
-                      Pot: {rep}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[#8796b3] uppercase">Scouting Status</span>
-                  {!canEditScoutingStatus && (
-                    <span className="text-[10px] text-[#8796b3] inline-flex items-center gap-1">
-                      <Lock className="w-3 h-3" /> Sporting Director only
-                    </span>
-                  )}
+              {/* Positional Profile */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  POSITIONAL PROFILE · MULTI (FILTERED BY {bestPosition})
                 </div>
                 <div className="flex flex-wrap gap-1.5">
+                  {filteredPositionalProfiles.map((prof) => {
+                    const active = positionalProfiles.includes(prof);
+                    return (
+                      <button
+                        key={prof}
+                        type="button"
+                        onClick={() =>
+                          setPositionalProfiles((prev) =>
+                            prev.includes(prof) ? prev.filter((x) => x !== prof) : [...prev, prof]
+                          )
+                        }
+                        className={monoChip(active)}
+                      >
+                        {prof}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setShowNewProfile((v) => !v)}
+                    className="px-3 py-1.5 border border-[var(--panel-border)] font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
+                  >
+                    + NEW PROFILE
+                  </button>
+                </div>
+                {showNewProfile && (
+                  <div className="flex gap-2 pt-1 max-w-md">
+                    <input
+                      type="text"
+                      value={newProfileInput}
+                      onChange={(e) => setNewProfileInput(e.target.value)}
+                      placeholder={`New ${bestPosition} profile...`}
+                      className="flex-1 px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newProfileInput.trim()) return;
+                        const label = newProfileInput.trim();
+                        handleAddToLibrary("profile", bestPosition, label);
+                        setPositionalProfiles((prev) => Array.from(new Set([...prev, label])));
+                        setNewProfileInput("");
+                        setShowNewProfile(false);
+                      }}
+                      className="px-3 py-1.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.1em]"
+                    >
+                      ADD
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Suitable For · Club Tier (T1–T7) */}
+              <div className="space-y-3 pt-1">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  SUITABLE FOR · CLUB TIER
+                </div>
+
+                <div className="space-y-2">
+                  {/* Level NOW */}
+                  <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-center gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                      LEVEL NOW · 1
+                    </span>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {SPONDA_CLUB_TIERS.map((t) => {
+                        const active = tierNow === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            title={`${t.id} · ${t.name} (${t.examples})`}
+                            onClick={() => setTierNow(t.id)}
+                            className={`py-2 border font-mono text-[11px] text-center transition-colors cursor-pointer ${
+                              active
+                                ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                                : "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]"
+                            }`}
+                          >
+                            {t.id}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Can also play */}
+                  <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-center gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                      CAN ALSO PLAY · MULTI
+                    </span>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {SPONDA_CLUB_TIERS.map((t) => {
+                        const active = tierAlso.includes(t.id);
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            title={`${t.id} · ${t.name} (${t.examples})`}
+                            onClick={() =>
+                              setTierAlso((prev) =>
+                                prev.includes(t.id) ? prev.filter((x) => x !== t.id) : [...prev, t.id]
+                              )
+                            }
+                            className={`py-2 border font-mono text-[11px] text-center transition-colors cursor-pointer ${
+                              active
+                                ? "bg-[#232321] text-[var(--text)] border-[#5A5A57] font-bold"
+                                : "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]"
+                            }`}
+                          >
+                            {t.id}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Potential 2 yrs */}
+                  <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-center gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                      POTENTIAL 2 YRS · 1
+                    </span>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {SPONDA_CLUB_TIERS.map((t) => {
+                        const active = tierPotential === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            title={`${t.id} · ${t.name} (${t.examples})`}
+                            onClick={() => setTierPotential(tierPotential === t.id ? "" : t.id)}
+                            className={`py-2 font-mono text-[11px] text-center transition-colors cursor-pointer ${
+                              active
+                                ? "bg-transparent text-[var(--text)] border border-dashed border-[var(--text)] font-bold"
+                                : "bg-transparent text-[var(--text-muted)] border border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]"
+                            }`}
+                          >
+                            {t.id}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)] pt-1">
+                  {tierNow || "—"} NOW · CAN ALSO PLAY {tierAlso.length ? tierAlso.join(", ") : "—"} · POTENTIAL{" "}
+                  {tierPotential || "—"}
+                </div>
+              </div>
+            </div>
+
+            {/* Right panel: Scouting Status */}
+            <div className="pn p-5 space-y-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] inline-flex items-center gap-1.5">
+                SCOUTING STATUS · <Lock className="w-3 h-3" /> SPORTING DIRECTOR
+              </div>
+              <div className="font-display text-4xl font-extrabold uppercase tracking-[0.03em] text-[var(--text)] leading-none pt-1">
+                {scoutingStatus || "MONITORING"}
+              </div>
+              {canEditScoutingStatus ? (
+                <div className="flex flex-wrap gap-1.5 pt-2">
                   {SPONDA_SCOUTING_STATUS.map((st) => (
                     <button
                       key={st}
                       type="button"
-                      disabled={!canEditScoutingStatus}
                       onClick={() => setScoutingStatus(st)}
-                      className={`${chipCls(scoutingStatus === st)} ${!canEditScoutingStatus ? "opacity-60 cursor-not-allowed" : ""}`}
-                      style={scoutingStatus === st ? { background: "#5b8cff25", borderColor: "#5b8cff" } : undefined}
+                      className={monoChip(scoutingStatus === st)}
                     >
                       {st}
                     </button>
                   ))}
                 </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* STEP 2: SCORING BY PILLAR */}
-        {step === 2 && (
-          <div className="space-y-3">
-            {SPONDA_PILLARS.map((pillar) => {
-              const val = pillarValues[pillar];
-              const sc = PILLAR_BLOCKS_TO_SCORE[val] ?? 62;
-              const col = scoreColor(sc, 100);
-              const weight = (PILLAR_WEIGHTS_BY_POSITION[bestPosition] || PILLAR_WEIGHTS_BY_POSITION.MF)[pillar];
-              const dataVal = autoSummary.dataPillars[pillar];
-              const delta = dataVal != null ? sc - dataVal : null;
-              const needsNote = delta != null && Math.abs(delta) > 15;
-
-              return (
-                <div key={pillar} className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <strong className="text-xs uppercase tracking-wider text-white">{pillar}</strong>
-                    <span className="text-[10.5px] text-[#8796b3]">weight {weight}%</span>
-                    {dataVal != null && (
-                      <span
-                        className={`text-[10.5px] font-semibold px-2 py-0.5 rounded border ${
-                          needsNote
-                            ? "bg-[#F05252]/15 border-[#F05252]/50 text-[#F05252]"
-                            : "bg-[#6BE88F]/15 border-[#6BE88F]/40 text-[#6BE88F]"
-                        }`}
-                      >
-                        Data {dataVal} · {needsNote ? `⚠ Δ ${delta > 0 ? `+${delta}` : delta}` : `✓ Δ ${delta}`}
-                      </span>
-                    )}
-                    <div className="ml-auto flex items-center gap-2">
-                      <span className="font-mono font-extrabold text-sm" style={{ color: col }}>
-                        {val}<span className="text-[10px] text-[#8796b3]">/10</span>
-                      </span>
-                      <span className="text-[#8796b3]">→</span>
-                      <span
-                        className="font-extrabold text-sm px-2 py-0.5 rounded-[5px]"
-                        style={{ backgroundColor: col, color: SCORE_ON_TEXT }}
-                      >
-                        {sc}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* 10-block clickable bar */}
-                  <div className="grid grid-cols-10 gap-1">
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
-                      const filled = n <= val;
-                      return (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => setPillarValues((prev) => ({ ...prev, [pillar]: n }))}
-                          className={`h-6 rounded-[4px] font-bold text-[10px] transition-all ${n % 2 === 0 ? "mr-0.5" : ""}`}
-                          style={{
-                            backgroundColor: filled ? col : "#1a2640",
-                            color: filled ? SCORE_ON_TEXT : "#5a6884",
-                          }}
-                        >
-                          {n}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={pillarComments[pillar]}
-                      onChange={(e) => setPillarComments((prev) => ({ ...prev, [pillar]: e.target.value }))}
-                      placeholder={`Optional ${pillar.toLowerCase()} note...`}
-                      className="px-2.5 py-1.5 rounded bg-[#070d1a] border border-[#1c2a45] text-white text-[11px]"
-                    />
-                    {needsNote && (
-                      <input
-                        type="text"
-                        value={consistencyNotes[pillar]}
-                        onChange={(e) => setConsistencyNotes((prev) => ({ ...prev, [pillar]: e.target.value }))}
-                        placeholder={`Required: explain Δ > 15 vs Opta data...`}
-                        className="px-2.5 py-1.5 rounded bg-[#F05252]/10 border border-[#F05252] text-white text-[11px]"
-                      />
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Live Scout Score Summary */}
-            <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#3B6FF5]/40 flex flex-wrap items-center gap-4">
-              <span className="font-bold uppercase tracking-wider text-[#e6edf7]">
-                Scout Score ({bestPosition} weights)
-              </span>
-              <span
-                className="text-xl font-extrabold px-3 py-1 rounded-[6px]"
-                style={{ backgroundColor: scoreColor(scoutScore, 100), color: SCORE_ON_TEXT }}
-              >
-                {scoutScore}
-              </span>
-              {dataScore != null && (
-                <span className="text-xs text-[#8796b3]">
-                  Data score: <strong className="text-white">{dataScore}</strong> ·{" "}
-                  {Math.abs(scoutScore - dataScore) <= 15 ? (
-                    <span className="text-[#6BE88F]">✓ Consistent</span>
-                  ) : (
-                    <span className="text-[#F05252]">⚠ Divergence ({scoutScore - dataScore})</span>
-                  )}
-                </span>
+              ) : (
+                <p className="text-[12px] text-[var(--text-muted)]">
+                  Read-only here. Changed from the sporting director&apos;s view.
+                </p>
               )}
             </div>
           </div>
         )}
 
-        {/* STEP 3: PROFILE & CLUB TIER */}
-        {step === 3 && (
-          <div className="space-y-4">
-            {/* Positional Profile (multi-select filtered by bestPosition) */}
-            <div className="p-3.5 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#8796b3]">
-                  Positional Profile (multi-select · filtered by {bestPosition})
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {filteredPositionalProfiles.map((prof) => {
-                  const active = positionalProfiles.includes(prof);
-                  return (
-                    <button
-                      key={prof}
-                      type="button"
-                      onClick={() =>
-                        setPositionalProfiles((prev) =>
-                          prev.includes(prof) ? prev.filter((x) => x !== prof) : [...prev, prof]
-                        )
-                      }
-                      className={chipCls(active)}
-                      style={active ? { background: "#5b8cff25", borderColor: "#5b8cff" } : undefined}
-                    >
-                      {active ? "✓ " : ""}{prof}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex gap-2 pt-1">
-                <input
-                  type="text"
-                  value={newProfileInput}
-                  onChange={(e) => setNewProfileInput(e.target.value)}
-                  placeholder={`＋ New ${bestPosition} profile...`}
-                  className="flex-1 px-2.5 py-1.5 rounded bg-[#070d1a] border border-[#1c2a45] text-white text-xs"
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (!newProfileInput.trim()) return;
-                    const label = newProfileInput.trim();
-                    handleAddToLibrary("profile", bestPosition, label);
-                    setPositionalProfiles((prev) => Array.from(new Set([...prev, label])));
-                    setNewProfileInput("");
-                  }}
-                >
-                  Add
-                </Button>
-              </div>
-            </div>
-
-            {/* Type of Player */}
-            <div className="p-3.5 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#8796b3]">
-                Type of Player
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {SPONDA_TYPE_OF_PLAYER.map((tp) => (
-                  <button
-                    key={tp}
-                    type="button"
-                    onClick={() => setTypeOfPlayer(tp)}
-                    className={chipCls(typeOfPlayer === tp)}
-                    style={typeOfPlayer === tp ? { background: "#5b8cff25", borderColor: "#5b8cff" } : undefined}
-                  >
-                    {tp}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Club Tier Grid: Level NOW (single), Can also play (multi), Potential 2 yrs (single) */}
-            <div className="p-3.5 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#8796b3]">
-                Suitable for · Club Tier (T1–T7)
-              </div>
-
-              {(
-                [
-                  {
-                    label: "Level NOW (required, single)",
-                    color: "#7166F2",
-                    isActive: (id: ClubTierId) => tierNow === id,
-                    onClick: (id: ClubTierId) => setTierNow(id),
-                  },
-                  {
-                    label: "Can also play (multi)",
-                    color: "#6BE88F",
-                    isActive: (id: ClubTierId) => tierAlso.includes(id),
-                    onClick: (id: ClubTierId) =>
-                      setTierAlso((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])),
-                  },
-                  {
-                    label: "Potential 2 yrs (single)",
-                    color: "#9D94FF",
-                    isActive: (id: ClubTierId) => tierPotential === id,
-                    onClick: (id: ClubTierId) => setTierPotential(tierPotential === id ? "" : id),
-                  },
-                ] as const
-              ).map((row) => (
-                <div key={row.label} className="space-y-1.5">
-                  <div className="text-[11px] font-semibold" style={{ color: row.color }}>
-                    {row.label}
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
-                    {SPONDA_CLUB_TIERS.map((t) => {
-                      const active = row.isActive(t.id);
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => row.onClick(t.id)}
-                          title={t.examples}
-                          className="p-2 rounded-[6px] border text-left transition-all"
-                          style={{
-                            borderColor: active ? row.color : "#1c2a45",
-                            backgroundColor: active ? `${row.color}25` : "#070d1a",
-                            color: active ? "#ffffff" : "#8796b3",
-                          }}
-                        >
-                          <div className="font-extrabold text-xs">{t.id}</div>
-                          <div className="text-[10px] truncate">{t.name}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* STEP 4: TAGS, WEAKNESSES & SPECIALITIES */}
+        {/* ============================================================ */}
+        {/* STEP 4: TAGS & WEAKNESSES (3d)                               */}
+        {/* ============================================================ */}
         {step === 4 && (
-          <div className="space-y-4">
-            {/* Search + Category Tabs + Selected Count */}
-            <div className="p-3.5 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4 items-start">
+            {/* Left panel: Search, Category Tabs, 3-col Tag Grid, Specialities */}
+            <div className="pn p-5 space-y-4">
+              {/* Search + Create Tag */}
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8796b3]" />
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]" />
                   <input
                     type="text"
                     value={tagSearch}
                     onChange={(e) => setTagSearch(e.target.value)}
-                    placeholder="Search tag..."
-                    className="w-full pl-8 pr-3 py-1.5 rounded-[7px] bg-[#070d1a] border border-[#1c2a45] text-white text-xs"
+                    placeholder="Search all tags..."
+                    className="w-full pl-9 pr-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
                   />
                 </div>
-                <span className="px-2.5 py-1 rounded bg-[#3B6FF5]/20 border border-[#3B6FF5]/40 text-[#5b8cff] font-bold">
-                  Selected ({Object.keys(tagLevels).length})
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateTag((v) => !v)}
+                  className="px-3 py-2 border border-[var(--panel-border)] font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
+                >
+                  + CREATE TAG
+                </button>
               </div>
+
+              {showCreateTag && (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newTagInput}
+                    onChange={(e) => setNewTagInput(e.target.value)}
+                    placeholder={`New tag in ${activeTagCat}...`}
+                    className="flex-1 px-3 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newTagInput.trim()) return;
+                      const lbl = newTagInput.trim();
+                      handleAddToLibrary("tag", activeTagCat, lbl);
+                      setTagLevels((prev) => ({ ...prev, [lbl]: 1 }));
+                      setNewTagInput("");
+                      setShowCreateTag(false);
+                    }}
+                    className="px-3.5 py-1.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.1em]"
+                  >
+                    ADD TAG
+                  </button>
+                </div>
+              )}
 
               {/* Category Tabs */}
               <div className="flex flex-wrap gap-1.5">
@@ -1361,27 +1664,39 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                       key={cat.category}
                       type="button"
                       onClick={() => setActiveTagCat(cat.category)}
-                      className={`px-2.5 py-1 rounded-[5px] border text-[11px] font-semibold transition-colors ${
-                        active ? "bg-[#16223a] border-[#5b8cff] text-white" : "bg-[#070d1a] border-[#1c2a45] text-[#8796b3]"
-                      }`}
+                      className={monoChip(active)}
                     >
-                      {cat.category} {count > 0 && <span className="ml-1 text-[#6BE88F]">({count})</span>}
+                      {cat.category} {count > 0 ? `· ${count}` : ""}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Tags Grid (click cycles 1 -> 2 -> 3 -> off; right-click marks weakness) */}
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  tagSearch.trim()
-                    ? visibleTagCategories.flatMap((c) => c.tags)
-                    : visibleTagCategories.find((c) => c.category === activeTagCat)?.tags || []
+              <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                CLICK = LEVEL 1 · AGAIN = 2 · AGAIN = 3 (SIGNATURE) · AGAIN = REMOVE · RIGHT-CLICK = WEAKNESS
+              </div>
+
+              {/* 3-Column Tag Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
+                {(tagSearch.trim()
+                  ? visibleTagCategories.flatMap((c) => c.tags)
+                  : visibleTagCategories.find((c) => c.category === activeTagCat)?.tags || []
                 )
                   .filter((t) => !tagSearch.trim() || t.toLowerCase().includes(tagSearch.toLowerCase()))
                   .map((tag) => {
                     const lvl = tagLevels[tag];
                     const isWeak = !!weaknessLevels[tag];
+
+                    let cls =
+                      "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]";
+                    if (lvl === 3) {
+                      cls = "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-semibold";
+                    } else if (lvl === 2) {
+                      cls = "bg-transparent text-[var(--text)] border-[var(--text)]";
+                    } else if (lvl === 1) {
+                      cls = "bg-transparent text-[var(--text)] border-[var(--rule-strong)]";
+                    }
+
                     return (
                       <button
                         key={tag}
@@ -1391,140 +1706,37 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                           e.preventDefault();
                           cycleWeaknessLevel(tag);
                         }}
-                        className="px-2.5 py-1.5 rounded-[6px] border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all"
-                        style={
-                          isWeak
-                            ? { background: "#F0525218", borderColor: "#F0525266", color: "#ffb3b3" }
-                            : lvl === 3
-                            ? { background: "#7166F225", borderColor: "#7166F2", color: "#cfcaff" }
-                            : lvl
-                            ? { background: "#6BE88F18", borderColor: "#6BE88F66", color: "#b8f5ca" }
-                            : { background: "#070d1a", borderColor: "#1c2a45", color: "#c8d3e6" }
-                        }
+                        className={`px-3 py-2.5 border text-left text-[12px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${cls}`}
                       >
-                        <span>{tag}</span>
-                        {lvl && (
-                          <span className="font-mono text-[10px]">
-                            {"▮".repeat(lvl)}{"▯".repeat(3 - lvl)}
+                        <span className="truncate">{tag}</span>
+                        {lvl ? (
+                          <TagLevelBars level={lvl} />
+                        ) : isWeak ? (
+                          <span className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#D21F12] shrink-0">
+                            − WEAK
                           </span>
-                        )}
+                        ) : null}
                       </button>
                     );
                   })}
               </div>
 
-              <div className="flex gap-2 pt-1">
-                <input
-                  type="text"
-                  value={newTagInput}
-                  onChange={(e) => setNewTagInput(e.target.value)}
-                  placeholder={`＋ Create tag in ${activeTagCat}...`}
-                  className="flex-1 px-2.5 py-1.5 rounded bg-[#070d1a] border border-[#1c2a45] text-white text-xs"
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (!newTagInput.trim()) return;
-                    const lbl = newTagInput.trim();
-                    handleAddToLibrary("tag", activeTagCat, lbl);
-                    setTagLevels((prev) => ({ ...prev, [lbl]: 1 }));
-                    setNewTagInput("");
-                  }}
-                >
-                  ＋ Create tag
-                </Button>
-              </div>
-              <div className="text-[10px] text-[#8796b3]">
-                Click = cycle level 1 → 2 → 3 (Signature trait) → off · Right-click = mark as weakness.
-              </div>
-            </div>
-
-            {/* Weaknesses (grouped, level 1-3) */}
-            <div className="p-3.5 rounded-[10px] bg-[#0b1426] border border-[#F05252]/30 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#F05252]">
-                  Weaknesses ({Object.keys(weaknessLevels).length})
-                </span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {groupedWeaknesses.map((grp) => (
-                  <div key={grp.category} className="space-y-1">
-                    <div className="text-[10px] font-bold uppercase text-[#8796b3]">{grp.category}</div>
-                    <div className="flex flex-wrap gap-1">
-                      {grp.items.map((item) => {
-                        const lvl = weaknessLevels[item];
-                        return (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() => cycleWeaknessLevel(item)}
-                            className="px-2 py-1 rounded-[5px] border text-[11px] font-medium inline-flex items-center gap-1"
-                            style={
-                              lvl
-                                ? { background: "#F0525222", borderColor: "#F05252", color: "#ffb3b3" }
-                                : { background: "#070d1a", borderColor: "#1c2a45", color: "#8796b3" }
-                            }
-                          >
-                            <span>{item}</span>
-                            {lvl && <span className="font-mono text-[10px]">L{lvl}</span>}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <div className="flex flex-wrap gap-1">
-                  {SPONDA_WEAKNESS_GROUPS.map((g) => (
-                    <button
-                      key={g.category}
-                      type="button"
-                      onClick={() => setNewWeaknessCat(g.category)}
-                      className={`px-2 py-1 rounded text-[10px] border ${
-                        newWeaknessCat === g.category
-                          ? "border-[#F05252] text-[#ffb3b3] bg-[#F05252]/15"
-                          : "border-[#1c2a45] text-[#8796b3]"
-                      }`}
-                    >
-                      {g.category}
-                    </button>
-                  ))}
+              {/* Specialities · Max 3 */}
+              <div className="pt-3 border-t border-[var(--rule)] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    SPECIALITIES · MAX 3
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                    {specialities.length} SELECTED
+                  </span>
                 </div>
-                <input
-                  type="text"
-                  value={newWeaknessInput}
-                  onChange={(e) => setNewWeaknessInput(e.target.value)}
-                  placeholder={`＋ Create weakness in ${newWeaknessCat}...`}
-                  className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded bg-[#070d1a] border border-[#1c2a45] text-white text-xs"
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (!newWeaknessInput.trim()) return;
-                    const lbl = newWeaknessInput.trim();
-                    handleAddToLibrary("weakness", newWeaknessCat, lbl);
-                    setWeaknessLevels((prev) => ({ ...prev, [lbl]: 1 }));
-                    setNewWeaknessInput("");
-                  }}
-                >
-                  ＋ Create weakness
-                </Button>
-              </div>
-            </div>
-
-            {/* Specialities (max 3; group headings non-selectable) */}
-            <div className="p-3.5 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#8796b3]">
-                Specialities · max 3 ({specialities.length}/3)
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {SPONDA_SPECIALITIES.map((grp) => (
-                  <div key={grp.group} className="space-y-1">
-                    <div className="text-[10px] font-bold uppercase text-[#5b8cff]">{grp.group}</div>
-                    <div className="flex flex-wrap gap-1.5">
+                <div className="space-y-2">
+                  {SPONDA_SPECIALITIES.map((grp) => (
+                    <div key={grp.group} className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)] w-20 shrink-0">
+                        {grp.group}
+                      </span>
                       {grp.items.map((item) => {
                         const active = specialities.includes(item);
                         return (
@@ -1540,230 +1752,433 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                                   : [...prev, item]
                               )
                             }
-                            className={chipCls(active)}
-                            style={active ? { background: "#7166F225", borderColor: "#7166F2", color: "#cfcaff" } : undefined}
+                            className={monoChip(active)}
                           >
-                            {item}
+                            ○ {item}
                           </button>
                         );
                       })}
                     </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Right panel: Selected Tags + Weaknesses */}
+            <div className="pn p-5 space-y-5">
+              {/* Selected Tags */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between pb-2 border-b border-[var(--rule)]">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    SELECTED ({sortedSelectedTags.length})
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                    LEVELS
+                  </span>
+                </div>
+
+                {sortedSelectedTags.length > 0 ? (
+                  <div className="divide-y divide-[var(--rule)]">
+                    {sortedSelectedTags.map(([tag, lvl]) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => cycleTagLevel(tag)}
+                        title="Click to cycle level or remove"
+                        className="w-full py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--hi)]/50 transition-colors cursor-pointer"
+                      >
+                        <span className="text-[12px] text-[var(--text)] truncate">{tag}</span>
+                        <TagLevelBars level={lvl} />
+                      </button>
+                    ))}
                   </div>
-                ))}
+                ) : (
+                  <div className="py-3 font-mono text-[10.5px] text-[var(--text-dim)]">
+                    Select at least 3 tags from the grid.
+                  </div>
+                )}
+              </div>
+
+              {/* Weaknesses */}
+              <div className="space-y-2.5 pt-2 border-t border-[var(--rule)]">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    WEAKNESSES ({sortedSelectedWeaknesses.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowWeaknessPicker((v) => !v)}
+                    className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)]"
+                  >
+                    {showWeaknessPicker ? "HIDE LIST" : "+ BROWSE / CREATE"}
+                  </button>
+                </div>
+
+                {sortedSelectedWeaknesses.length > 0 && (
+                  <div className="divide-y divide-[var(--rule)]">
+                    {sortedSelectedWeaknesses.map(([w, lvl]) => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => cycleWeaknessLevel(w)}
+                        title="Click to cycle severity or remove"
+                        className="w-full py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--hi)]/50 transition-colors cursor-pointer"
+                      >
+                        <span className="text-[12px] text-[var(--text)] truncate">
+                          <span className="text-[#D21F12] font-bold mr-1.5">−</span>
+                          {w}
+                        </span>
+                        <TagLevelBars level={lvl} isWeakness />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {showWeaknessPicker && (
+                  <div className="space-y-3 pt-2 border-t border-[var(--rule)]">
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {groupedWeaknesses.map((grp) => (
+                        <div key={grp.category} className="space-y-1">
+                          <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                            {grp.category}
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {grp.items.map((item) => {
+                              const lvl = weaknessLevels[item];
+                              return (
+                                <button
+                                  key={item}
+                                  type="button"
+                                  onClick={() => cycleWeaknessLevel(item)}
+                                  className={`px-2 py-1 border font-mono text-[10px] inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                    lvl
+                                      ? "border-[#D21F12] text-[var(--text)] bg-[#D21F12]/10"
+                                      : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                                  }`}
+                                >
+                                  <span>{item}</span>
+                                  {lvl && <span className="text-[#D21F12] font-bold">L{lvl}</span>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-[var(--rule)]">
+                      <div className="flex flex-wrap gap-1">
+                        {SPONDA_WEAKNESS_GROUPS.map((g) => (
+                          <button
+                            key={g.category}
+                            type="button"
+                            onClick={() => setNewWeaknessCat(g.category)}
+                            className={`px-2 py-0.5 border font-mono text-[9.5px] uppercase ${
+                              newWeaknessCat === g.category
+                                ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                                : "border-[var(--panel-border)] text-[var(--text-muted)]"
+                            }`}
+                          >
+                            {g.category}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={newWeaknessInput}
+                          onChange={(e) => setNewWeaknessInput(e.target.value)}
+                          placeholder={`Create weakness in ${newWeaknessCat}...`}
+                          className="flex-1 px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newWeaknessInput.trim()) return;
+                            const lbl = newWeaknessInput.trim();
+                            handleAddToLibrary("weakness", newWeaknessCat, lbl);
+                            setWeaknessLevels((prev) => ({ ...prev, [lbl]: 1 }));
+                            setNewWeaknessInput("");
+                          }}
+                          className="px-3 py-1.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase"
+                        >
+                          + ADD
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {!showWeaknessPicker && (
+                  <button
+                    type="button"
+                    onClick={() => setShowWeaknessPicker(true)}
+                    className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)] hover:text-[var(--text)] pt-1 inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" /> CREATE WEAKNESS
+                  </button>
+                )}
               </div>
             </div>
           </div>
         )}
 
-        {/* STEP 5: DECISION & NOTES */}
+        {/* ============================================================ */}
+        {/* STEP 5: DECISION & NOTES (3e)                                */}
+        {/* ============================================================ */}
         {step === 5 && (
-          <div className="space-y-4">
-            {/* Scout Decision: 3 large buttons */}
-            <div className="grid grid-cols-3 gap-2.5">
-              {SPONDA_SCOUT_DECISION.map((dec) => {
-                const active = scoutDecision === dec;
-                const tone =
-                  dec === "To Sign"
-                    ? { border: "#6BE88F", bg: "#0f5132", text: "#6BE88F", icon: "✓ " }
-                    : dec === "To Monitor"
-                    ? { border: "#F4C35E", bg: "#422006", text: "#F4C35E", icon: "◐ " }
-                    : { border: "#F05252", bg: "#450a0a", text: "#F05252", icon: "✕ " };
-                return (
-                  <button
-                    key={dec}
-                    type="button"
-                    onClick={() => setScoutDecision(dec)}
-                    className="py-3.5 px-2 rounded-[9px] border-2 font-extrabold uppercase tracking-wider text-sm transition-all"
-                    style={
-                      active
-                        ? { borderColor: tone.border, backgroundColor: tone.bg, color: tone.text }
-                        : { borderColor: "#1c2a45", backgroundColor: "#0b1426", color: "#8796b3" }
-                    }
-                  >
-                    {tone.icon}{dec}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Transfer Risk + Reasons */}
-            <div className="p-3.5 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#8796b3]">
-                Transfer Risk &amp; Reasons
+          <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4 items-start">
+            {/* Left panel: Scout Decision, Transfer Risk, Pros/Cons, Opinion */}
+            <div className="pn p-5 space-y-5">
+              {/* Scout Decision */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  SCOUT DECISION · REQUIRED
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {SPONDA_SCOUT_DECISION.map((dec) => {
+                    const active = scoutDecision === dec;
+                    return (
+                      <button
+                        key={dec}
+                        type="button"
+                        onClick={() => setScoutDecision(dec)}
+                        className={`py-4 px-3 border font-display text-2xl sm:text-3xl font-extrabold tracking-[0.02em] transition-colors cursor-pointer ${
+                          active
+                            ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)]"
+                            : "bg-transparent text-[var(--text)] border-[var(--panel-border)] hover:border-[var(--rule-strong)]"
+                        }`}
+                      >
+                        {dec}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {SPONDA_TRANSFER_RISK.map((r) => {
-                  const active = transferRisk === r;
-                  const col = r === "Low" ? "#6BE88F" : r === "Medium" ? "#F4C35E" : "#F05252";
-                  return (
+
+              {/* Transfer Risk · Why? */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  TRANSFER RISK · WHY?
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {SPONDA_TRANSFER_RISK.map((r) => (
                     <button
                       key={r}
                       type="button"
                       onClick={() => setTransferRisk(r)}
-                      className={chipCls(active)}
-                      style={active ? { borderColor: col, backgroundColor: `${col}22`, color: col } : undefined}
+                      className={monoChip(transferRisk === r)}
                     >
-                      ● {r}
+                      {r}
                     </button>
-                  );
-                })}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-[10.5px] text-[#8796b3] mr-1">Reasons:</span>
-                {[...SPONDA_TRANSFER_RISK_REASONS, "Other"].map((reason) => {
-                  const active = transferRiskReasons.includes(reason);
-                  return (
-                    <button
-                      key={reason}
-                      type="button"
-                      onClick={() =>
-                        setTransferRiskReasons((prev) =>
-                          prev.includes(reason) ? prev.filter((x) => x !== reason) : [...prev, reason]
-                        )
-                      }
-                      className={chipCls(active)}
-                      style={active ? { background: "#5b8cff25", borderColor: "#5b8cff" } : undefined}
-                    >
-                      {reason}
-                    </button>
-                  );
-                })}
-              </div>
-              {transferRiskReasons.includes("Other") && (
-                <input
-                  type="text"
-                  value={transferRiskOther}
-                  onChange={(e) => setTransferRiskOther(e.target.value)}
-                  placeholder="Specify other transfer risk reason..."
-                  className="w-full px-2.5 py-1.5 rounded bg-[#070d1a] border border-[#1c2a45] text-white text-xs"
-                />
-              )}
-            </div>
-
-            {/* Pros & Cons Bullet Lists */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {[
-                {
-                  title: "Pros",
-                  color: "#6BE88F",
-                  items: prosList,
-                  setItems: setProsList,
-                  draft: proDraft,
-                  setDraft: setProDraft,
-                  placeholder: "Add pro and press Enter...",
-                },
-                {
-                  title: "Cons",
-                  color: "#F05252",
-                  items: consList,
-                  setItems: setConsList,
-                  draft: conDraft,
-                  setDraft: setConDraft,
-                  placeholder: "Add con and press Enter...",
-                },
-              ].map((col) => (
-                <div key={col.title} className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: col.color }}>
-                      {col.title} ({col.items.length})
-                    </span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {col.items.map((item, idx) => (
-                      <div key={idx} className="flex items-center gap-2 px-2 py-1 rounded bg-[#070d1a] border border-[#1c2a45]">
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: col.color }} />
-                        <span className="flex-1 text-xs text-[#e6edf7]">{item}</span>
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => {
-                            const next = [...col.items];
-                            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                            col.setItems(next);
-                          }}
-                          className="text-[#8796b3] hover:text-white disabled:opacity-30"
-                        >
-                          <ArrowUp className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === col.items.length - 1}
-                          onClick={() => {
-                            const next = [...col.items];
-                            [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
-                            col.setItems(next);
-                          }}
-                          className="text-[#8796b3] hover:text-white disabled:opacity-30"
-                        >
-                          <ArrowDown className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => col.setItems(col.items.filter((_, i) => i !== idx))}
-                          className="text-[#8796b3] hover:text-[#F05252]"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+                  ))}
+                  <span className="w-2" />
+                  {[...SPONDA_TRANSFER_RISK_REASONS, "Other"].map((reason) => {
+                    const active = transferRiskReasons.includes(reason);
+                    return (
+                      <button
+                        key={reason}
+                        type="button"
+                        onClick={() =>
+                          setTransferRiskReasons((prev) =>
+                            prev.includes(reason) ? prev.filter((x) => x !== reason) : [...prev, reason]
+                          )
+                        }
+                        className={monoChip(active)}
+                      >
+                        {reason}
+                      </button>
+                    );
+                  })}
+                </div>
+                {transferRiskReasons.includes("Other") && (
                   <input
                     type="text"
-                    value={col.draft}
-                    onChange={(e) => col.setDraft(e.target.value)}
+                    value={transferRiskOther}
+                    onChange={(e) => setTransferRiskOther(e.target.value)}
+                    placeholder="Specify other transfer risk reason..."
+                    className="w-full px-3 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                  />
+                )}
+              </div>
+
+              {/* Pros & Cons */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {[
+                  {
+                    title: "PROS",
+                    symbol: "+",
+                    symbolColor: "#6EE891",
+                    items: prosList,
+                    setItems: setProsList,
+                    draft: proDraft,
+                    setDraft: setProDraft,
+                  },
+                  {
+                    title: "CONS",
+                    symbol: "−",
+                    symbolColor: "#D21F12",
+                    items: consList,
+                    setItems: setConsList,
+                    draft: conDraft,
+                    setDraft: setConDraft,
+                  },
+                ].map((col) => (
+                  <div key={col.title} className="space-y-2">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      {col.title} · {col.items.length} POINTS
+                    </div>
+                    <div className="divide-y divide-[var(--rule)] border-t border-[var(--rule)]">
+                      {col.items.map((item, idx) => (
+                        <div key={idx} className="py-2 flex items-center gap-2 text-[12px]">
+                          <span className="font-mono font-bold shrink-0" style={{ color: col.symbolColor }}>
+                            {col.symbol}
+                          </span>
+                          <span className="flex-1 text-[var(--text)]">{item}</span>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => {
+                              const next = [...col.items];
+                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              col.setItems(next);
+                            }}
+                            className="text-[var(--text-dim)] hover:text-[var(--text)] disabled:opacity-20"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === col.items.length - 1}
+                            onClick={() => {
+                              const next = [...col.items];
+                              [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                              col.setItems(next);
+                            }}
+                            className="text-[var(--text-dim)] hover:text-[var(--text)] disabled:opacity-20"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => col.setItems(col.items.filter((_, i) => i !== idx))}
+                            className="text-[var(--text-dim)] hover:text-[#D21F12]"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      value={col.draft}
+                      onChange={(e) => col.setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && col.draft.trim()) {
+                          e.preventDefault();
+                          col.setItems([...col.items, col.draft.trim()]);
+                          col.setDraft("");
+                        }
+                      }}
+                      placeholder="TYPE, ENTER = NEW POINT"
+                      className="w-full px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] font-mono text-[10.5px] text-[var(--text)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--text)]"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {/* Scout Opinion */}
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  SCOUT OPINION
+                </div>
+                <textarea
+                  rows={3}
+                  value={scoutOpinion}
+                  onChange={(e) => setScoutOpinion(e.target.value)}
+                  placeholder="Write concise tactical verdict..."
+                  className="w-full px-3 py-2.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-[12px] focus:outline-none focus:border-[var(--text)]"
+                />
+              </div>
+            </div>
+
+            {/* Right panel: Video + Visibility */}
+            <div className="pn p-5 space-y-5">
+              {/* Video */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    VIDEO
+                  </span>
+                  <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                    LINKS AND / OR FILES
+                  </span>
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={videoLinkInput}
+                    onChange={(e) => setVideoLinkInput(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && col.draft.trim()) {
+                      if (e.key === "Enter" && videoLinkInput.trim()) {
                         e.preventDefault();
-                        col.setItems([...col.items, col.draft.trim()]);
-                        col.setDraft("");
+                        setVideos((prev) => [
+                          ...prev,
+                          {
+                            url: videoLinkInput.trim(),
+                            title: videoLinkInput.trim(),
+                            isMain: prev.length === 0,
+                            kind: "link",
+                          },
+                        ]);
+                        setVideoLinkInput("");
                       }
                     }}
-                    placeholder={col.placeholder}
-                    className="w-full px-2.5 py-1.5 rounded bg-[#070d1a] border border-[#1c2a45] text-white text-xs"
+                    placeholder="Paste link (Wyscout, Hudl, Vimeo, YouTube...)"
+                    className="flex-1 px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
                   />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!videoLinkInput.trim()) return;
+                      setVideos((prev) => [
+                        ...prev,
+                        {
+                          url: videoLinkInput.trim(),
+                          title: videoLinkInput.trim(),
+                          isMain: prev.length === 0,
+                          kind: "link",
+                        },
+                      ]);
+                      setVideoLinkInput("");
+                    }}
+                    className="px-3 py-2 border border-[var(--panel-border)] font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
+                  >
+                    + ADD
+                  </button>
                 </div>
-              ))}
-            </div>
 
-            {/* Scout Opinion */}
-            <div className="p-3 rounded-[10px] bg-[#0b1426] border border-[#1c2a45] space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#8796b3]">
-                Scout Qualitative Opinion
-              </div>
-              <textarea
-                rows={3}
-                value={scoutOpinion}
-                onChange={(e) => setScoutOpinion(e.target.value)}
-                placeholder="Write concise tactical verdict..."
-                className="w-full px-3 py-2 rounded bg-[#070d1a] border border-[#1c2a45] text-white text-xs"
-              />
-            </div>
-
-            {/* Videos (links + drag & drop files, one MAIN) */}
-            <div
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const files = Array.from(e.dataTransfer.files || []);
-                if (!files.length) return;
-                setVideos((prev) => [
-                  ...prev,
-                  ...files.map((f, i) => ({
-                    url: URL.createObjectURL(f),
-                    title: f.name,
-                    isMain: prev.length === 0 && i === 0,
-                    kind: "file" as const,
-                  })),
-                ]);
-              }}
-              className="p-3 rounded-[10px] bg-[#0b1426] border border-dashed border-[#3B6FF5]/50 space-y-2"
-            >
-              <div className="flex items-center justify-between text-[11px] text-[#8796b3]">
-                <span className="font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
-                  <Video className="w-3.5 h-3.5 text-[#5b8cff]" /> Videos (links or drag &amp; drop files)
-                </span>
-                <label className="cursor-pointer text-[#5b8cff] hover:underline inline-flex items-center gap-1">
-                  <Upload className="w-3 h-3" /> Browse file
+                {/* Drag & Drop box */}
+                <label
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const files = Array.from(e.dataTransfer.files || []);
+                    if (!files.length) return;
+                    setVideos((prev) => [
+                      ...prev,
+                      ...files.map((f, i) => ({
+                        url: URL.createObjectURL(f),
+                        title: f.name,
+                        isMain: prev.length === 0 && i === 0,
+                        kind: "file" as const,
+                      })),
+                    ]);
+                  }}
+                  className="block w-full py-6 px-4 border border-dashed border-[var(--panel-border)] hover:border-[var(--rule-strong)] text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] cursor-pointer transition-colors"
+                >
+                  DRAG &amp; DROP MP4 / MOV
                   <input
                     type="file"
                     accept="video/*"
@@ -1778,64 +2193,59 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                     }}
                   />
                 </label>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={videoLinkInput}
-                  onChange={(e) => setVideoLinkInput(e.target.value)}
-                  placeholder="Paste Wyscout / Hudl / YouTube URL..."
-                  className="flex-1 px-2.5 py-1.5 rounded bg-[#070d1a] border border-[#1c2a45] text-white text-xs"
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (!videoLinkInput.trim()) return;
-                    setVideos((prev) => [
-                      ...prev,
-                      {
-                        url: videoLinkInput.trim(),
-                        title: videoLinkInput.trim(),
-                        isMain: prev.length === 0,
-                        kind: "link",
-                      },
-                    ]);
-                    setVideoLinkInput("");
-                  }}
-                >
-                  + Add
-                </Button>
-              </div>
-              {videos.length > 0 && (
-                <div className="space-y-1">
-                  {videos.map((v, idx) => (
-                    <div key={idx} className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#070d1a] border border-[#1c2a45]">
-                      <span className="truncate text-white text-[11px]">{v.title}</span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setVideos((prev) => prev.map((item, i) => ({ ...item, isMain: i === idx })))
-                          }
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                            v.isMain ? "bg-[#6BE88F]/20 text-[#6BE88F]" : "text-[#8796b3] hover:text-white"
-                          }`}
-                        >
-                          {v.isMain ? "MAIN" : "Set main"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setVideos((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-[#8796b3] hover:text-[#F05252]"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
+
+                {/* Video List */}
+                {videos.length > 0 && (
+                  <div className="divide-y divide-[var(--rule)] border-t border-[var(--rule)]">
+                    {videos.map((v, idx) => (
+                      <div key={idx} className="py-2.5 flex items-center justify-between gap-2">
+                        <span className="truncate text-[12px] text-[var(--text)]">{v.title}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setVideos((prev) => prev.map((item, i) => ({ ...item, isMain: i === idx })))
+                            }
+                            className={`px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] transition-colors ${
+                              v.isMain
+                                ? "border border-[var(--text)] text-[var(--text)] font-bold"
+                                : "text-[var(--text-dim)] hover:text-[var(--text)]"
+                            }`}
+                          >
+                            {v.isMain ? "MAIN" : "SET MAIN"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setVideos((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-[var(--text-dim)] hover:text-[#D21F12]"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Visibility */}
+              <div className="space-y-2 pt-2 border-t border-[var(--rule)]">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  VISIBILITY
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {VISIBILITY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setVisibility(opt.value)}
+                      className={monoChip(visibility === opt.value)}
+                    >
+                      {opt.label}
+                    </button>
                   ))}
                 </div>
-              )}
+              </div>
             </div>
           </div>
         )}

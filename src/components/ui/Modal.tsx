@@ -56,39 +56,43 @@ export const Modal: React.FC<ModalProps> = ({
     <div className={cn("fixed inset-0 z-50 flex items-center justify-center", fullscreen ? "p-0" : "p-4")}>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/75 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-black/80 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
       />
 
       {/* Modal Dialog */}
       <div
         className={cn(
-          "relative w-full border border-border border-t-2 border-t-primary bg-card shadow-xl transition-all duration-200 z-10 flex flex-col",
-          fullscreen ? "h-screen max-w-none max-h-screen rounded-none border-x-0 border-b-0" : cn("rounded-sm max-h-[90vh]", sizeClasses[size])
+          "relative w-full border border-[var(--panel-border)] bg-[#0C0C0C] shadow-2xl transition-all duration-200 z-10 flex flex-col",
+          fullscreen ? "h-screen max-w-none max-h-screen border-0" : cn("max-h-[92vh]", sizeClasses[size])
         )}
       >
-        <div className="flex items-center justify-between border-b border-primary/30 bg-gradient-to-r from-primary/20 to-transparent p-4 shrink-0">
+        <div className="flex items-center justify-between border-b border-[var(--rule)] bg-[#0C0C0C] px-6 py-4 shrink-0">
           <div>
-            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-white">{title}</h2>
+            <h2 className="font-display text-2xl font-extrabold uppercase tracking-[0.03em] text-[var(--text)] leading-none">
+              {title}
+            </h2>
             {description && (
-              <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] mt-1">
+                {description}
+              </p>
             )}
           </div>
           <div className="flex items-center gap-1.5">
             {headerActions}
             <button
               onClick={onClose}
-              className="rounded p-1 text-muted-foreground hover:bg-white/10 hover:text-white transition-colors"
+              className="p-1.5 text-[var(--text-muted)] hover:bg-[var(--hi)] hover:text-[var(--text)] transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="p-4 overflow-y-auto flex-1">{children}</div>
+        <div className="px-6 py-5 overflow-y-auto flex-1 bg-[#0C0C0C]">{children}</div>
 
         {footer && (
-          <div className="flex items-center justify-end gap-2 border-t border-border/60 p-4 bg-navy-950/40 shrink-0">
+          <div className="flex items-center justify-end gap-2 border-t border-[var(--rule)] px-6 py-3.5 bg-[#0C0C0C] shrink-0">
             {footer}
           </div>
         )}

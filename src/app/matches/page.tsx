@@ -98,24 +98,24 @@ function LeagueHeaderBadge({
 }) {
   return (
     <div
-      className="flex items-center gap-1.5 min-w-0 bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 px-2 py-1 rounded-lg backdrop-blur-sm transition-all"
+      className="flex items-center gap-1.5 min-w-0 bg-[#0C0C0C]/85 border border-[var(--panel-border)] px-2 py-1"
       title={`${competition || "Competition"}${competitionCountry ? ` (${competitionCountry})` : ""}`}
     >
       <LogoLiga
         competitionId={competitionId}
         competitionName={competition}
         logoUrl={competitionLogoUrl}
-        size={20}
+        size={16}
         className="shrink-0"
       />
       {competitionCountry && (
         <Bandera
           country={competitionCountry}
           size="xs"
-          className="rounded-sm shrink-0 border border-black/30 shadow-xs"
+          className="shrink-0 border border-black/30"
         />
       )}
-      <span className="font-semibold text-white truncate text-[11.5px] tracking-tight">
+      <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text)] truncate">
         {competition}
       </span>
     </div>
@@ -147,7 +147,7 @@ function VenueBackdrop({ venue, known }: { venue?: string | null; known?: string
   }, [venue, known]);
 
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden bg-navy-950">
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden bg-[#0C0C0C]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={url || DEFAULT_PITCH_IMAGE}
@@ -155,17 +155,15 @@ function VenueBackdrop({ venue, known }: { venue?: string | null; known?: string
         loading="lazy"
         referrerPolicy="no-referrer"
         onError={(e) => {
-          // If a venue image fails to load (e.g. 403 or broken link), fallback to pitch!
           const target = e.currentTarget;
           if (target.src !== window.location.origin + DEFAULT_PITCH_IMAGE) {
             target.src = DEFAULT_PITCH_IMAGE;
           }
         }}
-        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 opacity-80 group-hover:opacity-95"
+        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 opacity-65 group-hover:opacity-80 grayscale"
       />
-      {/* Soft gradient letting the stadium shine vividly while subtly preserving text legibility */}
-      <div className="absolute inset-0 bg-gradient-to-r from-navy-950/90 via-navy-950/45 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-t from-navy-950/90 via-transparent to-navy-950/30" />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#0C0C0C]/80 via-[#0C0C0C]/45 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#0C0C0C]/80 via-transparent to-[#0C0C0C]/25" />
     </div>
   );
 }
@@ -182,13 +180,13 @@ function MatchdayBar({
   const idx = league.weeks.findIndex((w) => w.week === league.week);
   const current = idx >= 0 ? league.weeks[idx] : null;
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-navy-900/70 p-3 backdrop-blur-md">
+    <div className="pn mb-4 flex flex-wrap items-center justify-between gap-3 p-3">
       <div className="flex items-center gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Season</span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">SEASON</span>
         <select
           value={league.season ?? ""}
           onChange={(e) => onSeason(e.target.value)}
-          className="rounded-lg border border-white/15 bg-navy-950 px-2 py-1 text-xs font-semibold text-white focus:border-primary focus:outline-none"
+          className="border border-[var(--panel-border)] bg-[#0C0C0C] px-2.5 py-1 font-mono text-[11px] text-[var(--text)] focus:border-[var(--text)] focus:outline-none"
         >
           {league.seasons.map((s) => (
             <option key={s.id} value={s.id}>
@@ -200,19 +198,19 @@ function MatchdayBar({
 
       {league.weeks.length > 0 ? (
         <div className="flex items-center gap-1.5">
-          <Button
-            variant="outline"
-            size="xs"
+          <button
+            type="button"
             disabled={idx <= 0}
             onClick={() => idx > 0 && onWeek(league.weeks[idx - 1].week)}
             aria-label="Previous matchday"
+            className="p-1.5 border border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30"
           >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
           <select
             value={league.week ?? ""}
             onChange={(e) => onWeek(e.target.value)}
-            className="min-w-[150px] rounded-lg border border-white/15 bg-navy-950 px-2 py-1 text-center text-xs font-bold text-white focus:border-primary focus:outline-none"
+            className="min-w-[150px] border border-[var(--panel-border)] bg-[#0C0C0C] px-2.5 py-1 text-center font-mono text-[11px] font-bold text-[var(--text)] focus:border-[var(--text)] focus:outline-none"
           >
             {league.weeks.map((w) => (
               <option key={w.week} value={w.week}>
@@ -221,23 +219,23 @@ function MatchdayBar({
               </option>
             ))}
           </select>
-          <Button
-            variant="outline"
-            size="xs"
+          <button
+            type="button"
             disabled={idx < 0 || idx >= league.weeks.length - 1}
             onClick={() => idx < league.weeks.length - 1 && onWeek(league.weeks[idx + 1].week)}
             aria-label="Next matchday"
+            className="p-1.5 border border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30"
           >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       ) : (
-        <span className="text-xs text-slate-400">All matches of the season</span>
+        <span className="font-mono text-[10.5px] text-[var(--text-muted)]">All matches of the season</span>
       )}
 
       {current && (
-        <span className="text-[11px] text-slate-400">
-          {current.played}/{current.total} played · {league.weeks.length} matchdays
+        <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+          {current.played}/{current.total} PLAYED · {league.weeks.length} MATCHDAYS
         </span>
       )}
     </div>
@@ -727,65 +725,65 @@ export default function MatchesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4 border-b border-[var(--rule)] pb-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-extrabold tracking-tight text-white">Matches & Scouting Hub</h1>
-            <OptaLogo variant="icon" size="xs" />
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-[0.02em] text-[var(--text)] leading-none">
+              MATCHES &amp; SCOUTING HUB
+            </h1>
+            <span className="border border-[var(--panel-border)] px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              OPTA · VERIFIED
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 mt-1">
-            <p className="text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-3 mt-2">
+            <p className="text-[12px] text-[var(--text-muted)]">
               Official Opta fixtures schedule, interactive calendar overview and personal scouting agenda.
             </p>
             {isClient && userTimeZone && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] text-slate-300">
-                <Globe className="w-2.5 h-2.5 text-primary" />
-                <span>Kick-off times in: <strong className="text-white font-medium">{userTimeZone}</strong> {tzShort && `(${tzShort})`}</span>
+              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)] inline-flex items-center gap-1">
+                <Globe className="w-3 h-3" />
+                {userTimeZone} {tzShort && `(${tzShort})`}
               </span>
             )}
           </div>
         </div>
 
         {/* Tab switch and Scouting Agenda */}
-        <div className="flex items-center gap-2">
-          {/* Main fixtures tabs */}
-          <div className="flex items-center gap-1 rounded-xl bg-navy-900/90 border border-border p-1 backdrop-blur-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex border border-[var(--panel-border)]">
             {MAIN_TABS.map((t) => (
-              <Button
+              <button
                 key={t.id}
-                variant={tab === t.id ? "primary" : "ghost"}
-                size="xs"
+                type="button"
                 onClick={() => setTab(t.id)}
-                className="relative px-3 py-1.5 font-semibold text-xs"
+                className={`px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] inline-flex items-center transition-colors cursor-pointer ${
+                  tab === t.id
+                    ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
+                    : "bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+                }`}
               >
                 {t.icon}
                 {t.label}
-              </Button>
+              </button>
             ))}
           </div>
 
-          {/* Scouting Agenda Dedicated Button */}
           <button
+            type="button"
             onClick={() => setTab("agenda")}
-            className={`group relative flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
+            className={`px-3.5 py-2 border font-mono text-[10px] uppercase tracking-[0.12em] inline-flex items-center gap-2 transition-colors cursor-pointer ${
               tab === "agenda"
-                ? "bg-amber-400 text-slate-950 border-amber-300 shadow-amber-400/20 ring-1 ring-amber-300"
-                : "bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20 hover:border-amber-400/50 hover:text-white"
+                ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                : "bg-transparent text-[var(--text)] border-[var(--panel-border)] hover:border-[var(--rule-strong)]"
             }`}
             title="Open personal Scouting Agenda"
           >
-            <Bookmark
-              className={`w-3.5 h-3.5 transition-transform group-hover:scale-110 ${
-                tab === "agenda" ? "fill-slate-950 text-slate-950" : "fill-amber-400 text-amber-400"
-              }`}
-            />
-            <span>Scouting Agenda</span>
+            <Bookmark className="w-3.5 h-3.5" />
+            <span>SCOUTING AGENDA</span>
             {Object.keys(agenda).length > 0 && (
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-black font-mono shadow-xs ${
-                  tab === "agenda"
-                    ? "bg-slate-950 text-amber-400"
-                    : "bg-amber-400 text-slate-950"
+                className={`px-1.5 py-0.5 font-mono text-[9.5px] font-bold ${
+                  tab === "agenda" ? "bg-[var(--ink)] text-[var(--paper)]" : "bg-[var(--track)] text-[var(--text)]"
                 }`}
               >
                 {Object.keys(agenda).length}
@@ -798,20 +796,20 @@ export default function MatchesPage() {
       {/* Main Layout: Sidebar with Country & League Filters + Content Area */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Sidebar: Leagues grouped by Country */}
-        <aside className="lg:col-span-3 xl:col-span-2 bg-navy-950/90 border border-white/10 rounded-2xl p-3 shadow-xl sticky top-4 backdrop-blur-md space-y-2.5">
-          <div className="flex items-center justify-between pb-2 border-b border-white/10 px-1">
+        <aside className="pn lg:col-span-3 xl:col-span-2 p-3.5 space-y-3">
+          <div className="flex items-center justify-between pb-2.5 border-b border-[var(--rule)]">
             <div className="flex items-center gap-2">
-              <Filter className="w-3.5 h-3.5 text-primary" />
-              <span className="font-bold text-xs uppercase tracking-wider text-slate-200">
-                Filter by League
+              <Filter className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                FILTER BY LEAGUE
               </span>
             </div>
             {selectedLeagues.size > 0 && (
               <button
                 onClick={clearAllFilters}
-                className="text-[10.5px] font-semibold text-primary hover:underline"
+                className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text)] hover:underline"
               >
-                Reset ({selectedLeagues.size})
+                RESET ({selectedLeagues.size})
               </button>
             )}
           </div>
@@ -819,31 +817,23 @@ export default function MatchesPage() {
           {/* All Leagues option */}
           <button
             onClick={clearAllFilters}
-            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`w-full flex items-center justify-between px-3 py-2 border font-mono text-[10.5px] uppercase tracking-[0.08em] transition-colors cursor-pointer ${
               selectedLeagues.size === 0
-                ? "bg-primary text-slate-950 shadow-md shadow-primary/20"
-                : "bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white"
+                ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                : "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
             }`}
           >
             <div className="flex items-center gap-2">
-              <Globe className={`w-3.5 h-3.5 ${selectedLeagues.size === 0 ? "text-slate-950" : "text-primary"}`} />
-              <span>All Competitions</span>
+              <Globe className="w-3.5 h-3.5" />
+              <span>ALL COMPETITIONS</span>
             </div>
-            <span
-              className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                selectedLeagues.size === 0
-                  ? "bg-slate-950/20 text-slate-950 font-black"
-                  : "bg-white/10 text-slate-400"
-              }`}
-            >
-              {activeMatchCount}
-            </span>
+            <span className="font-mono text-[10px]">{activeMatchCount}</span>
           </button>
 
-          {/* Country Groups (Only countries with matches in the current view) */}
-          <div className="space-y-2.5 max-h-[calc(100vh-220px)] overflow-y-auto pr-1">
+          {/* Country Groups */}
+          <div className="space-y-3 max-h-[calc(100vh-240px)] overflow-y-auto pr-1">
             {competitionTree.length === 0 ? (
-              <div className="p-4 text-center text-xs text-muted-foreground border border-dashed border-white/10 rounded-xl">
+              <div className="p-4 text-center font-mono text-[10.5px] text-[var(--text-dim)] border border-dashed border-[var(--panel-border)]">
                 No matches found in this view.
               </div>
             ) : (
@@ -853,67 +843,50 @@ export default function MatchesPage() {
 
                 return (
                   <div key={grp.country} className="space-y-1">
-                    {/* Country header with flag & Select All Country shortcut */}
                     <div
                       onClick={() => toggleCountryFilter(grp.leagues)}
-                      className={`flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer transition-colors group select-none ${
-                        isAllCountrySelected
-                          ? "bg-white/[0.08] text-white"
-                          : isSomeCountrySelected
-                          ? "bg-white/[0.04] text-slate-200"
-                          : "hover:bg-white/[0.04] text-slate-400"
+                      className={`flex items-center justify-between px-2 py-1.5 cursor-pointer transition-colors select-none ${
+                        isAllCountrySelected || isSomeCountrySelected
+                          ? "text-[var(--text)]"
+                          : "text-[var(--text-muted)] hover:text-[var(--text)]"
                       }`}
                       title={`Click to select/unselect all ${grp.country} competitions`}
                     >
-                      <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider min-w-0">
-                        <Bandera
-                          country={grp.country}
-                          size="xs"
-                          className="rounded-sm border border-black/40 shrink-0"
-                        />
+                      <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em] min-w-0">
+                        <Bandera country={grp.country} size="xs" className="shrink-0" />
                         <span className="truncate">{grp.country}</span>
                       </div>
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-white/10 text-slate-300">
-                        {grp.totalMatches}
-                      </span>
+                      <span className="font-mono text-[10px] text-[var(--text-dim)]">{grp.totalMatches}</span>
                     </div>
 
-                    {/* Leagues under country with checkboxes */}
-                    <div className="space-y-0.5 pl-2">
+                    <div className="space-y-0.5 pl-1.5">
                       {grp.leagues.map((l) => {
                         const isSelected = selectedLeagues.has(l.name);
                         return (
                           <button
                             key={l.name}
                             onClick={() => toggleLeagueFilter(l.name)}
-                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all text-left group ${
+                            className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 border text-[11.5px] transition-colors text-left cursor-pointer ${
                               isSelected
-                                ? "bg-primary/20 text-primary border border-primary/40 font-bold shadow-sm"
-                                : "text-slate-300 hover:text-white hover:bg-white/[0.06] border border-transparent"
+                                ? "bg-[var(--hi)] text-[var(--text)] border-[var(--rule-strong)] font-semibold"
+                                : "text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--hi)]/40 border-transparent"
                             }`}
                             title={l.name}
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <span
-                                className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[9px] font-black transition-colors ${
+                                className={`w-3.5 h-3.5 flex items-center justify-center border font-mono text-[9px] font-bold transition-colors ${
                                   isSelected
-                                    ? "bg-primary text-slate-950 border-primary"
-                                    : "border-white/30 group-hover:border-white/60 text-transparent"
+                                    ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)]"
+                                    : "border-[var(--panel-border)] text-transparent"
                                 }`}
                               >
                                 ✓
                               </span>
-                              <LogoLiga
-                                competitionId={l.id}
-                                competitionName={l.name}
-                                size={18}
-                                className="shrink-0"
-                              />
+                              <LogoLiga competitionId={l.id} competitionName={l.name} size={16} className="shrink-0" />
                               <span className="truncate">{l.name}</span>
                             </div>
-                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                              {l.count}
-                            </span>
+                            <span className="font-mono text-[10px] text-[var(--text-dim)] shrink-0">{l.count}</span>
                           </button>
                         );
                       })}
@@ -1231,40 +1204,42 @@ export default function MatchesPage() {
 
                       <div className="space-y-2 py-2">
                         {[m.home, m.away].map((side, i) => (
-                          <div key={i} className="flex items-center justify-between font-bold text-sm text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+                          <div key={i} className="flex items-center justify-between font-bold text-sm text-[var(--text)]">
                             <span className="flex items-center gap-2 min-w-0">
                               <EscudoEquipo teamId={side.id} badgeUrl={side.badgeUrl} name={side.name} size={20} />
                               <span className="truncate">{side.name}</span>
                             </span>
-                            <span className={played(m) ? "font-mono font-black text-white text-base drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" : "text-slate-300 font-mono drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"}>
-                              {played(m) ? side.score ?? 0 : "-"}
+                            <span className={played(m) ? "font-score font-bold text-[var(--text)] text-base" : "text-[var(--text-dim)] font-mono"}>
+                              {played(m) ? side.score ?? 0 : "—"}
                             </span>
                           </div>
                         ))}
                       </div>
 
-                      <div className="mt-4 pt-3 border-t border-white/20 flex items-center justify-between gap-2 text-xs text-slate-100">
+                      <div className="mt-4 pt-3 border-t border-[var(--rule)] flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <Clock className="w-3.5 h-3.5 shrink-0 text-slate-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" />
-                          <span className="truncate font-semibold text-slate-100 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                          <Clock className="w-3.5 h-3.5 shrink-0 text-[var(--text-dim)]" />
+                          <span className="truncate font-mono text-[10.5px] text-[var(--text-muted)]">
                             {dateLabel}
                             {timeLabel && (
-                              <span className="text-white font-bold ml-1.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-                                · {timeLabel}
-                              </span>
+                              <span className="text-[var(--text)] font-bold ml-1.5">· {timeLabel}</span>
                             )}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {canOpen(m) && (
-                            <span className="inline-flex items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/25 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-emerald-300 group-hover:bg-emerald-500/35 shadow-xs">
-                              <Users className="h-3 w-3" /> Lineups
+                            <span className="inline-flex items-center gap-1 border border-[#6EE891]/50 bg-[#6EE891]/10 px-2 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6EE891]">
+                              <Users className="h-3 w-3" /> LINEUPS
                             </span>
                           )}
                           {played(m) ? (
-                            <Badge variant="secondary" size="sm" className="font-bold text-white bg-white/20 border-white/30 backdrop-blur-xs">Final</Badge>
+                            <span className="border border-[var(--panel-border)] bg-[#0C0C0C] px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[var(--text)]">
+                              FINAL
+                            </span>
                           ) : (
-                            <Badge variant="outline" size="sm" className="font-bold text-slate-100 border-white/25 bg-black/50 backdrop-blur-xs">{m.status === "Fixture" ? "Scheduled" : m.status}</Badge>
+                            <span className="border border-[var(--panel-border)] bg-[#0C0C0C] px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                              {m.status === "Fixture" ? "SCHEDULED" : m.status}
+                            </span>
                           )}
                         </div>
                       </div>

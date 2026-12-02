@@ -438,7 +438,7 @@ export default function PlayerComparisonPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-5">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-gradient-to-tr from-primary/20 to-emerald-500/20 border border-primary/30 text-primary">
+            <div className="p-2  bg-gradient-to-tr from-primary/20 to-emerald-500/20 border border-primary/30 text-primary">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
@@ -556,7 +556,7 @@ export default function PlayerComparisonPage() {
                               className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 border ${
                                 isSelected
                                   ? "bg-primary/25 border-primary text-white shadow-sm font-semibold"
-                                  : "bg-navy-950/70 border-white/10 text-slate-400 hover:text-white hover:border-white/20"
+                                  : "bg-[#0C0C0C]/70 border-white/10 text-slate-400 hover:text-white hover:border-white/20"
                               }`}
                             >
                               <span>{m.name}</span>
@@ -592,10 +592,10 @@ export default function PlayerComparisonPage() {
                   key={pst.id}
                   type="button"
                   onClick={() => applyPreset(pst.id)}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium transition-all flex items-center justify-between border ${
+                  className={`w-full text-left px-3 py-2.5  text-xs font-medium transition-all flex items-center justify-between border ${
                     activePreset === pst.id
                       ? "bg-primary/20 text-primary border-primary/50 shadow-sm font-semibold"
-                      : "bg-navy-950/40 text-slate-300 border-transparent hover:bg-white/[0.04] hover:text-white"
+                      : "bg-[#0C0C0C]/40 text-slate-300 border-transparent hover:bg-white/[0.04] hover:text-white"
                   }`}
                 >
                   <span className="truncate">{pst.label}</span>
@@ -607,7 +607,7 @@ export default function PlayerComparisonPage() {
                 <button
                   type="button"
                   onClick={() => setIsMetricPanelOpen(!isMetricPanelOpen)}
-                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-2 border ${
+                  className={`w-full text-left px-3 py-2  text-xs font-medium transition-all flex items-center gap-2 border ${
                     isMetricPanelOpen
                       ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
                       : "bg-white/[0.02] text-slate-400 border-white/10 hover:text-white hover:bg-white/[0.05]"

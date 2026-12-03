@@ -146,8 +146,24 @@ body {
 @keyframes sp-drift {
   to { transform: translateX(-50%); }
 }
+.hero .stadium-cam {
+  position: absolute;
+  inset: -10% -12%;
+  width: 124%;
+  height: 120%;
+  object-fit: cover;
+  object-position: center 45%;
+  filter: grayscale(100%) contrast(1.15) brightness(0.42);
+  animation: sp-stadium-cam 34s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes sp-stadium-cam {
+  0%   { transform: scale(1.0) translate3d(-4%, -2%, 0); }
+  50%  { transform: scale(1.09) translate3d(2%, 1.5%, 0); }
+  100% { transform: scale(1.04) translate3d(5%, -2.5%, 0); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .hero .drift { animation: none; }
+  .hero .drift, .hero .stadium-cam { animation: none; }
 }
 
 /* v3.6 tier grey ramp */

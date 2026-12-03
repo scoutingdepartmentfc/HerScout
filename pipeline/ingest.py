@@ -594,7 +594,7 @@ class IngestionPipeline:
 
     def actualizar_similares(self):
         """Jugadores parecidos entre todas las ligas (se guarda en radar_data.similares)."""
-        filas = self.store.select_all('player_season_stats', '*')
+        filas = self.store.select_all('player_season_stats', '*', page=200)  # radar_data pesa: páginas pequeñas (timeout)
         similares = calcular_similares(filas)
         cambiadas = []
         for f in filas:

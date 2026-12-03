@@ -65,36 +65,32 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="hero relative z-30 w-full px-4 sm:px-10">
-      {/* Slow-moving smoke background (v3.4) */}
-      <svg className="fx" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1600 240">
-        <defs>
-          <filter id="sp-smoke" x="-10%" y="-10%" width="120%" height="120%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.0028 0.011" numOctaves={5} seed={7} />
-            <feColorMatrix
-              type="matrix"
-              values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.28 -0.04"
-            />
-          </filter>
-          <radialGradient id="sp-glow1" cx="22%" cy="15%" r="55%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.10" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="sp-glow2" cx="78%" cy="40%" r="50%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.07" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="sp-fade" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="65%" stopColor="#070707" stopOpacity="0" />
-            <stop offset="100%" stopColor="#070707" stopOpacity="0.95" />
-          </linearGradient>
-        </defs>
-        <g className="drift" style={{ mixBlendMode: "screen", opacity: 0.55 }}>
-          <rect width="1600" height="240" filter="url(#sp-smoke)" />
-        </g>
-        <rect width="1600" height="240" fill="url(#sp-glow1)" />
-        <rect width="1600" height="240" fill="url(#sp-glow2)" />
-        <rect width="1600" height="240" fill="url(#sp-fade)" />
-      </svg>
+      {/* Animated monochrome stadium background + subtle smoke */}
+      <div className="fx overflow-hidden" aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/stadium-header.jpg" alt="" className="stadium-cam" />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(7,7,7,0.45) 0%, rgba(7,7,7,0.35) 55%, rgba(7,7,7,0.92) 100%)",
+          }}
+        />
+        <svg className="absolute inset-0 w-full h-full" preserveAspectRatio="none" viewBox="0 0 1600 240">
+          <defs>
+            <filter id="sp-smoke" x="-10%" y="-10%" width="120%" height="120%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.0028 0.011" numOctaves={5} seed={7} />
+              <feColorMatrix
+                type="matrix"
+                values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.20 -0.04"
+              />
+            </filter>
+          </defs>
+          <g className="drift" style={{ mixBlendMode: "screen", opacity: 0.35 }}>
+            <rect width="1600" height="240" filter="url(#sp-smoke)" />
+          </g>
+        </svg>
+      </div>
 
       {/* Brand row (78 px) */}
       <div className="flex items-center justify-between gap-4 h-[78px] border-b border-white/[0.09]">

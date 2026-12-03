@@ -481,18 +481,37 @@ def import_wyscout_excel(
             "league_name": full_name,
         }
 
-    # 2. Jugadoras y métricas
+    # 2. Jugadoras y métricas. Cada fila se vincula con su ficha si ya existe (Soccerdonna, Opta, otra
+    # importación Wyscout: pipeline/wyscout_ligas.Emparejador); si no, ficha "wyscout-p-" con id estable.
+    from .wyscout_ligas import Emparejador, filas_pss, guardar_competicion, reemplazar_temporada
+    lectura = Store(get_supabase_client())
+    _emit_progress(progress, 22, "Vinculando con jugadoras existentes", f"{len(records)} filas")
+    emp = Emparejador(lectura, comp_id, None, country, estricto=True)
+    vinculos = emp.asignar([
+        (r, [c for c in dict.fromkeys([
+            (team_map.get(str(r.get("Team within selected timeframe") or r.get("Team") or "").strip()) or {}).get("name", ""),
+            str(r.get("Team within selected timeframe") or r.get("Team") or "").strip()]) if c])
+        for r in records])
     now_iso = datetime.now(timezone.utc).isoformat()
     players_rows: List[Dict[str, Any]] = []
     metric_rows: List[Dict[str, Any]] = []
     seen_pids = set()
+    linked = 0
 
-    for rec in records:
+    for rec, existente in zip(records, vinculos):
         pname = str(rec.get("Player") or "").strip()
         tname = str(rec.get("Team within selected timeframe") or rec.get("Team") or "").strip()
         tinfo = team_map.get(tname) or {"id": f"wyscout-t-{slugify(tname or 'unknown')}", "name": tname or "Unknown"}
         pid_hash = hashlib.md5(f"{comp_id}:{pname.lower()}:{tinfo['id']}".encode()).hexdigest()[:12]
         pid = f"wyscout-p-{pid_hash}"
+        if existente and existente != pid:
+            # Ficha existente de otra fuente: solo sus estadísticas, sin tocar sus datos personales
+            if existente in seen_pids:
+                continue
+            seen_pids.add(existente)
+            linked += 1
+            metric_rows.append(build_metric_row(rec, existente, tinfo["id"]))
+            continue
         if pid in seen_pids:
             continue
         seen_pids.add(pid)
@@ -502,10 +521,11 @@ def import_wyscout_excel(
         birth_date = f"{date.today().year - age}-01-01" if age else None
         p_country = str(rec.get("Passport country") or rec.get("Birth country") or country).split(",")[0].strip()
 
+        previa = emp.jugadoras.get(pid) or {}
         players_rows.append({
             "id": pid,
             "sd_id": -int(pid_hash, 16),
-            "name": pname,
+            "name": previa.get("name") or pname,  # reimportar no pisa el nombre completo de SIDEARM
             "match_name": pname,
             "country": p_country or None,
             "birth_date": birth_date,
@@ -633,78 +653,23 @@ def import_wyscout_excel(
 
     # 5. Guardar en Supabase
     _emit_progress(progress, 92, "Guardando datos en Supabase", f"{len(players_rows)} jugadoras y {len(team_map)} equipos")
-    pss_rows: List[Dict[str, Any]] = []
-    for _, r in df_scored.iterrows():
-        mins = int(r["minutes_played"])
-        pj = int(r["matches_played"])
-        pss_rows.append({
-            "player_id": r["player_id"],
-            "season_id": season_id,
-            "competition_id": comp_id,
-            "team_id": r["team_id"],
-            "demarcacion": r["demarcacion"],
-            "grupo_demarcacion": r["grupo_demarcacion"],
-            "matches_played": pj,
-            "matches_70m": pj if mins >= pj * 70 else 0,
-            "starts": pj,
-            "minutes_played": mins,
-            "starter_pct": 100.0 if pj > 0 else 0.0,
-            "score_general": float(r["score_general"]),
-            "score_ofensivo": float(r["score_ofensivo"]),
-            "score_defensivo": float(r["score_defensivo"]),
-            "score_comportamiento": float(r["score_comportamiento"]),
-            "score_abp": float(r["score_abp"]),
-            "percentile_general": float(r["percentile_general"]),
-            "percentile_ofensivo": float(r["percentile_ofensivo"]),
-            "percentile_defensivo": float(r["percentile_defensivo"]),
-            "percentile_comportamiento": float(r["percentile_comportamiento"]),
-            "percentile_abp": float(r["percentile_abp"]),
-            "nota_global": round(float(r["nota_global"]), 2) if pd.notna(r["nota_global"]) else None,
-            "nota_ataque": round(float(r["nota_ataque"]), 2) if pd.notna(r["nota_ataque"]) else None,
-            "nota_construccion": round(float(r["nota_construccion"]), 2) if pd.notna(r["nota_construccion"]) else None,
-            "nota_defensa": round(float(r["nota_defensa"]), 2) if pd.notna(r["nota_defensa"]) else None,
-            "nota_balon_parado": round(float(r["nota_balon_parado"]), 2) if pd.notna(r["nota_balon_parado"]) else None,
-            "nota_disponibilidad": round(float(r["nota_disponibilidad"]), 2) if pd.notna(r["nota_disponibilidad"]) else None,
-            "goals_p90": round(float(r["_goals_p90"]), 3),
-            "assists_p90": round(float(r["_assists_p90"]), 3),
-            "xg_p90": round(float(r["_xg_p90"]), 3),
-            "xa_p90": round(float(r["_xa_p90"]), 3),
-            "passes_p90": round(float(r["_passes_p90"]), 3),
-            "passes_pct": round(float(r["_passes_pct"]), 2),
-            "progressive_passes_p90": round(float(r["_progressive_passes_p90"]), 3),
-            "takeons_p90": round(float(r["_takeons_p90"]), 3),
-            "takeons_pct": round(float(r["_takeons_pct"]), 2),
-            "tackles_p90": round(float(r["_tackles_p90"]), 3),
-            "tackles_pct": round(float(r["_tackles_pct"]), 2),
-            "interceptions_p90": round(float(r["_interceptions_p90"]), 3),
-            "aerials_p90": round(float(r["_aerials_p90"]), 3),
-            "aerials_pct": round(float(r["_aerials_pct"]), 2),
-            "radar_data": r["radar_data"],
-            "updated_at": now_iso,
-        })
-
+    pss_rows = filas_pss(df_scored, comp_id, season_id, now_iso)
+    removed = 0
     if not dry_run:
-        store.upsert("competitions", [{
-            "id": comp_id,
-            "name": full_name,
-            "country": country,
-            "code": comp_slug.upper()[:16],
-            "active_season_id": season_id,
-            "updated_at": now_iso,
-        }], on_conflict="id")
-        store.upsert("seasons", [{
-            "id": season_id,
-            "competition_id": comp_id,
-            "name": season_name,
-            "is_active": True,
-            "updated_at": now_iso,
-        }], on_conflict="id")
+        y = re.match(r"(\d{4})", season_name)
+        guardar_competicion(
+            store,
+            {"id": comp_id, "name": full_name, "country": country, "code": comp_slug.upper()[:16]},
+            {"id": season_id, "competition_id": comp_id, "name": season_name,
+             "start_date": f"{y.group(1)}-08-01" if y else None, "end_date": f"{y.group(1)}-12-31" if y else None})
         store.upsert("teams", list(team_map.values()), on_conflict="id")
         store.upsert("players", players_rows, on_conflict="id")
-        store.upsert("player_season_stats", pss_rows, on_conflict="player_id,season_id,demarcacion")
+        removed = reemplazar_temporada(store, comp_id, season_id, pss_rows)
 
+    names = {p["id"]: p["name"] for p in players_rows}
+    names.update({pid: emp.jugadoras[pid]["name"] for pid in seen_pids if pid in emp.jugadoras and pid not in names})
     top_sample = sorted(
-        [{"name": p["name"], "rating": s["nota_global"]} for p, s in zip(players_rows, pss_rows) if s["nota_global"]],
+        [{"name": names.get(s["player_id"], s["player_id"]), "rating": s["nota_global"]} for s in pss_rows if s["nota_global"]],
         key=lambda x: x["rating"],
         reverse=True,
     )[:5]
@@ -714,7 +679,10 @@ def import_wyscout_excel(
         "competition_id": comp_id,
         "season_id": season_id,
         "league_name": full_name,
-        "players": len(players_rows),
+        "players": len(pss_rows),
+        "vinculadas": linked,
+        "nuevas": len(players_rows),
+        "fichas_borradas": removed,
         "teams": len(team_map),
         "crests_matched": crests_matched,
         "photos_found": photos_found,

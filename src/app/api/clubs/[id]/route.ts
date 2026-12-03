@@ -56,15 +56,33 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       .limit(15);
     const tierHistory = histRes.error ? [] : histRes.data || [];
 
-    // 2. Squad players (match current_team_id, alias teams with same/normalized name, or fm_team_name)
+    // 2. Squad players (match current_team_id, linked Opta/SD teams via sd_team_id, alias teams, or fm_team_name)
     const normClub = normalizeClubKey(team.name);
-    const { data: candidateTeams } = normClub
-      ? await db.from("teams").select("id, name").ilike("name", `%${normClub.split(" ")[0]}%`)
-      : { data: [] };
-    const aliasIds = (candidateTeams || [])
-      .filter((t: any) => t.name === team.name || (t.id.startsWith("sd-") && normalizeClubKey(t.name) === normClub))
-      .map((t: any) => t.id);
-    const allTeamIds = Array.from(new Set<string>([clubId, ...aliasIds]));
+    const [{ data: linkedOptaRows }, { data: candidateTeams }] = await Promise.all([
+      clubId.startsWith("sd-")
+        ? db
+            .from("teams")
+            .select("id, name, opta_rating, opta_global_rank, opta_rating_updated_at")
+            .eq("sd_team_id", clubId)
+        : Promise.resolve({ data: [] }),
+      normClub
+        ? db.from("teams").select("id, name, opta_rating, opta_global_rank, opta_rating_updated_at").ilike("name", `%${normClub.split(" ")[0]}%`)
+        : Promise.resolve({ data: [] }),
+    ]);
+    const linkedOptas = linkedOptaRows || [];
+    const aliasMatches = (candidateTeams || []).filter(
+      (t: any) =>
+        t.name === team.name ||
+        (t.id.startsWith("sd-") && normalizeClubKey(t.name) === normClub) ||
+        (clubId.startsWith("sd-") && !t.id.startsWith("sd-") && normalizeClubKey(t.name) === normClub)
+    );
+    const optaWithRating =
+      linkedOptas.find((o: any) => o.opta_rating != null) ||
+      aliasMatches.find((o: any) => !o.id.startsWith("sd-") && o.opta_rating != null) ||
+      null;
+    const allTeamIds = Array.from(
+      new Set<string>([clubId, ...linkedOptas.map((t: any) => t.id), ...aliasMatches.map((t: any) => t.id)])
+    );
     const orParts = [`current_team_id.in.(${allTeamIds.join(",")})`];
     if (team.name) {
       orParts.push(`fm_team_name.eq."${String(team.name).replace(/"/g, '\\"')}"`);
@@ -317,9 +335,19 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         tier: team.tier || null,
         tierUpdatedBy: team.tier_updated_by || null,
         tierUpdatedAt: team.tier_updated_at || null,
-        optaRating: team.opta_rating != null ? Number(team.opta_rating) : null,
-        optaGlobalRank: team.opta_global_rank != null ? Number(team.opta_global_rank) : null,
-        optaRatingUpdatedAt: team.opta_rating_updated_at || null,
+        optaRating:
+          team.opta_rating != null
+            ? Number(team.opta_rating)
+            : optaWithRating?.opta_rating != null
+              ? Number(optaWithRating.opta_rating)
+              : null,
+        optaGlobalRank:
+          team.opta_global_rank != null
+            ? Number(team.opta_global_rank)
+            : optaWithRating?.opta_global_rank != null
+              ? Number(optaWithRating.opta_global_rank)
+              : null,
+        optaRatingUpdatedAt: team.opta_rating_updated_at || optaWithRating?.opta_rating_updated_at || null,
       },
       tierHistory,
       kpis: {

@@ -25,13 +25,30 @@ export async function GET(req: NextRequest) {
     const compIds = list.map((c: any) => c.id);
     if (!compIds.length) return NextResponse.json({ leagues: [] });
 
-    const [teamsRes, pssRes] = await Promise.all([
+    const [teamsRes, pssRes, seasonsRes] = await Promise.all([
       db.from("teams").select("id, competition_id, badge_url").in("competition_id", compIds),
-      db.from("player_season_stats").select("competition_id, player_id, players ( photo_url )").in("competition_id", compIds),
+      // PostgREST devuelve como máximo 1000 filas por petición: se pagina
+      (async () => {
+        const data: any[] = [];
+        for (let from = 0; ; from += 1000) {
+          const { data: page, error: e } = await db.from("player_season_stats")
+            .select("competition_id, season_id, player_id, team_id, players ( photo_url )")
+            .in("competition_id", compIds).order("id").range(from, from + 999);
+          if (e) throw e;
+          data.push(...(page || []));
+          if (!page || page.length < 1000) break;
+        }
+        return { data };
+      })(),
+      db.from("seasons").select("id, competition_id, name, start_date, is_active").in("competition_id", compIds),
     ]);
 
-    const stats: Record<string, { teams: number; crests: number; players: number; photos: number }> = {};
-    for (const id of compIds) stats[id] = { teams: 0, crests: 0, players: 0, photos: 0 };
+    type Stat = { teams: number; crests: number; players: number; photos: number; linked: number; seasons: { name: string; players: number; active: boolean }[] };
+    const stats: Record<string, Stat> = {};
+    for (const id of compIds) stats[id] = { teams: 0, crests: 0, players: 0, photos: 0, linked: 0, seasons: [] };
+    const bySeason: Record<string, number> = {};
+    const seenPlayer = new Set<string>();
+    const teamIds: Record<string, Set<string>> = {};
 
     for (const t of teamsRes.data || []) {
       const s = stats[t.competition_id];
@@ -42,12 +59,23 @@ export async function GET(req: NextRequest) {
     for (const r of pssRes.data || []) {
       const s = stats[r.competition_id];
       if (!s) continue;
+      bySeason[r.season_id] = (bySeason[r.season_id] || 0) + 1;
+      (teamIds[r.competition_id] ||= new Set()).add(r.team_id);
+      const key = `${r.competition_id}:${r.player_id}`;
+      if (seenPlayer.has(key)) continue;
+      seenPlayer.add(key);
       s.players += 1;
+      if (!String(r.player_id).startsWith("wyscout-p-")) s.linked += 1;
       if (r.players?.photo_url) s.photos += 1;
+    }
+    // Ligas de Soccerdonna/Opta: sus equipos no son de la competición wyscout-, se cuentan los de sus estadísticas
+    for (const id of compIds) stats[id].teams = teamIds[id]?.size || 0;
+    for (const se of (seasonsRes.data || []).sort((a: any, b: any) => String(a.start_date || a.name).localeCompare(String(b.start_date || b.name)))) {
+      stats[se.competition_id]?.seasons.push({ name: se.name, players: bySeason[se.id] || 0, active: !!se.is_active });
     }
 
     return NextResponse.json({
-      leagues: list.map((c: any) => ({ ...c, ...(stats[c.id] || { teams: 0, crests: 0, players: 0, photos: 0 }) })),
+      leagues: list.map((c: any) => ({ ...c, ...stats[c.id] })),
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
@@ -65,10 +93,12 @@ export async function POST(req: NextRequest) {
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "Adjunta un archivo Excel (.xlsx)." }, { status: 400 });
     }
-    const leagueName = String(form.get("leagueName") || "").trim() || file.name.replace(/\.(xlsx?|csv)$/i, "");
+    // Liga y temporada se detectan por el nombre del archivo (pipeline/wyscout_ligas.py: LIGAS y NCAA_<conferencia>);
+    // estos campos solo se usan con archivos que no se reconocen
+    const leagueName = String(form.get("leagueName") || "").trim();
     const conference = String(form.get("conference") || "").trim();
-    const country = String(form.get("country") || "USA").trim() || "USA";
-    const seasonName = String(form.get("seasonName") || "2026").trim() || "2026";
+    const country = String(form.get("country") || "").trim();
+    const seasonName = String(form.get("seasonName") || "").trim();
     const espnUrl = String(form.get("espnUrl") || "").trim();
     const fetchPhotos = String(form.get("fetchPhotos") || "false") === "true";
 
@@ -77,8 +107,9 @@ export async function POST(req: NextRequest) {
     await writeFile(tmpPath, buf);
 
     const args = [
-      "-u", "-m", "pipeline.wyscout_excel",
+      "-u", "-m", "pipeline.wyscout_ligas",
       "--file", tmpPath,
+      "--nombre", file.name,
       "--league", leagueName,
       "--conference", conference,
       "--country", country,

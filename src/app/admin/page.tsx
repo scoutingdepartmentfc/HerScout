@@ -7,8 +7,6 @@ import { useThemeContext } from "@/context/ThemeContext";
 import { useRouter } from "next/navigation";
 import { ShieldAlert, LogOut } from "lucide-react";
 import { ClubsManager } from "@/components/admin/ClubsManager";
-import { ClubTiersManager } from "@/components/admin/ClubTiersManager";
-import { LeagueTiersManager } from "@/components/admin/LeagueTiersManager";
 import { OptaRankingsImport } from "@/components/admin/OptaRankingsImport";
 import { TagLibraryManager } from "@/components/admin/TagLibraryManager";
 import { SoccerdonnaLeagues } from "@/components/admin/SoccerdonnaLeagues";
@@ -48,12 +46,6 @@ export default function AdminPage() {
 
       {/* Clubs with a subscription and their contracted leagues */}
       <ClubsManager />
-
-      {/* Club Tiers T1–T7 (match context, SPEC §6.7) */}
-      <ClubTiersManager />
-
-      {/* League Tiers L1–L5 */}
-      <LeagueTiersManager />
 
       {/* Opta Power Rankings CSV import */}
       <OptaRankingsImport />

@@ -178,7 +178,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
           </div>
 
           <h1
-            className="font-display font-extrabold text-[var(--text)] leading-[0.88] tracking-[-0.01em] mt-1.5 truncate"
+            className="relative z-10 font-display font-extrabold text-[var(--text)] leading-[1.05] tracking-[-0.01em] mt-1.5 pb-[0.2em] truncate"
             style={{ fontSize: "clamp(46px, 4.8vw, 84px)" }}
             title={player.matchName || player.name}
           >
@@ -186,7 +186,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
           </h1>
 
           {/* Identity line: Flag · Nat · Age · Pos · Crest · Club · League */}
-          <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-[var(--text)]">
+          <div className="relative z-0 mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-[var(--text)]">
             {flagUrl && (
               <img
                 src={flagUrl}

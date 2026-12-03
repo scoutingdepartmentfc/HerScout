@@ -440,8 +440,10 @@ export async function GET(req: NextRequest) {
             return "other";
           })();
           const leagueCountry =
-            (p.sd_league_code ? leagueCountryByCode.get(p.sd_league_code) : null) ||
             (leagueName ? leagueCountryByName.get(leagueName.toLowerCase()) : null) ||
+            (leagueName && leagueName === latestRow.competitions?.name ? latestRow.competitions?.country : null) ||
+            (p.teams?.country && (!leagueName || p.teams?.league_name === leagueName) ? p.teams.country : null) ||
+            (p.sd_league_code ? leagueCountryByCode.get(p.sd_league_code) : null) ||
             (p.teams?.league_name ? leagueCountryByName.get(p.teams.league_name.toLowerCase()) : null) ||
             latestRow.competitions?.country ||
             p.teams?.country ||
@@ -511,8 +513,9 @@ export async function GET(req: NextRequest) {
         // who played some first-team matches (EDF Logroño B → Liga F) in the first team's league
         const leagueName = p.current_league_name || (p.fm_team_name ? null : p.teams?.league_name) || null;
         const leagueCountry =
-          (p.sd_league_code ? leagueCountryByCode.get(p.sd_league_code) : null) ||
           (leagueName ? leagueCountryByName.get(leagueName.toLowerCase()) : null) ||
+          (p.teams?.country && (!leagueName || p.teams?.league_name === leagueName) ? p.teams.country : null) ||
+          (p.sd_league_code ? leagueCountryByCode.get(p.sd_league_code) : null) ||
           (p.teams?.league_name ? leagueCountryByName.get(p.teams.league_name.toLowerCase()) : null) ||
           p.teams?.country ||
           null;

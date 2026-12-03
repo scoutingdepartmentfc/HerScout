@@ -498,6 +498,10 @@ def descargar(store: Store, sd: SDClient, liga_code: Optional[str], limit: Optio
             nuevos_ids = {r["id"] for r in nuevos}
             logger.info(f"  Copa internacional: {len(clubes) - len(nuevos)} clubes ya conocidos, {len(nuevos)} nuevos")
         else:
+            ids_actuales = {r["id"] for r in raw_sd_teams}
+            for prev_t in store.select_all("teams", "id,sd_league_code"):
+                if prev_t.get("sd_league_code") == liga["code"] and prev_t["id"] not in ids_actuales:
+                    store.update("teams", {"sd_league_code": None}, id=prev_t["id"])
             store.upsert("teams", [{"id": r["id"], "name": r["name"], "country": r["country"],
                                     "badge_url": r["badge_url"],
                                     "sd_league_code": liga["code"], "league_name": liga["name"], "league_logo_url": logo,

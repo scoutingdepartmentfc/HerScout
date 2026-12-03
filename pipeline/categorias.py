@@ -29,7 +29,8 @@ JERARQUIA: Jerarquia = [
             'of_grandes_ocasiones_p90', 'of_1vs1_portero_p90', 'of_remates_primeras_p90',
             'of_remates_primeras_1er_palo_p90', 'of_remates_primeras_2o_palo_p90', 'of_remates_centro_p90',
             'of_goles_remate_centro_p90', 'of_toques_area_rival_p90', 'of_remates_cabeza_p90', 'of_goles_cabeza_p90',
-            'of_goles_menos_xg_p90', 'of_tiros_puerta_area_p90']),
+            'of_goles_menos_xg_p90', 'of_tiros_puerta_area_p90', 'of_tiros_puerta_p90', 'of_conversion_pct',
+            'of_tiros_puerta_pct']),
         ('creacion', 'Creación', [
             'of_asistencias_p90', 'of_asistencia_gol_p90', 'of_xA_p90', 'of_xCA_p90', 'of_pases_con_ventaja_p90',
             'of_pases_filtrados_p90', 'of_pases_filtrados_pct', 'of_pase_largo_finalizacion_p90',
@@ -133,10 +134,127 @@ CATEGORIAS = [c for c, _, _ in JERARQUIA]
 METRICA_SUB = {m: (c, s) for jer in (JERARQUIA, JERARQUIA_PORTEROS) for c, _, subs in jer for s, _, ms in subs for m in ms}
 
 
-# Métricas clave por posición (departamento de scouting, noviembre 2026): las 8 de cada demarcación en orden de
-# prioridad (pesos decrecientes) + extras: xG, goles y goles − xG a AMF, W y CF; xCA a DMF, CMF y AMF; goles − xG en
-# contra a las porteras. Son la parte principal de la nota global (PESO_CLAVE en config.py) y de la nota por partido.
-# Opta "FwdZonePass" = pases en campo rival (of_pases_rival_buenos_p90), no "hacia adelante".
+# Métricas que PUNTÚAN en cada grupo de demarcación (subcategorías, categorías, global y perfiles): solo las que
+# Opta y Wyscout tienen con el mismo significado y que no son casi siempre 0, para que la nota se calcule igual
+# venga la liga de donde venga. Generado con `python -m pipeline.auditar_metricas` (3-12-2026; reglas en ese
+# módulo). El resto (eventing de Opta) se sigue mostrando en la ficha, pero no entra en la nota.
+METRICAS_RATING: Dict[str, frozenset] = {
+    'Porteros': frozenset({
+        'def_paradas_pct', 'def_goles_encajados_p90', 'def_goles_menos_xgc_p90',
+        'def_salidas_libero_p90', 'of_pases_buenos_p90', 'of_pases_pct',
+        'of_pases_largos_p90', 'of_pases_largos_pct', 'of_progresivos_p90',
+        'comp_minutos',
+    }),
+    'Centrales': frozenset({
+        'of_goles_p90', 'of_xG_p90', 'of_tiros_p90',
+        'of_toques_area_rival_p90', 'of_goles_menos_xg_p90', 'of_asistencia_gol_p90',
+        'of_xA_p90', 'of_entradas_area_p90', 'of_entradas_area_pct',
+        'of_centros_buenos_p90', 'of_centros_buenos_pct', 'of_pases_buenos_p90',
+        'of_pases_pct', 'of_pases_largos_p90', 'of_pases_largos_pct',
+        'of_progresivos_p90', 'of_progresivos_pct', 'of_conducciones_progresivas_p90',
+        'of_pases_ultimo_tercio_p90', 'of_pases_ultimo_tercio_pct', 'of_regates_p90',
+        'of_regates_pct', 'of_faltas_recibidas_p90', 'def_intercepciones_p90',
+        'def_duelos_ganados_p90', 'def_duelos_ganados_pct', 'def_bloqueos_p90',
+        'def_entradas_p90', 'def_entradas_pct', 'def_aereos_ganados_p90',
+        'def_aereos_ganados_pct', 'abp_faltas_lejanas_p90', 'comp_minutos',
+    }),
+    'Laterales': frozenset({
+        'of_goles_p90', 'of_xG_p90', 'of_tiros_p90',
+        'of_toques_area_rival_p90', 'of_goles_menos_xg_p90', 'of_asistencia_gol_p90',
+        'of_xA_p90', 'of_entradas_area_p90', 'of_entradas_area_pct',
+        'of_centros_buenos_p90', 'of_centros_buenos_pct', 'of_pases_buenos_p90',
+        'of_pases_pct', 'of_pases_largos_p90', 'of_pases_largos_pct',
+        'of_progresivos_p90', 'of_progresivos_pct', 'of_conducciones_progresivas_p90',
+        'of_pases_ultimo_tercio_p90', 'of_pases_ultimo_tercio_pct', 'of_regates_p90',
+        'of_regates_pct', 'of_faltas_recibidas_p90', 'def_intercepciones_p90',
+        'def_duelos_ganados_p90', 'def_duelos_ganados_pct', 'def_bloqueos_p90',
+        'def_entradas_p90', 'def_entradas_pct', 'def_aereos_ganados_p90',
+        'def_aereos_ganados_pct', 'abp_lanzador_corner_p90', 'abp_faltas_lejanas_p90',
+        'comp_minutos',
+    }),
+    'Medios': frozenset({
+        'of_goles_p90', 'of_xG_p90', 'of_tiros_p90',
+        'of_toques_area_rival_p90', 'of_goles_menos_xg_p90', 'of_asistencia_gol_p90',
+        'of_xA_p90', 'of_entradas_area_p90', 'of_entradas_area_pct',
+        'of_centros_buenos_p90', 'of_centros_buenos_pct', 'of_pases_buenos_p90',
+        'of_pases_pct', 'of_pases_largos_p90', 'of_pases_largos_pct',
+        'of_progresivos_p90', 'of_progresivos_pct', 'of_conducciones_progresivas_p90',
+        'of_pases_ultimo_tercio_p90', 'of_pases_ultimo_tercio_pct', 'of_regates_p90',
+        'of_regates_pct', 'of_faltas_recibidas_p90', 'def_intercepciones_p90',
+        'def_duelos_ganados_p90', 'def_duelos_ganados_pct', 'def_bloqueos_p90',
+        'def_entradas_p90', 'def_entradas_pct', 'def_aereos_ganados_p90',
+        'def_aereos_ganados_pct', 'abp_lanzador_corner_p90', 'abp_faltas_lejanas_p90',
+        'abp_lanzador_faltas_dir_p90', 'comp_minutos',
+    }),
+    'Mediapuntas': frozenset({
+        'of_goles_p90', 'of_xG_p90', 'of_tiros_p90',
+        'of_toques_area_rival_p90', 'of_goles_menos_xg_p90', 'of_asistencia_gol_p90',
+        'of_xA_p90', 'of_entradas_area_p90', 'of_entradas_area_pct',
+        'of_centros_buenos_p90', 'of_centros_buenos_pct', 'of_pases_buenos_p90',
+        'of_pases_pct', 'of_pases_largos_p90', 'of_pases_largos_pct',
+        'of_progresivos_p90', 'of_progresivos_pct', 'of_conducciones_progresivas_p90',
+        'of_pases_ultimo_tercio_p90', 'of_pases_ultimo_tercio_pct', 'of_regates_p90',
+        'of_regates_pct', 'of_faltas_recibidas_p90', 'def_intercepciones_p90',
+        'def_duelos_ganados_p90', 'def_duelos_ganados_pct', 'def_bloqueos_p90',
+        'def_entradas_p90', 'def_entradas_pct', 'def_aereos_ganados_p90',
+        'def_aereos_ganados_pct', 'abp_lanzador_corner_p90', 'abp_faltas_lejanas_p90',
+        'abp_lanzador_faltas_dir_p90', 'comp_minutos',
+    }),
+    'Extremos': frozenset({
+        'of_goles_p90', 'of_xG_p90', 'of_tiros_p90',
+        'of_toques_area_rival_p90', 'of_goles_menos_xg_p90', 'of_asistencia_gol_p90',
+        'of_xA_p90', 'of_entradas_area_p90', 'of_entradas_area_pct',
+        'of_centros_buenos_p90', 'of_centros_buenos_pct', 'of_pases_buenos_p90',
+        'of_pases_pct', 'of_pases_largos_p90', 'of_pases_largos_pct',
+        'of_progresivos_p90', 'of_progresivos_pct', 'of_conducciones_progresivas_p90',
+        'of_pases_ultimo_tercio_p90', 'of_pases_ultimo_tercio_pct', 'of_regates_p90',
+        'of_regates_pct', 'of_faltas_recibidas_p90', 'def_intercepciones_p90',
+        'def_duelos_ganados_p90', 'def_duelos_ganados_pct', 'def_bloqueos_p90',
+        'def_entradas_p90', 'def_entradas_pct', 'def_aereos_ganados_p90',
+        'def_aereos_ganados_pct', 'abp_lanzador_corner_p90', 'abp_faltas_lejanas_p90',
+        'comp_minutos',
+    }),
+    'Delanteros': frozenset({
+        'of_goles_p90', 'of_xG_p90', 'of_tiros_p90',
+        'of_toques_area_rival_p90', 'of_goles_cabeza_p90', 'of_goles_menos_xg_p90',
+        'of_asistencia_gol_p90', 'of_xA_p90', 'of_entradas_area_p90',
+        'of_entradas_area_pct', 'of_centros_buenos_p90', 'of_centros_buenos_pct',
+        'of_pases_buenos_p90', 'of_pases_pct', 'of_pases_largos_p90',
+        'of_pases_largos_pct', 'of_progresivos_p90', 'of_progresivos_pct',
+        'of_conducciones_progresivas_p90', 'of_pases_ultimo_tercio_p90', 'of_pases_ultimo_tercio_pct',
+        'of_regates_p90', 'of_regates_pct', 'of_faltas_recibidas_p90',
+        'def_intercepciones_p90', 'def_duelos_ganados_p90', 'def_duelos_ganados_pct',
+        'def_bloqueos_p90', 'def_entradas_p90', 'def_entradas_pct',
+        'def_aereos_ganados_p90', 'def_aereos_ganados_pct', 'abp_lanzador_corner_p90',
+        'abp_faltas_lejanas_p90', 'comp_minutos',
+    }),
+}
+
+
+# Obligatorias por decisión del departamento de scouting (3-12-2026): puntúan SIEMPRE en su grupo, aunque el
+# generador no las elija. Porteras: Goals Prevented y Save %. Extremos, delanteras y mediapuntas: Goal % (goles /
+# tiros) y Shots on target % (scoring.derivar_temporada; Opta: ontargetScoringAtt, Wyscout: "Shots on target, %").
+OBLIGATORIAS: Dict[str, frozenset] = {
+    'Porteros': frozenset({'def_goles_menos_xgc_p90', 'def_paradas_pct'}),
+    'Mediapuntas': frozenset({'of_conversion_pct', 'of_tiros_puerta_pct'}),
+    'Extremos': frozenset({'of_conversion_pct', 'of_tiros_puerta_pct'}),
+    'Delanteros': frozenset({'of_conversion_pct', 'of_tiros_puerta_pct'}),
+}
+METRICAS_RATING = {g: ms | OBLIGATORIAS.get(g, frozenset()) for g, ms in METRICAS_RATING.items()}
+
+
+def metricas_rating(grupo: str) -> frozenset:
+    return METRICAS_RATING.get(grupo, METRICAS_RATING['Medios'])
+
+
+# Métricas clave por posición (departamento de scouting, noviembre 2026; ajustadas el 3-12-2026 a METRICAS_RATING):
+# las 8 de cada demarcación en orden de prioridad (pesos decrecientes) + extras. Las que solo tenía Opta se han
+# sustituido por la equivalente común más cercana:
+#   recuperaciones → entradas (duelos defensivos) ganadas · despejes → bloqueos · toques → pases precisos / al último
+#   tercio · pases en campo rival → progresivos · entradas en último tercio → pases al último tercio · grandes
+#   ocasiones creadas → pases al área / toques en el área · xCA → pases al último tercio · tiros a puerta en el área
+#   → Goal % y Shots on target % (obligatorias) · paradas (p90, en el área, ocasiones claras), envíos largos y saques de puerta → pases largos y %.
+# Son la parte principal de la nota global (PESO_CLAVE en config.py). Réplica: src/lib/positionRadar.ts.
 _ORDEN = (.17, .15, .14, .13, .12, .11, .09, .09)
 _EXTRA = .14
 
@@ -150,54 +268,59 @@ def _plantilla(metricas: List[str], extras: Tuple[str, ...] = ()) -> Dict[str, f
 
 PLANTILLAS_POSICION: Dict[str, Dict[str, float]] = {
     'GK': {
-        'def_goles_menos_xgc_p90': 0.22,
-        'def_paradas_pct': 0.16,
-        'def_paradas_p90': 0.14,
-        'def_paradas_ocasiones_claras_p90': 0.10,
-        'def_paradas_area_p90': 0.08,
-        'def_salidas_libero_p90': 0.08,
-        'def_goles_encajados_p90': 0.05,
-        'of_pases_buenos_p90': 0.07,
-        'of_envios_largos_p90': 0.05,
-        'of_saques_puerta_pct': 0.05,
+        'def_goles_menos_xgc_p90': 0.24,
+        'def_paradas_pct': 0.22,
+        'def_goles_encajados_p90': 0.12,
+        'def_salidas_libero_p90': 0.12,
+        'of_pases_buenos_p90': 0.10,
+        'of_pases_largos_p90': 0.10,
+        'of_pases_pct': 0.10,
     },
-    'CB': _plantilla(['def_duelos_ganados_p90', 'def_aereos_ganados_p90', 'def_intercepciones_p90', 'def_despejes_p90',
-                      'of_pases_buenos_p90', 'of_pases_rival_buenos_p90', 'of_pases_largos_p90', 'of_toques_p90']),
-    'FB': _plantilla(['of_xA_p90', 'of_centros_buenos_p90', 'of_toques_area_rival_p90', 'of_entradas_ultimo_tercio_p90',
-                      'of_pases_rival_buenos_p90', 'def_duelos_ganados_p90', 'def_recuperaciones_p90',
-                      'def_intercepciones_p90']),
+    'CB': _plantilla(['def_duelos_ganados_p90', 'def_aereos_ganados_p90', 'def_intercepciones_p90', 'def_bloqueos_p90',
+                      'of_pases_buenos_p90', 'of_progresivos_p90', 'of_pases_largos_p90', 'of_pases_pct']),
+    'FB': _plantilla(['of_xA_p90', 'of_centros_buenos_p90', 'of_toques_area_rival_p90', 'of_pases_ultimo_tercio_p90',
+                      'of_progresivos_p90', 'def_duelos_ganados_p90', 'def_entradas_p90', 'def_intercepciones_p90']),
     'DMF': _plantilla(['def_duelos_ganados_p90', 'def_aereos_ganados_p90', 'def_intercepciones_p90',
-                       'def_recuperaciones_p90', 'of_toques_p90', 'of_pases_buenos_p90', 'of_pases_rival_buenos_p90',
-                       'of_toques_area_rival_p90'],
-                      ('of_xCA_p90',)),
+                       'def_entradas_p90', 'of_pases_buenos_p90', 'of_pases_pct', 'of_progresivos_p90',
+                       'of_toques_area_rival_p90']),
     'CMF': {
-        'of_xCA_p90': 0.14,
-        'of_pases_buenos_p90': 0.13,
-        'of_progresivos_p90': 0.12,
-        'def_recuperaciones_p90': 0.12,
+        'of_pases_buenos_p90': 0.14,
+        'of_progresivos_p90': 0.14,
+        'of_pases_ultimo_tercio_p90': 0.13,
+        'def_entradas_p90': 0.12,
         'of_xA_p90': 0.11,
-        'of_toques_p90': 0.10,
-        'of_grandes_ocasiones_creadas_p90': 0.10,
+        'of_pases_pct': 0.10,
+        'of_entradas_area_p90': 0.10,
         'of_toques_area_rival_p90': 0.09,
-        'of_xG_p90': 0.05,
-        'of_goles_p90': 0.04,
+        'of_xG_p90': 0.04,
+        'of_goles_p90': 0.03,
     },
-    'AMF': _plantilla(['of_toques_area_rival_p90', 'of_toques_p90', 'of_goles_p90', 'of_asistencia_gol_p90', 'of_xG_p90',
-                       'of_grandes_ocasiones_creadas_p90', 'of_regates_p90', 'of_xA_p90'],
-                      ('of_xCA_p90', 'of_goles_p90', 'of_xG_p90', 'of_goles_menos_xg_p90')),
+    'AMF': {
+        'of_toques_area_rival_p90': 0.13,
+        'of_goles_p90': 0.12,
+        'of_pases_ultimo_tercio_p90': 0.11,
+        'of_asistencia_gol_p90': 0.11,
+        'of_xG_p90': 0.10,
+        'of_entradas_area_p90': 0.09,
+        'of_regates_p90': 0.09,
+        'of_xA_p90': 0.09,
+        'of_conversion_pct': 0.08,
+        'of_tiros_puerta_pct': 0.08,
+    },
     'W': {
-        'of_goles_p90': 0.16,
-        'of_xG_p90': 0.14,
-        'of_asistencia_gol_p90': 0.14,
-        'of_regates_p90': 0.13,
-        'of_xA_p90': 0.12,
-        'of_grandes_ocasiones_creadas_p90': 0.10,
-        'of_centros_buenos_p90': 0.08,
-        'of_entradas_area_p90': 0.07,
-        'of_goles_menos_xg_p90': 0.06,
+        'of_goles_p90': 0.15,
+        'of_asistencia_gol_p90': 0.13,
+        'of_xG_p90': 0.12,
+        'of_regates_p90': 0.12,
+        'of_xA_p90': 0.11,
+        'of_conversion_pct': 0.09,
+        'of_tiros_puerta_pct': 0.08,
+        'of_toques_area_rival_p90': 0.08,
+        'of_centros_buenos_p90': 0.07,
+        'of_entradas_area_p90': 0.05,
     },
-    'CF': _plantilla(['of_goles_p90', 'of_xG_p90', 'of_asistencia_gol_p90', 'of_xA_p90', 'of_tiros_puerta_area_p90',
-                      'of_toques_area_rival_p90', 'of_toques_p90', 'def_aereos_ganados_p90'],
+    'CF': _plantilla(['of_goles_p90', 'of_xG_p90', 'of_conversion_pct', 'of_tiros_puerta_pct', 'of_asistencia_gol_p90',
+                      'of_xA_p90', 'of_toques_area_rival_p90', 'def_aereos_ganados_p90'],
                      ('of_goles_menos_xg_p90',)),
 }
 _PLANTILLA_GRUPO = {'Porteros': 'GK', 'Centrales': 'CB', 'Laterales': 'FB', 'Medios': 'CMF',

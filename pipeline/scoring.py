@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from .categorias import (CATEGORIAS, DIFERENCIAS, JERARQUIA, JERARQUIA_PORTEROS, MALUS, METRICA_SUB, PESOS_GRUPO,
-                         PLANTILLAS_POSICION, plantilla_de)
+                         PLANTILLAS_POSICION, metricas_rating, plantilla_de)
 from .perfiles import calcular_perfiles_v4
 from .config import (K_MINUTOS_PARTIDO, K_MINUTOS_TEMPORADA_SHRINK, MIN_ACTUACIONES_GRUPO, MIN_JUGADORAS_GRUPO,
                      MIN_MINUTOS_NOTA, MIN_MINUTOS_REFERENCIA, MIN_MINUTOS_SHRINK_FULL, MIN_MINUTOS_TEMPORADA,
@@ -510,6 +510,17 @@ def _z_metricas(df: pd.DataFrame, cols: List[str], grupos: pd.Series, ref: pd.Se
     return pd.DataFrame(out, index=df.index)
 
 
+def solo_metricas_rating(z: pd.DataFrame, grupos_dem: pd.Series) -> pd.DataFrame:
+    """Deja en NaN las métricas que no puntúan en el grupo de demarcación de cada fila (categorias.METRICAS_RATING):
+    la nota se calcula con las mismas métricas sea la liga de Opta o de Wyscout."""
+    out = z.copy()
+    for g, idx in grupos_dem.groupby(grupos_dem).groups.items():
+        fuera = [c for c in out.columns if c not in metricas_rating(str(g))]
+        if fuera:
+            out.loc[idx, fuera] = np.nan
+    return out
+
+
 def _nota_clave(z: pd.DataFrame, df: pd.DataFrame) -> pd.Series:
     """Media ponderada de las métricas clave de su posición (PLANTILLAS_POSICION).
     En jugadoras polivalentes (`_demarcaciones` con >=20% de minutos en varias posiciones), combina las
@@ -518,12 +529,13 @@ def _nota_clave(z: pd.DataFrame, df: pd.DataFrame) -> pd.Series:
 
     clave = pd.Series(np.nan, index=df.index)
     has_dems = '_demarcaciones' in df.columns
+    manual = df['_manual'] if '_manual' in df.columns else pd.Series(False, index=df.index)
     for i in df.index:
         g = df.at[i, 'grupo_demarcacion']
         d = df.at[i, 'demarcacion']
         dems_raw = df.at[i, '_demarcaciones'] if has_dems else None
         pesos_pos: Dict[str, float] = {}
-        if isinstance(dems_raw, dict) and dems_raw:
+        if isinstance(dems_raw, dict) and dems_raw and not manual.get(i, False):
             tot_m = sum(float(v.get('min', 0) or 0) for v in dems_raw.values())
             if tot_m > 0:
                 for dem_k, info in dems_raw.items():
@@ -550,6 +562,7 @@ def puntuar_categorias(df_temp: pd.DataFrame, nivel: float = NOTA_MEDIA_LIGA, ge
     """
     Notas 0-100 por métrica, subcategoría, categoría y global (ver pipeline/categorias.py), solo con rendimiento
     p90: los minutos no puntúan (Disponibilidad no entra en la global) ni se corrige hacia la media.
+    0. Solo puntúan las métricas comunes a Opta y Wyscout de su grupo (METRICAS_RATING, solo_metricas_rating).
     1. Cada métrica → desviaciones típicas frente a tres medias de su demarcación (_z_metricas): su liga-temporada
        (jugadoras con minutos suficientes, _referencia), sus compañeras de equipo y todas las ligas (`general`).
        Los ceros que no informan no cuentan.
@@ -565,7 +578,8 @@ def puntuar_categorias(df_temp: pd.DataFrame, nivel: float = NOTA_MEDIA_LIGA, ge
     grupos = _grupos(df, MIN_JUGADORAS_GRUPO)
     ref = _referencia(grupos, mins)
     z = _z_metricas(df, [c for c in METRICA_SUB if c in df.columns], grupos, ref, general=general, acum=acum)
-    notas_met = _nota_desde_z(z, nivel).where(z.notna())
+    notas_met = _nota_desde_z(z, nivel).where(z.notna())  # todas: se muestran en la ficha
+    z = solo_metricas_rating(z, df['grupo_demarcacion'].fillna('Medios'))  # solo las comunes puntúan
 
     subs, cats = _categorias(z, df['grupo_demarcacion'])
     clave = _nota_clave(z, df)  # métricas clave de su posición
@@ -593,11 +607,32 @@ def puntuar_categorias(df_temp: pd.DataFrame, nivel: float = NOTA_MEDIA_LIGA, ge
     return df
 
 
+MIN_TIROS_PCT = 5  # tiros en la temporada para que Goal % y Shots on target % cuenten (si no, NaN)
+
+
+def derivar_temporada(df: pd.DataFrame) -> pd.DataFrame:
+    """% de tiro de la temporada, iguales para Opta y Wyscout, desde los p90 de temporada (cociente de p90 = cociente
+    de totales): Goal % (goles / tiros) y Shots on target % (tiros a puerta / tiros). Con menos de MIN_TIROS_PCT
+    tiros: NaN (no puntúa ni a favor ni en contra)."""
+    if 'of_tiros_p90' not in df.columns or 'minutes_played' not in df.columns:
+        return df
+    tiros = pd.to_numeric(df['of_tiros_p90'], errors='coerce')
+    total = tiros * pd.to_numeric(df['minutes_played'], errors='coerce') / 90
+    ok = (tiros > 0) & (total >= MIN_TIROS_PCT)
+    nuevas = {}
+    if 'of_goles_p90' in df.columns:
+        nuevas['of_conversion_pct'] = (pd.to_numeric(df['of_goles_p90'], errors='coerce') / tiros * 100).where(ok)
+    if 'of_tiros_puerta_p90' in df.columns:
+        nuevas['of_tiros_puerta_pct'] = (pd.to_numeric(df['of_tiros_puerta_p90'], errors='coerce') / tiros * 100).where(ok)
+    return df.assign(**nuevas) if nuevas else df
+
+
 def puntuar_temporada(df_temp: pd.DataFrame, nivel: float = NOTA_MEDIA_LIGA, general: Optional[Acumulado] = None,
                       acum: Optional[Acumulado] = None) -> pd.DataFrame:
     """Añade scores de bloque 0-10, percentiles y notas por métrica (radar) frente a toda la liga."""
     if df_temp.empty:
         return df_temp
+    df_temp = derivar_temporada(df_temp)
     df_temp = puntuar_categorias(df_temp, nivel, general, acum)
     cols = metric_columns(df_temp)
     # Columnas 0-10 de siempre (ranking y listados) a partir de las notas 0-100 por categoría
@@ -713,7 +748,8 @@ def filas_season_stats(df_temp: pd.DataFrame, competition_id: str, season_id: st
 
 def calcular_temporada(df_partidos: pd.DataFrame, nivel: float = NOTA_MEDIA_LIGA,
                        general: Optional[Dict[str, Acumulado]] = None,
-                       acum: Optional[Dict[str, Acumulado]] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+                       acum: Optional[Dict[str, Acumulado]] = None,
+                       manuales: Optional[Dict[str, str]] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Punto de entrada: (scores por partido, tabla de temporada puntuada). `nivel`: el de la liga (NIVEL_LIGA).
     `general`: {'partido': acumulado, 'temporada': acumulado} de las DEMÁS temporadas (media general por demarcación
     entre ligas); `acum`: se rellena con los de esta temporada, para guardarlos (ingest.referencia_general)."""
@@ -724,7 +760,10 @@ def calcular_temporada(df_partidos: pd.DataFrame, nivel: float = NOTA_MEDIA_LIGA
     acum.setdefault('temporada', {})
     df_partidos = derivar_metricas(df_partidos)
     df_sp = scores_por_partido(df_partidos, general=general.get('partido'), acum=acum['partido'])
-    df_temp = puntuar_temporada(agregar_temporada(df_partidos, df_sp), nivel, general.get('temporada'), acum['temporada'])
+    # `manuales`: {player_id: demarcación} fijada a mano en /players (pipeline.demarcacion_manual)
+    from .demarcacion_manual import aplicar
+    df_temp = puntuar_temporada(aplicar(agregar_temporada(df_partidos, df_sp), manuales), nivel,
+                                general.get('temporada'), acum['temporada'])
     return df_sp, df_temp
 
 

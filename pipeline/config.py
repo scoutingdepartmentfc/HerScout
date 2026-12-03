@@ -45,15 +45,16 @@ PESO_CLAVE = 0.80
 # intra-equipo ('equipo': 0.0) para no penalizar a jugadoras top que comparten plantilla con otras estrellas.
 PESOS_REFERENCIA = {'liga': 0.70, 'equipo': 0.0, 'general': 0.30}
 MIN_REFERENCIA_GLOBAL = 20  # filas mínimas de una demarcación entre todas las ligas para usar la media general
-# Suavizado bayesiano de la nota global cuando una jugadora lleva menos de 600':
-# evita que cameos de 90'-200' lideren la liga; a partir de 600' el factor es 1.0 (sin castigo).
-K_MINUTOS_TEMPORADA_SHRINK = 480.0
-MIN_MINUTOS_SHRINK_FULL = 600.0
+# Suavizado bayesiano de la nota global cuando una jugadora lleva menos de 1200':
+# evita que suplentes con entradas cortas (p90 inflados) lideren la liga; a partir de 1200' el factor es 1.0.
+# (Antes 480/600: una suplente con 302' y 3 goles salía con 90.)
+K_MINUTOS_TEMPORADA_SHRINK = 900.0
+MIN_MINUTOS_SHRINK_FULL = 1200.0
 # Nota por partido: mezcla del modelo calibrado con FotMob y la escala propia (métricas clave de la posición +
 # categorías). 1.0 = solo el modelo; 0.0 = solo la escala propia.
 PESO_MODELO_PARTIDO = 0.5
 # Muestra baja: con menos minutos o partidos la nota se muestra con aviso y no entra en rankings ni top 10.
-MIN_MINUTOS_NOTA = 270
+MIN_MINUTOS_NOTA = 450
 MIN_PARTIDOS_NOTA = 3
 # Escala de las notas 0-100 (métrica, subcategoría, categoría y global), puramente intra-liga (Opción 1):
 # todas las competiciones usan NOTA_MEDIA_LIGA como media para que la nota cuadre con el radar y no dependa

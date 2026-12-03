@@ -4,13 +4,14 @@ import { statValue } from "@/lib/positionRadar";
 import { positionalConfigFor } from "@/lib/positionalStatsConfig";
 import { computeRatingTrend } from "@/lib/ratingTrend";
 import { getPositionBadge } from "@/lib/positions";
+import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
 
 /**
  * Positional Stats (Block 3), Similar Players (Block 4), and Positional Radar (Block 5)
  * GET /api/players/[id]/radar?competition=&season=&seasonName=&position=&comparePlayerId=
  *
  * SPEC §6.6: Percentile pool = same position group, same league, season, min. 450 minutes.
- * SPEC §2.4: Similar players = cosine similarity of percentile vectors of block 3 metrics,
+ * SPEC §2.4: Similar players = percentile-gap similarity (100 - RMS) of percentile vectors of block 3 metrics,
  *            same position group, min. 600 minutes.
  */
 
@@ -43,9 +44,10 @@ type Row = {
 const poolCache = new Map<string, { at: number; rows: Row[] }>();
 
 async function loadPool(db: any, seasonIds: string[], grupo: string): Promise<Row[]> {
+  const resetAt = (globalThis as { __herscoutRadarCacheResetAt?: number }).__herscoutRadarCacheResetAt ?? 0;
   const key = `${grupo}|${[...seasonIds].sort().join(",")}`;
   const hit = poolCache.get(key);
-  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.rows;
+  if (hit && hit.at >= resetAt && Date.now() - hit.at < 10 * 60 * 1000) return hit.rows;
   const rows: Row[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
@@ -109,17 +111,23 @@ function weightedAvg(rows: Row[], key: string): number | null {
   return w > 0 ? s / w : null;
 }
 
-function cosineSimilarity(a: number[], b: number[]): number {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
+/**
+ * Similarity 0-100 between two percentile vectors: 100 - RMS of the percentile gaps, only over the metrics both
+ * players have (null = no data, e.g. Wyscout leagues without big chances). Cosine over raw 0-100 percentiles
+ * gave ~100% to any two strong players. Fewer than 3 shared metrics → 0 (not comparable).
+ */
+function percentileSimilarity(a: (number | null)[], b: (number | null)[]): number {
+  let sq = 0;
+  let n = 0;
   for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
+    const x = a[i];
+    const y = b[i];
+    if (x == null || y == null) continue;
+    sq += (x - y) * (x - y);
+    n++;
   }
-  if (na === 0 || nb === 0) return 0;
-  return (dot / (Math.sqrt(na) * Math.sqrt(nb))) * 100;
+  if (n < 3) return 0;
+  return Math.max(0, 100 - Math.sqrt(sq / n));
 }
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
@@ -133,7 +141,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const { data: own, error: ownErr } = await db
       .from("player_season_stats")
       .select(
-        "player_id, competition_id, season_id, minutes_played, grupo_demarcacion, metricas:radar_data->metricas, seasons ( name, start_date ), competitions ( name ), players ( name, match_name, photo_url, fotmob_photo_url ), teams ( name, badge_url )"
+        "player_id, competition_id, season_id, minutes_played, grupo_demarcacion, metricas:radar_data->metricas, seasons ( name, start_date ), competitions ( name, country ), players ( name, match_name, photo_url, fotmob_photo_url ), teams ( name, badge_url )"
       )
       .eq("player_id", playerId)
       .not("radar_data", "is", null);
@@ -150,6 +158,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const reqSeason = q.get("season");
     const reqSeasonName = q.get("seasonName");
 
+    const isDomestic = (r: any) =>
+      !INTERNATIONAL_IDS.has(r.competition_id) &&
+      !(r.competitions?.country && INTERNATIONAL_REGIONS.has(r.competitions.country)) &&
+      !/world cup|friendlies|africa cup|qualifiers|champions league|libertadores|europa cup/i.test(
+        r.competitions?.name || ""
+      );
+
     let mine: any = null;
     if (reqComp && reqComp !== "all" && reqSeason && reqSeason !== "all") {
       mine = allOwn.find((r) => r.competition_id === reqComp && r.season_id === reqSeason);
@@ -157,13 +172,17 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     if (!mine && reqComp && reqComp !== "all" && reqSeasonName) {
       mine = allOwn.find((r) => r.competition_id === reqComp && r.seasons?.name === reqSeasonName);
     }
-    if (!mine && reqSeasonName && reqSeasonName !== "all") {
-      mine = allOwn.find((r) => r.seasons?.name === reqSeasonName);
-    }
     if (!mine && reqComp && reqComp !== "all") {
       mine = allOwn.find((r) => r.competition_id === reqComp);
     }
-    if (!mine) mine = allOwn[0];
+    // Always prefer domestic league for Positional Stats unless a specific competition was requested
+    if (!mine && reqSeasonName && reqSeasonName !== "all") {
+      mine = allOwn.find((r) => r.seasons?.name === reqSeasonName && isDomestic(r)) ||
+             allOwn.find((r) => r.seasons?.name === reqSeasonName);
+    }
+    if (!mine) {
+      mine = allOwn.find((r) => isDomestic(r)) || allOwn[0];
+    }
 
     const cfg = positionalConfigFor(q.get("position"), mine.grupo_demarcacion);
     const seasonName: string | null = mine.seasons?.name ?? null;
@@ -244,7 +263,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       };
     });
 
-    // 5. Block 4: Similar players (cosine similarity of 8-metric percentile vectors, min. 600 min)
+    // 5. Block 4: Similar players (percentile-gap similarity of the positional metrics, min. 600 min)
     const allSortedByMetric = cfg.metrics.map((st) => ({
       key: st.key,
       invert: !!st.invert,
@@ -264,17 +283,17 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
             (r) => r.player_id !== playerId && (Number(r.minutes_played) || 0) >= FALLBACK_SIMILAR_MINUTES
           );
 
-    const vectorFor = (r: Row): number[] =>
+    const vectorFor = (r: Row): (number | null)[] =>
       allSortedByMetric.map(({ key, invert, vals }) => {
         const val = statValue(r.metricas, key);
-        if (val == null || !vals.length) return 50;
-        return percentile(vals, val, invert) ?? 50;
+        if (val == null || !vals.length) return null;
+        return percentile(vals, val, invert) ?? null;
       });
 
     const targetVec = vectorFor(meRow);
     const scoredSimilar = simPool
       .map((r) => {
-        const sim = cosineSimilarity(targetVec, vectorFor(r));
+        const sim = percentileSimilarity(targetVec, vectorFor(r));
         const posBadge = getPositionBadge(r.demarcacion || r.players?.primary_position);
         const dob = r.players?.birth_date;
         const age = dob

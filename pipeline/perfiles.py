@@ -13,6 +13,8 @@ from typing import Any, Dict, Optional
 import numpy as np
 import pandas as pd
 
+from .categorias import metricas_rating
+
 _DATA_PATH = Path(__file__).with_name("perfiles_v4.json")
 with _DATA_PATH.open("r", encoding="utf-8") as _f:
     PERFILES_V4: Dict[str, Dict[str, Any]] = json.load(_f)
@@ -50,9 +52,9 @@ V4_METRIC_TO_COL: Dict[str, str] = {
     "cleanSheets": "def_porteria_cero_pct",
     "goals": "of_goles_p90",
     "expectedGoals": "of_xG_p90",
-    "ontargetScoringAtt": "of_tiros_p90",
+    "ontargetScoringAtt": "of_tiros_p90",  # tiros a puerta: no es común a Opta y Wyscout, se usan los tiros
     "totalScoringAtt": "of_tiros_p90",
-    "shotConversionPct": "of_goles_menos_xg_p90",
+    "shotConversionPct": "of_conversion_pct",
     "goalAssist": "of_asistencias_p90",
     "expectedAssists": "of_xA_p90",
     "bigChanceCreated": "of_grandes_ocasiones_creadas_p90",
@@ -86,7 +88,36 @@ V4_METRIC_TO_COL: Dict[str, str] = {
     "effectiveClearance": "def_despejes_p90",
     "dispossessed": "of_perdidas_p90",
     "fouls": "comp_disciplina_malus",
+    # Nombres de perfiles_v4.json que antes no tenían mapeo y se ignoraban sin avisar
+    "touchesInOppBox": "of_toques_area_rival_p90",
+    "penAreaEntries": "of_entradas_area_p90",
+    "crossesPer90": "of_centros_buenos_p90",
+    "defDuelsWon": "def_entradas_p90",
+    "touchesFinalThird": "of_pases_ultimo_tercio_p90",
+    "touchesMidThird": "of_pases_buenos_p90",
+    "attIboxTarget": "of_tiros_p90",
+    "savedIbox": "def_paradas_pct",
+    "goalConversionPct": "of_conversion_pct",
+    "shotsOnTargetPct": "of_tiros_puerta_pct",
+    # Sin equivalente común (Opta y Wyscout la definen distinto): suma de acciones defensivas ganadas
+    "successfulDefActions": "def_duelos_ganados_p90",
 }
+
+
+# Métricas de Opta sin equivalente común (ver categorias.METRICAS_RATING) → la común más cercana, las mismas
+# sustituciones que en las métricas clave (categorias.PLANTILLAS_POSICION)
+SUSTITUTOS_COMUNES: Dict[str, str] = {
+    "touches": "of_pases_buenos_p90",
+    "ballRecovery": "def_entradas_p90",
+    "bigChanceCreated": "of_entradas_area_p90",
+    "effectiveClearance": "def_bloqueos_p90",
+    "accurateLaunches": "of_pases_largos_p90",
+    "accurateMidThirdPassPct": "of_pases_pct",
+}
+
+
+def columna_v4(metric: str) -> Optional[str]:
+    return SUSTITUTOS_COMUNES.get(metric) or V4_METRIC_TO_COL.get(metric)
 
 
 def calcular_perfiles_v4(df_temp: pd.DataFrame) -> Dict[Any, Dict[str, Any]]:
@@ -105,12 +136,15 @@ def calcular_perfiles_v4(df_temp: pd.DataFrame) -> Dict[Any, Dict[str, Any]]:
         if not mask.any():
             continue
         sub_idx = df_temp.index[mask]
+        # Solo métricas comunes a Opta y Wyscout del grupo de la posición (categorias.METRICAS_RATING)
+        grupo = df_temp.loc[sub_idx, "grupo_demarcacion"].mode()
+        comunes = metricas_rating(str(grupo.iloc[0])) if len(grupo) else frozenset()
         # Percentiles 0-100 por columna presente dentro del grupo de posición
         needed_cols = {
-            V4_METRIC_TO_COL[m["metric"]]
+            columna_v4(m["metric"])
             for pdata in profs.values()
             for m in pdata["metrics"]
-            if m["metric"] in V4_METRIC_TO_COL and V4_METRIC_TO_COL[m["metric"]] in df_temp.columns
+            if columna_v4(m["metric"]) in df_temp.columns and columna_v4(m["metric"]) in comunes
         }
         pcts: Dict[str, pd.Series] = {}
         for col in needed_cols:
@@ -123,7 +157,7 @@ def calcular_perfiles_v4(df_temp: pd.DataFrame) -> Dict[Any, Dict[str, Any]]:
                 total_w = 0.0
                 weighted_sum = 0.0
                 for m in pdata["metrics"]:
-                    col = V4_METRIC_TO_COL.get(m["metric"])
+                    col = columna_v4(m["metric"])
                     if not col or col not in pcts:
                         continue
                     val = pcts[col].get(idx)

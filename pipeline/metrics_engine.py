@@ -595,6 +595,7 @@ def metricas_matchstats(st: Dict[str, float], mins_played, titular_pct, veces_ca
         'of_grandes_ocasiones_p90': p90(g('bigChanceScored') + g('bigChanceMissed'), mins_played),
         'of_1vs1_portero_p90': p90(g('attOneOnOne'), mins_played),
         'of_tiros_puerta_area_p90': p90(g('attIboxTarget'), mins_played),
+        'of_tiros_puerta_p90': p90(g('ontargetScoringAtt'), mins_played),
         # Defensivo
         'def_aereos_ganados_p90': p90(g('aerialWon'), mins_played),
         'def_aereos_ganados_pct': pct_series(g('aerialWon'), g('aerialWon') + g('aerialLost')),

@@ -384,7 +384,9 @@ class IngestionPipeline:
         otras = {k: sumar_acumulados(*(a for s_, a in refs.get(k, {}).items() if s_ != sid))
                  for k in ('partido', 'temporada')}
         acum: Dict[str, Any] = {}
-        df_sp, df_temp = calcular_temporada(cache, nivel_comp, otras, acum)
+        from .demarcacion_manual import demarcaciones_manuales
+        manuales = demarcaciones_manuales(self.store)  # fijadas a mano en /players: mandan sobre los partidos
+        df_sp, df_temp = calcular_temporada(cache, nivel_comp, otras, acum, manuales)
         if not es_internacional(comp):  # las internacionales mezclan niveles: no fijan la media general
             self.guardar_referencia_general(sid, acum)
         if df_temp.empty:
@@ -414,6 +416,8 @@ class IngestionPipeline:
             nombres = cache.drop_duplicates('player_id', keep='last').set_index('player_id')['player_name']
             filas = []
             for r in principal.itertuples():
+                if r.player_id in manuales:
+                    continue  # demarcación fijada a mano: no se pisa
                 perfil = perfiles.get(r.player_id, {})
                 filas.append({'id': r.player_id, 'name': perfil.get('name') or nombres.get(r.player_id) or 'Jugador',
                               'primary_position': r.demarcacion,
@@ -434,9 +438,16 @@ class IngestionPipeline:
         score_rows = [r for r in score_rows if r['match_id'] in valid_matches]
         self.store.upsert('player_match_scores', score_rows, on_conflict='match_id,player_id')
 
-        # Una fila por jugador (antes una por demarcación): se borran las de versiones anteriores
-        self.store.delete('player_season_stats', competition_id=cid, season_id=sid)
+        # Una fila por jugador (antes una por demarcación): se borran las de versiones anteriores. Primero upsert y
+        # luego solo las sobrantes, por id y en lotes (borrar la temporada entera agotaba el statement timeout en
+        # ligas grandes y la dejaba vacía mientras tanto)
         self.store.upsert('player_season_stats', season_rows, on_conflict='player_id,season_id,demarcacion', batch=200)
+        nuevas = {(r['player_id'], r['demarcacion']) for r in season_rows}
+        sobrantes = [r['id'] for r in self.store.select_all('player_season_stats', 'id,player_id,demarcacion',
+                                                            competition_id=cid, season_id=sid)
+                     if (r['player_id'], r['demarcacion']) not in nuevas]
+        if sobrantes:
+            self.store.delete_in('player_season_stats', 'id', sobrantes, batch=50)
         self.totales['season_rows'] += len(season_rows)
         if not actualizar_jugadoras:
             logger.info(f"  Temporada recalculada: {len(season_rows)} filas, {len(score_rows)} ratings por partido")

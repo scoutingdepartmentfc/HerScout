@@ -251,10 +251,17 @@ def build_metric_row(rec: Dict[str, Any], player_id: str, team_id: str) -> Dict[
         "of_goles_sin_penalti_p90": _num(rec.get("Non-penalty goals per 90"), _num(rec.get("Goals per 90"))),
         "of_xG_p90": _num(rec.get("xG per 90")),
         "of_tiros_p90": _num(rec.get("Shots per 90")),
+        # Tiros a puerta p90 = tiros x % a puerta (para "Shots on target %", calculado en la temporada)
+        **({"of_tiros_puerta_p90": _num(rec.get("Shots per 90")) * _num(rec.get("Shots on target, %")) / 100.0}
+           if rec.get("Shots on target, %") is not None else {}),
         "of_toques_area_rival_p90": _num(rec.get("Touches in box per 90")),
-        "of_remates_cabeza_p90": _num(rec.get("Head goals per 90")),
+        # Wyscout no tiene remates de cabeza: sus "Head goals" son goles de cabeza
+        "of_goles_cabeza_p90": _num(rec.get("Head goals per 90")),
         "of_goles_menos_xg_p90": _num(rec.get("Goals per 90")) - _num(rec.get("xG per 90")),
-        "of_asistencias_p90": _num(rec.get("Assists per 90")),
+        # Mismo significado que Opta: asistencias de gol y pases clave (pase a tiro sin la asistencia)
+        "of_asistencia_gol_p90": _num(rec.get("Assists per 90")),
+        **({"of_asistencias_p90": max(_num(rec.get("Shot assists per 90")) - _num(rec.get("Assists per 90")), 0.0)}
+           if rec.get("Shot assists per 90") is not None else {}),
         "of_xA_p90": _num(rec.get("xA per 90")),
         "of_pases_filtrados_p90": through_p90,
         "of_pases_filtrados_pct": through_pct,
@@ -292,7 +299,8 @@ def build_metric_row(rec: Dict[str, Any], player_id: str, team_id: str) -> Dict[
         # Disponibilidad / disciplina
         "comp_minutos": mins,
         "disp_partidos": float(pj),
-        "comp_disciplina_malus": ((yellow + 3.0 * red) / m90) if m90 > 0 else 0.0,
+        # Como Opta: faltas + tarjetas
+        "comp_disciplina_malus": (_num(rec.get("Fouls per 90")) + (((yellow + 3.0 * red) / m90) if m90 > 0 else 0.0)),
         # Columnas nativas player_season_stats
         "_goals_p90": _num(rec.get("Goals per 90")),
         "_assists_p90": _num(rec.get("Assists per 90")),
@@ -321,6 +329,8 @@ def build_metric_row(rec: Dict[str, Any], player_id: str, team_id: str) -> Dict[
             # En Wyscout "Prevented goals per 90" es positivo = bueno; en HerScout def_goles_menos_xgc_p90 es MALUS (negativo = bueno)
             "def_goles_menos_xgc_p90": -_num(rec.get("Prevented goals per 90")),
             "def_salidas_libero_p90": _num(rec.get("Exits per 90")),
+            # Paradas p90 = tiros a puerta recibidos x % de paradas
+            "def_paradas_p90": _num(rec.get("Shots against per 90")) * _num(rec.get("Save rate, %")) / 100.0,
         })
 
     return row
@@ -483,7 +493,7 @@ def import_wyscout_excel(
 
     # 2. Jugadoras y métricas. Cada fila se vincula con su ficha si ya existe (Soccerdonna, Opta, otra
     # importación Wyscout: pipeline/wyscout_ligas.Emparejador); si no, ficha "wyscout-p-" con id estable.
-    from .wyscout_ligas import Emparejador, filas_pss, guardar_competicion, reemplazar_temporada
+    from .wyscout_ligas import Emparejador, completar_demarcaciones, filas_pss, guardar_competicion, reemplazar_temporada
     lectura = Store(get_supabase_client())
     _emit_progress(progress, 22, "Vinculando con jugadoras existentes", f"{len(records)} filas")
     emp = Emparejador(lectura, comp_id, None, country, estricto=True)
@@ -542,7 +552,13 @@ def import_wyscout_excel(
     # 3. Calcular ratings Opta-style con puntuar_temporada
     _emit_progress(progress, 32, "Calculando ratings tipo Opta", f"{len(players_rows)} jugadoras · {len(team_map)} equipos ({crests_matched} escudos)")
     df_temp = pd.DataFrame(metric_rows)
-    df_scored = puntuar_temporada(df_temp, nivel=NOTA_MEDIA_LIGA)
+    from .demarcacion_manual import aplicar, demarcaciones_manuales
+    manuales = demarcaciones_manuales(lectura)
+    df_scored = puntuar_temporada(aplicar(df_temp, manuales), nivel=NOTA_MEDIA_LIGA)
+    for row in players_rows:  # demarcación fijada a mano en /players: no se pisa al reimportar
+        if row["id"] in manuales:
+            row["primary_position"] = manuales[row["id"]]
+            row["grupo_demarcacion"] = get_grupo_demarcacion(manuales[row["id"]])
 
     # 4. Búsqueda opcional de fotos: SIDEARM Sports (NCAA oficial) -> FotMob -> 365scores -> ceroacero
     store = Store(None if dry_run else get_supabase_client())
@@ -665,6 +681,7 @@ def import_wyscout_excel(
         store.upsert("teams", list(team_map.values()), on_conflict="id")
         store.upsert("players", players_rows, on_conflict="id")
         removed = reemplazar_temporada(store, comp_id, season_id, pss_rows)
+        completar_demarcaciones(store, pss_rows, now_iso)
 
     names = {p["id"]: p["name"] for p in players_rows}
     names.update({pid: emp.jugadoras[pid]["name"] for pid in seen_pids if pid in emp.jugadoras and pid not in names})

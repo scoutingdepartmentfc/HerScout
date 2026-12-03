@@ -450,7 +450,29 @@ function PlayersDirectoryContent() {
   const [availableLeagues, setAvailableLeagues] = useState<{ id: string; name: string; logoUrl?: string | null; country?: string | null }[]>([]);
   const [availableSeasons, setAvailableSeasons] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+const EDITABLE_POSITIONS = [
+  { code: "GK", value: "Portero", label: "Goalkeeper" },
+  { code: "RB", value: "Lateral Derecho", label: "Right-Back" },
+  { code: "LB", value: "Lateral Izquierdo", label: "Left-Back" },
+  { code: "RCB", value: "Central Derecho", label: "Right Centre-Back" },
+  { code: "LCB", value: "Central Izquierdo", label: "Left Centre-Back" },
+  { code: "CDM", value: "Mediocentro Defensivo", label: "Defensive Midfielder" },
+  { code: "CM", value: "Mediocentro", label: "Central Midfielder" },
+  { code: "CAM", value: "Mediapunta", label: "Attacking Midfielder" },
+  { code: "RW", value: "Extremo Derecho", label: "Right Winger" },
+  { code: "LW", value: "Extremo Izquierdo", label: "Left Winger" },
+  { code: "ST", value: "Delantero", label: "Centre-Forward" },
+] as const;
+
   const [savedWatchlist, setSavedWatchlist] = useState<Record<string, boolean>>({});
+  const [posEditModal, setPosEditModal] = useState<{
+    player: PlayerRow;
+    currentPos: string;
+    selectedPos: string;
+    confirmStep: boolean;
+    saving: boolean;
+    error: string | null;
+  } | null>(null);
 
   // Synchronize filter states whenever URL searchParams change
   useEffect(() => {
@@ -1522,16 +1544,37 @@ function PlayersDirectoryContent() {
                           )}
                         </TableCell>
 
-                        {/* Position + Tactical Profile */}
+                        {/* Position + Tactical Profile (click to edit) */}
                         <TableCell className="text-center whitespace-nowrap">
-                          <div className="inline-flex flex-col items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const matched =
+                                EDITABLE_POSITIONS.find(
+                                  (o) =>
+                                    o.value.toLowerCase() === (player.position || "").toLowerCase() ||
+                                    o.code === posCode
+                                )?.value || player.position || "Mediocentro";
+                              setPosEditModal({
+                                player,
+                                currentPos: matched,
+                                selectedPos: matched,
+                                confirmStep: false,
+                                saving: false,
+                                error: null,
+                              });
+                            }}
+                            title="Click to change position"
+                            className="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded border border-transparent hover:border-[var(--rule-strong)] hover:bg-white/[0.04] transition-colors cursor-pointer"
+                          >
                             <span className="font-mono text-[12px] font-bold text-[var(--text)] uppercase">{posCode}</span>
                             {player.perfil && (
                               <span className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
                                 {player.perfil}
                               </span>
                             )}
-                          </div>
+                          </button>
                         </TableCell>
 
                         <TableCell className="whitespace-nowrap">
@@ -1563,7 +1606,7 @@ function PlayersDirectoryContent() {
                           <div className="inline-flex flex-col items-center" title={player.lowSample ? LOW_SAMPLE_LABEL : undefined}>
                             <span
                               className="font-num text-[20px] font-medium leading-none tabular-nums"
-                              style={{ color: player.notaGlobal != null ? scoreColor(player.notaGlobal, 100) : "#5A5A57" }}
+                              style={{ color: player.notaGlobal != null ? scoreColor(Math.round(player.notaGlobal), 100) : "#5A5A57" }}
                             >
                               {player.notaGlobal != null ? Math.round(player.notaGlobal) : "—"}
                             </span>
@@ -1966,6 +2009,147 @@ function PlayersDirectoryContent() {
                   );
                 })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Modal: Edit Player Position + Confirmation */}
+      {posEditModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !posEditModal.saving && setPosEditModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-white/15 bg-[#121211] p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white">Change Position</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {posEditModal.player.matchName || posEditModal.player.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={posEditModal.saving}
+                onClick={() => setPosEditModal(null)}
+                className="text-slate-400 hover:text-white p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!posEditModal.confirmStep ? (
+              <>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {EDITABLE_POSITIONS.map((opt) => {
+                    const active = posEditModal.selectedPos === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() =>
+                          setPosEditModal((prev) =>
+                            prev ? { ...prev, selectedPos: opt.value, error: null } : null
+                          )
+                        }
+                        className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                          active
+                            ? "bg-emerald-500/20 border-emerald-400 text-emerald-200"
+                            : "bg-black/30 border-white/10 text-slate-300 hover:border-white/30 hover:text-white"
+                        }`}
+                      >
+                        <div className="font-mono text-xs font-bold">{opt.code}</div>
+                        <div className="text-[10px] text-slate-400 truncate">{opt.label}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button variant="ghost" size="sm" onClick={() => setPosEditModal(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={posEditModal.selectedPos === posEditModal.currentPos}
+                    onClick={() =>
+                      setPosEditModal((prev) => (prev ? { ...prev, confirmStep: true } : null))
+                    }
+                  >
+                    Continue
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-3.5 text-xs text-slate-200 leading-relaxed">
+                  Are you sure you want to change{" "}
+                  <span className="font-bold text-white">
+                    {posEditModal.player.matchName || posEditModal.player.name}
+                  </span>
+                  &apos;s position from{" "}
+                  <span className="font-mono font-bold text-slate-300">
+                    {getPositionBadge(posEditModal.currentPos).code}
+                  </span>{" "}
+                  to{" "}
+                  <span className="font-mono font-bold text-emerald-300">
+                    {getPositionBadge(posEditModal.selectedPos).code}
+                  </span>
+                  ? Her leagues are re-rated against players in that position (it can take up to a minute for Opta leagues), and the position is kept on future data updates.
+                </div>
+                {posEditModal.error && (
+                  <p className="text-xs text-red-400">{posEditModal.error}</p>
+                )}
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={posEditModal.saving}
+                    onClick={() =>
+                      setPosEditModal((prev) => (prev ? { ...prev, confirmStep: false } : null))
+                    }
+                  >
+                    Back
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={posEditModal.saving}
+                    onClick={async () => {
+                      setPosEditModal((prev) => (prev ? { ...prev, saving: true, error: null } : null));
+                      try {
+                        const res = await fetch(`/api/players/${posEditModal.player.id}/position`, {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ position: posEditModal.selectedPos }),
+                        });
+                        const j = await res.json();
+                        if (!res.ok || j.error) throw new Error(j.error || "Failed to update position");
+                        setAllPlayers((prev) =>
+                          prev.map((p) =>
+                            p.id === posEditModal.player.id
+                              ? {
+                                  ...p,
+                                  position: j.position,
+                                  grupoDemarcacion: j.grupoDemarcacion,
+                                  notaGlobal: j.notaGlobal ?? p.notaGlobal,
+                                }
+                              : p
+                          )
+                        );
+                        setPosEditModal(null);
+                      } catch (err: any) {
+                        setPosEditModal((prev) =>
+                          prev ? { ...prev, saving: false, error: err?.message || "Failed to save" } : null
+                        );
+                      }
+                    }}
+                  >
+                    {posEditModal.saving ? "Recalculating rating..." : "Confirm change"}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

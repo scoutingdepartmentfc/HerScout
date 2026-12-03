@@ -315,7 +315,7 @@ class TestScoring(unittest.TestCase):
         self.assertGreater(sin_equipo[1], sin_equipo[0])
 
     def _liga_centrales(self, extra):
-        """5 centrales con 20 partidos (media 2 recuperaciones/90, titular a 4) + las filas de `extra`."""
+        """5 centrales con 20 partidos (media 2 entradas ganadas/90 (métrica común a Opta y Wyscout), titular a 4) + las filas de `extra`."""
         filas = []
         def partido(m, p, mins, recup, intercep=0.5):
             filas.append({'match_id': f'm{m}', 'player_id': p, 'team_id': 't', 'player_name': p,
@@ -325,7 +325,7 @@ class TestScoring(unittest.TestCase):
                                             'progressive_passes', 'takeons_successful', 'takeons_total', 'tackles_won',
                                             'tackles_total', 'interceptions', 'recoveries', 'aerials_won',
                                             'aerials_total']},
-                          'def_recuperaciones_p90': recup, 'def_intercepciones_p90': intercep, 'comp_minutos': float(mins)})
+                          'def_entradas_p90': recup, 'def_intercepciones_p90': intercep, 'comp_minutos': float(mins)})
         for m in range(20):
             partido(m, 'titular', 90, 4.0)
             for k in range(4):
@@ -336,15 +336,16 @@ class TestScoring(unittest.TestCase):
         return t.set_index('player_id')
 
     def test_minutos_no_puntuan(self):
-        """La nota es p90: mejor rendimiento por 90 en pocos minutos puntúa más, pero queda como muestra baja,
-        sin top 10 y sin mover los percentiles de las demás."""
-        t = self._liga_centrales([(m, 'suplente', 90, 6.0) for m in range(2)])   # 180' a 6 recup./90
+        """La nota es p90: mejor rendimiento por 90 en pocos minutos puntúa más en las categorías, pero la global
+        se suaviza hacia la media (K_MINUTOS_TEMPORADA_SHRINK) y no supera a la titular con el mismo dominio en
+        1800'; queda como muestra baja, sin top 10 y sin mover los percentiles de las demás."""
+        t = self._liga_centrales([(m, 'suplente', 90, 6.0) for m in range(2)])   # 180' a 6 entradas/90
         self.assertGreater(t.at['suplente', 'nota_defensa'], t.at['titular', 'nota_defensa'])
-        self.assertGreater(t.at['suplente', 'nota_global'], t.at['titular', 'nota_global'])
+        self.assertLess(t.at['suplente', 'nota_global'], t.at['titular', 'nota_global'])
         self.assertTrue(t.at['suplente', 'radar_data']['muestra_baja'])
         self.assertFalse(t.at['titular', 'radar_data']['muestra_baja'])
         self.assertEqual(t.at['suplente', 'radar_data']['top10'], {})
-        self.assertEqual(t.at['titular', 'radar_data']['top10'].get('def_recuperaciones_p90'), 1)
+        self.assertEqual(t.at['titular', 'radar_data']['top10'].get('def_entradas_p90'), 1)
 
     def test_cero_sin_informacion_no_penaliza(self):
         """Un 0 en una acción rara (0.5/90) tras 100' no cuenta (se esperaba < 1); el mismo 0 en 1800', sí."""

@@ -33,6 +33,11 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
   updatedAt,
   sdUrl,
 }) => {
+  // Data provider from the competitions shown (Wyscout imports use "wyscout-*" competition ids)
+  const scope = selectedCompetition === "all" ? competitions : competitions.filter((c) => c.id === selectedCompetition);
+  const hasWyscout = scope.some((c) => c.id.startsWith("wyscout-"));
+  const hasOpta = scope.some((c) => !c.id.startsWith("wyscout-"));
+  const dataSource = hasWyscout && hasOpta ? "Opta + Wyscout" : hasWyscout ? "Wyscout" : "Opta";
   const updatedStr = updatedAt
     ? new Date(updatedAt).toLocaleDateString("en-GB")
     : null;
@@ -130,7 +135,7 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
       {/* Right Data Source Info */}
       <div className="ml-auto flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
         <span>
-          Data: Opta{updatedStr ? ` · updated ${updatedStr}` : ""} · Profile source:
+          Data: {dataSource}{updatedStr ? ` · updated ${updatedStr}` : ""} · Profile source:
         </span>
         {sdUrl ? (
           <a

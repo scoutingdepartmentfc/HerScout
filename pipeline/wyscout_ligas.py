@@ -419,6 +419,26 @@ def reemplazar_temporada(store: Store, comp_id: str, season_id: str, pss: List[D
     return borradas
 
 
+def completar_demarcaciones(store: Store, pss: List[Dict[str, Any]], ts: str) -> int:
+    """Fichas vinculadas sin demarcación (de Soccerdonna sin partidos de Opta: 'Desconocida'): toman la de Wyscout
+    (la de más minutos). Nunca pisa una demarcación conocida."""
+    from .demarcaciones import SIN_DEMARCACION
+    mejor: Dict[str, Dict[str, Any]] = {}
+    for r in pss:
+        if r.get("demarcacion") and (r["player_id"] not in mejor
+                                     or (r.get("minutes_played") or 0) > (mejor[r["player_id"]].get("minutes_played") or 0)):
+            mejor[r["player_id"]] = r
+    if not mejor:
+        return 0
+    sin = {p["id"] for p in store.select_all("players", "id,primary_position")
+           if p["id"] in mejor and p.get("primary_position") in SIN_DEMARCACION}
+    for pid in sin:
+        r = mejor[pid]
+        store.update("players", {"primary_position": r["demarcacion"], "grupo_demarcacion": r.get("grupo_demarcacion"),
+                                 "updated_at": ts}, id=pid)
+    return len(sin)
+
+
 def fechas_temporada(store: Store, opta_comp: Optional[str], nombre: str, tipo: str) -> Tuple[str, str]:
     if opta_comp:
         for s in store.select_all("seasons", "name,start_date,end_date", competition_id=opta_comp):
@@ -548,7 +568,8 @@ def importar(path: str, meta: Dict[str, Any], dry_run: bool = False, progress: b
 
     # 4. Rating tipo Opta frente a la liga-temporada
     _progreso(progress, 55, "Calculando ratings tipo Opta", f"{len(metricas)} jugadoras")
-    df = puntuar_temporada(pd.DataFrame(metricas), nivel=NOTA_MEDIA_LIGA)
+    from .demarcacion_manual import aplicar, demarcaciones_manuales
+    df = puntuar_temporada(aplicar(pd.DataFrame(metricas), demarcaciones_manuales(store)), nivel=NOTA_MEDIA_LIGA)
     pss = filas_pss(df, comp_id, season_id, ts)
 
     # 5. Guardar
@@ -575,6 +596,7 @@ def importar(path: str, meta: Dict[str, Any], dry_run: bool = False, progress: b
             store.update("players", {"current_team_id": tid, "current_league_name": nombre_liga, "updated_at": ts}, id=pid)
         _progreso(progress, 88, "Reemplazando estadísticas de la temporada", f"{len(pss)} filas")
         borradas = reemplazar_temporada(store, comp_id, season_id, pss)
+        completar_demarcaciones(store, pss, ts)
 
     top = sorted(({"name": emp.jugadoras[r["player_id"]]["name"], "rating": r["nota_global"]}
                   for r in pss if r["nota_global"] is not None), key=lambda x: -x["rating"])[:5]
@@ -617,6 +639,76 @@ def importar_archivo(path: str, nombre_original: Optional[str] = None, dry_run: 
     return importar(path, meta, dry_run=dry_run, progress=progress, store=store)
 
 
+def migrar_metricas_legado(met: Dict[str, Any]) -> Dict[str, Any]:
+    """Métricas de Wyscout guardadas con el mapeo antiguo → significado de Opta: "Assists" estaba en
+    of_asistencias_p90 (en Opta = pases clave) y "Head goals" en of_remates_cabeza_p90 (en Opta = remates)."""
+    met = dict(met)
+    if "of_asistencia_gol_p90" not in met and "of_asistencias_p90" in met:
+        met["of_asistencia_gol_p90"] = met.pop("of_asistencias_p90")
+    if "of_goles_cabeza_p90" not in met and "of_remates_cabeza_p90" in met:
+        met["of_goles_cabeza_p90"] = met.pop("of_remates_cabeza_p90")
+    return met
+
+
+def recalcular_notas(store: Store, comp: Optional[str] = None, dry_run: bool = False) -> int:
+    """Recalcula las notas de las temporadas de Wyscout ya importadas (tras cambiar la escala en config.py) con los
+    valores p90 guardados en radar_data.metricas: sin Excel ni nuevo vínculo de jugadoras. Solo reescribe notas,
+    scores, percentiles y radar_data (conserva los similares)."""
+    from .scoring import puntuar_temporada
+    rating_cols = [f"{p}_{k}" for p in ("score", "percentile")
+                   for k in ("general", "ofensivo", "defensivo", "comportamiento", "abp")]
+    nota_cols = ["nota_global", "nota_ataque", "nota_construccion", "nota_defensa", "nota_balon_parado",
+                 "nota_disponibilidad"]
+    comps = [c["id"] for c in store.select_all("competitions", "id") if c["id"].startswith("wyscout-")
+             and (not comp or c["id"] == comp)]
+    from .demarcacion_manual import aplicar, demarcaciones_manuales
+    manuales = demarcaciones_manuales(store)
+    total = 0
+    for cid in sorted(comps):
+        filas = store.select_all("player_season_stats", "*", competition_id=cid)
+        for sid in sorted({f["season_id"] for f in filas}):
+            fs = [f for f in filas if f["season_id"] == sid]
+            entrada = []
+            for f in fs:
+                rd = f.get("radar_data") or {}
+                met = migrar_metricas_legado({k: v[0] for k, v in (rd.get("metricas") or {}).items()
+                                              if not k.startswith("_") and isinstance(v, list) and v and v[0] is not None})
+                entrada.append({**met, "player_id": f["player_id"], "team_id": f.get("team_id"),
+                                "demarcacion": f.get("demarcacion"), "grupo_demarcacion": f.get("grupo_demarcacion"),
+                                "minutes_played": int(f.get("minutes_played") or 0),
+                                "matches_played": int(f.get("matches_played") or 0),
+                                "_heatmap": rd.get("heatmap"), "_pases": rd.get("pases"),
+                                "_demarcaciones": rd.get("demarcaciones")
+                                or {f.get("demarcacion"): {"min": int(f.get("minutes_played") or 0),
+                                                           "pj": int(f.get("matches_played") or 0)}}})
+            df = puntuar_temporada(aplicar(pd.DataFrame(entrada), manuales), nivel=NOTA_MEDIA_LIGA)
+            ts = datetime.now(timezone.utc).isoformat()
+            nuevas, viejas = [], []
+            for f, (_, r) in zip(fs, df.iterrows()):
+                rd_viejo = f.get("radar_data") or {}
+                rd = dict(r["radar_data"])
+                if "similares" in rd_viejo:
+                    rd["similares"] = rd_viejo["similares"]
+                fila = {k: v for k, v in f.items() if k not in ("id", "perfil")}
+                if r["demarcacion"] != f.get("demarcacion"):  # demarcación manual: la fila cambia de clave
+                    fila.update({"demarcacion": r["demarcacion"], "grupo_demarcacion": r["grupo_demarcacion"]})
+                    viejas.append(f["id"])
+                fila.update({c: float(r[c]) for c in rating_cols})
+                fila.update({c: (round(float(r[c]), 1) if pd.notna(r[c]) else None) for c in nota_cols})
+                fila.update({"radar_data": rd, "updated_at": ts})
+                nuevas.append(fila)
+            antes = sorted((f.get("nota_global") or 0 for f in fs), reverse=True)[:3]
+            despues = sorted((n["nota_global"] or 0 for n in nuevas), reverse=True)[:3]
+            logger.info(f"{cid} {sid}: {len(nuevas)} filas · top3 {antes} → {despues}")
+            if not dry_run:
+                store.upsert("player_season_stats", nuevas, on_conflict="player_id,season_id,demarcacion", batch=50)
+                if viejas:
+                    store.delete_in("player_season_stats", "id", viejas, batch=50)
+                completar_demarcaciones(store, nuevas, ts)
+            total += len(nuevas)
+    return total
+
+
 def _orden(path: Path) -> Tuple[str, str]:
     m = detectar(path.name) or {}
     return (m.get("clave", path.name), m.get("temporada", ""))
@@ -628,6 +720,9 @@ def main():
     ap.add_argument("--dir", help="Carpeta con los .xlsx (los que no se reconocen se saltan)")
     ap.add_argument("--nombre", help="Nombre original del archivo (si --file es un temporal)")
     ap.add_argument("--detectar", help="Solo muestra liga/temporada detectadas para este nombre")
+    ap.add_argument("--recalcular", action="store_true",
+                    help="Recalcula las notas de las temporadas ya importadas (sin Excel); con --comp, solo esa")
+    ap.add_argument("--comp", help="Con --recalcular: id de la competición (wyscout-...)")
     ap.add_argument("--dry-run", action="store_true", help="Lee la BD y vincula, pero no escribe")
     ap.add_argument("--progress", action="store_true", help="Emitir progreso por stdout (panel /admin)")
     # Archivos NCAA / no reconocidos (panel /admin)
@@ -641,6 +736,10 @@ def main():
 
     if a.detectar:
         print(json.dumps(detectar(a.detectar), ensure_ascii=False))
+        return
+    if a.recalcular:
+        n = recalcular_notas(Store(get_supabase_client()), a.comp, a.dry_run)
+        logger.info(f"✔ Notas recalculadas: {n} filas{' (dry-run)' if a.dry_run else ''}")
         return
     rutas = [Path(f) for f in a.file]
     if a.dir:

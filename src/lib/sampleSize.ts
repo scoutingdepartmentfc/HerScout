@@ -3,7 +3,7 @@
  * shown with a warning and kept out of rankings. Same thresholds as pipeline/config.py
  * (MIN_MINUTOS_NOTA, MIN_PARTIDOS_NOTA).
  */
-export const MIN_MINUTES_RATING = 270;
+export const MIN_MINUTES_RATING = 450;
 export const MIN_MATCHES_RATING = 3;
 
 export function isLowSample(minutes?: number | null, matches?: number | null): boolean {

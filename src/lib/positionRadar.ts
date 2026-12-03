@@ -45,32 +45,32 @@ export const DERIVED: Record<string, (m: Record<string, [number, number]>) => nu
 };
 
 // Weights by priority (same as pipeline/categorias.py PLANTILLAS_POSICION): the 8 stats of each position in
-// order + extras (xG, goals and goals − xG for AMF/W/CF, xCA for DMF/CMF/AMF, goals − xG conceded for GK).
+// order + extras (xG, goals and goals − xG for AMF/W/CF).
 const ORDER = [0.17, 0.15, 0.14, 0.13, 0.12, 0.11, 0.09, 0.09];
 const EXTRA = 0.14;
 type Def = [key: string, label: string, ref: string];
 const tpl = (stats: Def[], extras: Def[] = []): RadarStat[] => [
-  ...stats.map(([k, l, r], i) => s(k, l, r, ORDER[i] ?? 0.09)),
+  ...stats.map(([k, l, r], i) => s(k, l, r, ORDER[i] ?? 0.09, k.endsWith("_pct"))),
   ...extras.filter(([k]) => !stats.some(([x]) => x === k)).map(([k, l, r]) => s(k, l, r, EXTRA)),
 ];
 const XG: Def = ["of_xG_p90", "xG", "expectedGoals"];
 const GOALS: Def = ["of_goles_p90", "Goals", "goals"];
 const G_XG: Def = ["of_goles_menos_xg_p90", "Goals − xG", "goals − expectedGoals"];
-const XCA: Def = ["of_xCA_p90", "xCA", "Expected chain value (passes)"];
 
+// Only metrics that Opta and Wyscout both provide with the same meaning (pipeline/categorias.py METRICAS_RATING,
+// 3-12-2026): Opta-only stats were replaced by the closest common one (recoveries → tackles/def. duels won,
+// clearances → blocks, touches → accurate passes / final-third passes, opp.-half passes → progressive passes,
+// big chances created → passes into the box / touches in box, xCA → final-third passes, box shots on target → Goal % / Shots on target %, mandatory for AMF, W and CF).
 export const RADAR_TEMPLATES: Record<RadarTemplateId, RadarTemplate> = {
   GK: {
     id: "GK", name: "Goalkeeper", grupo: "Porteros", stats: [
-      s("def_goles_menos_xgc_p90", "Goals − xG conceded", "goalsConceded − expectedGoalsConceded", 0.22),
-      s("def_paradas_pct", "Save %", "savePercentage", 0.16, true),
-      s("def_paradas_p90", "Saves", "saves", 0.14),
-      s("def_paradas_ocasiones_claras_p90", "Big chance saves", "bigChanceSaves", 0.10),
-      s("def_paradas_area_p90", "Saves inside box", "savedIbox", 0.08),
-      s("def_salidas_libero_p90", "Sweeper actions", "accurateKeeperSweeper", 0.08),
-      s("def_goles_encajados_p90", "Goals conceded", "goalsConceded", 0.05),
-      s("of_pases_buenos_p90", "Accurate passes", "accuratePass", 0.07),
-      s("of_envios_largos_p90", "Accurate launches", "accurateLaunches", 0.05),
-      s("of_saques_puerta_pct", "Goal kick accuracy %", "accurateGoalKicksPct", 0.05, true),
+      s("def_goles_menos_xgc_p90", "Goals − xG conceded", "goalsConceded − expectedGoalsConceded", 0.24),
+      s("def_paradas_pct", "Save %", "savePercentage", 0.22, true),
+      s("def_goles_encajados_p90", "Goals conceded", "goalsConceded", 0.12),
+      s("def_salidas_libero_p90", "Sweeper actions / exits", "accurateKeeperSweeper", 0.12),
+      s("of_pases_buenos_p90", "Accurate passes", "accuratePass", 0.10),
+      s("of_pases_largos_p90", "Accurate long balls", "accurateLongBalls", 0.10),
+      s("of_pases_pct", "Pass accuracy %", "accuratePassPct", 0.10, true),
     ],
   },
   CB: {
@@ -78,11 +78,11 @@ export const RADAR_TEMPLATES: Record<RadarTemplateId, RadarTemplate> = {
       ["def_duelos_ganados_p90", "Duels won", "duelWon"],
       ["def_aereos_ganados_p90", "Aerials won", "aerialWon"],
       ["def_intercepciones_p90", "Interceptions", "interception"],
-      ["def_despejes_p90", "Clearances", "effectiveClearance"],
+      ["def_bloqueos_p90", "Blocks", "outfielderBlock"],
       ["of_pases_buenos_p90", "Accurate passes", "accuratePass"],
-      ["of_pases_rival_buenos_p90", "Passes opp. half", "accurateFwdZonePass"],
+      ["of_progresivos_p90", "Progressive passes", "progressivePasses"],
       ["of_pases_largos_p90", "Long balls", "accurateLongBalls"],
-      ["of_toques_p90", "Touches", "touches"],
+      ["of_pases_pct", "Pass accuracy %", "accuratePassPct"],
     ]),
   },
   FB: {
@@ -90,10 +90,10 @@ export const RADAR_TEMPLATES: Record<RadarTemplateId, RadarTemplate> = {
       ["of_xA_p90", "xA", "expectedAssists"],
       ["of_centros_buenos_p90", "Accurate crosses", "accurateCross"],
       ["of_toques_area_rival_p90", "Touches opp. box", "touchesInOppBox"],
-      ["of_entradas_ultimo_tercio_p90", "Final third entries", "finalThirdEntries"],
-      ["of_pases_rival_buenos_p90", "Passes opp. half", "accurateFwdZonePass"],
+      ["of_pases_ultimo_tercio_p90", "Final third passes", "successfulFinalThirdPasses"],
+      ["of_progresivos_p90", "Progressive passes", "progressivePasses"],
       ["def_duelos_ganados_p90", "Duels won", "duelWon"],
-      ["def_recuperaciones_p90", "Recoveries", "ballRecovery"],
+      ["def_entradas_p90", "Tackles / def. duels won", "wonTackle"],
       ["def_intercepciones_p90", "Interceptions", "interception"],
     ]),
   },
@@ -102,61 +102,64 @@ export const RADAR_TEMPLATES: Record<RadarTemplateId, RadarTemplate> = {
       ["def_duelos_ganados_p90", "Duels won", "duelWon"],
       ["def_aereos_ganados_p90", "Aerials won", "aerialWon"],
       ["def_intercepciones_p90", "Interceptions", "interception"],
-      ["def_recuperaciones_p90", "Recoveries", "ballRecovery"],
-      ["of_toques_p90", "Touches", "touches"],
+      ["def_entradas_p90", "Tackles / def. duels won", "wonTackle"],
       ["of_pases_buenos_p90", "Accurate passes", "accuratePass"],
-      ["of_pases_rival_buenos_p90", "Passes opp. half", "accurateFwdZonePass"],
+      ["of_pases_pct", "Pass accuracy %", "accuratePassPct"],
+      ["of_progresivos_p90", "Progressive passes", "progressivePasses"],
       ["of_toques_area_rival_p90", "Touches opp. box", "touchesInOppBox"],
-    ], [XCA]),
+    ]),
   },
   CMF: {
     id: "CMF", name: "Central Midfielder", grupo: "Medios", stats: [
-      s("of_xCA_p90", "xCA", "Expected chain value (passes)", 0.14),
-      s("of_pases_buenos_p90", "Accurate passes", "accuratePass", 0.13),
-      s("of_progresivos_p90", "Progressive passes", "progressivePasses", 0.12),
-      s("def_recuperaciones_p90", "Recoveries", "ballRecovery", 0.12),
+      s("of_pases_buenos_p90", "Accurate passes", "accuratePass", 0.14),
+      s("of_progresivos_p90", "Progressive passes", "progressivePasses", 0.14),
+      s("of_pases_ultimo_tercio_p90", "Final third passes", "successfulFinalThirdPasses", 0.13),
+      s("def_entradas_p90", "Tackles / def. duels won", "wonTackle", 0.12),
       s("of_xA_p90", "xA", "expectedAssists", 0.11),
-      s("of_toques_p90", "Touches", "touches", 0.10),
-      s("of_grandes_ocasiones_creadas_p90", "Big chances created", "bigChanceCreated", 0.10),
+      s("of_pases_pct", "Pass accuracy %", "accuratePassPct", 0.10, true),
+      s("of_entradas_area_p90", "Box entries", "penAreaEntries", 0.10),
       s("of_toques_area_rival_p90", "Touches opp. box", "touchesInOppBox", 0.09),
-      s("of_xG_p90", "xG", "expectedGoals", 0.05),
-      s("of_goles_p90", "Goals", "goals", 0.04),
+      s("of_xG_p90", "xG", "expectedGoals", 0.04),
+      s("of_goles_p90", "Goals", "goals", 0.03),
     ],
   },
   AMF: {
-    id: "AMF", name: "Attacking Midfielder", grupo: "Mediapuntas", stats: tpl([
-      ["of_toques_area_rival_p90", "Touches opp. box", "touchesInOppBox"],
-      ["of_toques_p90", "Touches", "touches"],
-      GOALS,
-      ["of_asistencia_gol_p90", "Assists", "goalAssist"],
-      XG,
-      ["of_grandes_ocasiones_creadas_p90", "Big chances created", "bigChanceCreated"],
-      ["of_regates_p90", "Dribbles won", "wonContest"],
-      ["of_xA_p90", "xA", "expectedAssists"],
-    ], [XCA, G_XG]),
+    id: "AMF", name: "Attacking Midfielder", grupo: "Mediapuntas", stats: [
+      s("of_toques_area_rival_p90", "Touches opp. box", "touchesInOppBox", 0.13),
+      s("of_goles_p90", "Goals", "goals", 0.12),
+      s("of_pases_ultimo_tercio_p90", "Final third passes", "successfulFinalThirdPasses", 0.11),
+      s("of_asistencia_gol_p90", "Assists", "goalAssist", 0.11),
+      s("of_xG_p90", "xG", "expectedGoals", 0.10),
+      s("of_entradas_area_p90", "Box entries", "penAreaEntries", 0.09),
+      s("of_regates_p90", "Dribbles won", "wonContest", 0.09),
+      s("of_xA_p90", "xA", "expectedAssists", 0.09),
+      s("of_conversion_pct", "Goal %", "goalConversionPct", 0.08, true),
+      s("of_tiros_puerta_pct", "Shots on target %", "shotsOnTargetPct", 0.08, true),
+    ],
   },
   W: {
     id: "W", name: "Winger", grupo: "Extremos", stats: [
-      s("of_goles_p90", "Goals", "goals", 0.16),
-      s("of_xG_p90", "xG", "expectedGoals", 0.14),
-      s("of_asistencia_gol_p90", "Assists", "goalAssist", 0.14),
-      s("of_regates_p90", "Dribbles won", "wonContest", 0.13),
-      s("of_xA_p90", "xA", "expectedAssists", 0.12),
-      s("of_grandes_ocasiones_creadas_p90", "Big chances created", "bigChanceCreated", 0.10),
-      s("of_centros_buenos_p90", "Accurate crosses", "accurateCross", 0.08),
-      s("of_entradas_area_p90", "Box entries", "penAreaEntries", 0.07),
-      s("of_goles_menos_xg_p90", "Goals − xG", "goals − expectedGoals", 0.06),
+      s("of_goles_p90", "Goals", "goals", 0.15),
+      s("of_asistencia_gol_p90", "Assists", "goalAssist", 0.13),
+      s("of_xG_p90", "xG", "expectedGoals", 0.12),
+      s("of_regates_p90", "Dribbles won", "wonContest", 0.12),
+      s("of_xA_p90", "xA", "expectedAssists", 0.11),
+      s("of_conversion_pct", "Goal %", "goalConversionPct", 0.09, true),
+      s("of_tiros_puerta_pct", "Shots on target %", "shotsOnTargetPct", 0.08, true),
+      s("of_toques_area_rival_p90", "Touches opp. box", "touchesInOppBox", 0.08),
+      s("of_centros_buenos_p90", "Accurate crosses", "accurateCross", 0.07),
+      s("of_entradas_area_p90", "Box entries", "penAreaEntries", 0.05),
     ],
   },
   CF: {
     id: "CF", name: "Centre-Forward", grupo: "Delanteros", stats: tpl([
       GOALS,
       XG,
+      ["of_conversion_pct", "Goal %", "goalConversionPct"],
+      ["of_tiros_puerta_pct", "Shots on target %", "shotsOnTargetPct"],
       ["of_asistencia_gol_p90", "Assists", "goalAssist"],
       ["of_xA_p90", "xA", "expectedAssists"],
-      ["of_tiros_puerta_area_p90", "Box shots on target", "attIboxTarget"],
       ["of_toques_area_rival_p90", "Touches opp. box", "touchesInOppBox"],
-      ["of_toques_p90", "Touches", "touches"],
       ["def_aereos_ganados_p90", "Aerials won", "aerialWon"],
     ], [G_XG]),
   },

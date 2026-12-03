@@ -73,7 +73,7 @@ export const StadiumPitch: React.FC<StadiumPitchProps> = ({
     if (!el) return;
     const counts = shape ? shape.split(",").map(Number) : [1];
     const n = Math.max(1, counts.length);
-    const maxPer = Math.max(1, ...counts);
+    const maxPer = Math.max(1, ...counts.map((c) => (c === 5 ? 4 : c)));
     const update = () => {
       if (!fit) setMinH(Math.round(el.clientWidth / ratio));
       const W = el.clientWidth - 2 * PAD;
@@ -105,19 +105,38 @@ export const StadiumPitch: React.FC<StadiumPitchProps> = ({
       <PitchMarkings horizontal={horizontal} />
       <div
         ref={contentRef}
-        className={`relative z-10 w-full flex-1 flex ${fit ? "min-h-0" : "gap-y-5"} ${layout.columns ? "flex-row" : "flex-col"} justify-around`}
-        style={{ padding: PAD, minHeight: fit ? undefined : minH }}
+        className={`relative z-10 w-full flex-1 flex ${fit ? "min-h-0" : "gap-y-5"} ${layout.columns ? "flex-row justify-around" : "flex-col justify-around"}`}
+        style={{
+          padding: PAD,
+          paddingRight: layout.columns && ordered.some((l) => l.length === 5) ? 44 : PAD,
+          minHeight: fit ? undefined : minH,
+        }}
       >
         <PitchScaleContext.Provider value={layout.scale}>
-          {ordered.map((line, i) => (
-            <div
-              key={i}
-              className={`flex items-center justify-around ${layout.columns ? "flex-col" : "flex-row flex-wrap gap-y-3"}`}
-              style={layout.columns ? undefined : { columnGap: SLOT_GAP }}
-            >
-              {line}
-            </div>
-          ))}
+          {ordered.map((line, i) => {
+            if (layout.columns && line.length === 5) {
+              return (
+                <div key={i} className="flex flex-row items-center gap-x-1.5">
+                  <div className="flex flex-col items-center justify-center">{line[2]}</div>
+                  <div className="flex flex-col items-center justify-around gap-y-1">
+                    {line[0]}
+                    {line[1]}
+                    {line[3]}
+                    {line[4]}
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <div
+                key={i}
+                className={`flex items-center justify-around ${layout.columns ? "flex-col" : "flex-row flex-wrap gap-y-3"}`}
+                style={layout.columns ? undefined : { columnGap: SLOT_GAP }}
+              >
+                {line}
+              </div>
+            );
+          })}
         </PitchScaleContext.Provider>
       </div>
     </div>

@@ -191,7 +191,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
               <img
                 src={flagUrl}
                 alt={player.country || "Country"}
-                className="w-[18px] h-[12px] object-cover border border-white/20 shrink-0"
+                className="w-[36px] h-[24px] object-cover border border-white/20 shrink-0"
               />
             )}
             <span>{player.country || "—"}</span>
@@ -205,7 +205,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
             <span className="font-mono text-[12px] font-bold">{primaryBadge.code}</span>
             <span className="text-[var(--text-muted)]">{primaryBadge.fullEn}</span>
             <span className="text-[var(--text-dim)]">·</span>
-            <EscudoEquipo teamId={player.teamId} badgeUrl={player.badgeUrl} name={player.teamName} size={22} />
+            <EscudoEquipo teamId={player.teamId} badgeUrl={player.badgeUrl} name={player.teamName} size={54} />
             <span className="font-semibold">{player.teamName || "Unattached"}</span>
             {player.leagueName && (
               <span className="text-[var(--text-muted)]">{player.leagueName}</span>

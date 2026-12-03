@@ -74,14 +74,23 @@ export async function GET(req: NextRequest) {
         .range(from, to)
     );
 
-    // 4. Latest OVR per player from season stats
+    // 4. Latest OVR per player (and team_id for national team rosters) from season stats
     const seasonRows = await fetchSeasonStatsRows(
       db,
-      "player_id, nota_global, minutes_played, seasons(start_date)",
+      "player_id, team_id, nota_global, minutes_played, seasons(start_date)",
       (q) => q.gt("nota_global", 0)
     );
     const ovrByPlayer = new Map<string, { sum: number; mins: number }>();
+    const seasonPlayersByTeam = new Map<string, Set<string>>();
     for (const r of seasonRows || []) {
+      if (r.team_id && r.player_id) {
+        let s = seasonPlayersByTeam.get(r.team_id);
+        if (!s) {
+          s = new Set<string>();
+          seasonPlayersByTeam.set(r.team_id, s);
+        }
+        s.add(r.player_id);
+      }
       const val = Number(r.nota_global);
       if (!Number.isFinite(val) || val <= 0) continue;
       const mins = Math.max(1, Number(r.minutes_played) || 0);
@@ -97,10 +106,19 @@ export async function GET(req: NextRequest) {
       if (t.name) teamByName.set(t.name.toLowerCase(), t.id);
     }
 
+    const playerValueById = new Map<string, number>();
+    const squadPlayersByTeam = new Map<string, Set<string>>();
     const squadAgg = new Map<string, { count: number; value: number; ovrSum: number; ovrCount: number }>();
     for (const p of players || []) {
+      playerValueById.set(p.id, Number(p.market_value) || 0);
       const tid = p.current_team_id || (p.fm_team_name ? teamByName.get(p.fm_team_name.toLowerCase()) : null);
       if (!tid) continue;
+      let s = squadPlayersByTeam.get(tid);
+      if (!s) {
+        s = new Set<string>();
+        squadPlayersByTeam.set(tid, s);
+      }
+      s.add(p.id);
       const agg = squadAgg.get(tid) || { count: 0, value: 0, ovrSum: 0, ovrCount: 0 };
       agg.count += 1;
       agg.value += Number(p.market_value) || 0;
@@ -157,26 +175,94 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const normLeagueName = (s?: string | null) =>
+      (s || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[’']/g, "'")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+
     // Match each competition to its domestic Soccerdonna/Ceroacero league (when available)
+    // and suppress duplicate wyscout-* competitions that mirror an already-matched Opta+SD league.
+    const domesticSdLeagues = sdLeagues.filter(
+      (l) => !NON_DOMESTIC_LEVELS.has(l.level || "") && (sdTeamsByCode.get(l.code)?.length || 0) > 0
+    );
     const sdLeagueByCompId = new Map<string, any>();
-    for (const comp of comps) {
-      const candidates = sdLeagues.filter(
+    const claimedSdCodes = new Set<string>();
+    const claimedOptaCompIds = new Set<string>();
+
+    const optaComps = comps.filter((c) => !String(c.id).startsWith("wyscout-"));
+    const wyscoutComps = comps.filter((c) => String(c.id).startsWith("wyscout-"));
+
+    // Pass 1: Exact normalized name + country match against Opta competitions
+    for (const comp of optaComps) {
+      const cName = normLeagueName(comp.name);
+      const cCountry = (comp.country || "").toLowerCase();
+      const match = domesticSdLeagues.find(
         (l) =>
-          l.opta_competition_id === comp.id &&
-          !NON_DOMESTIC_LEVELS.has(l.level || "") &&
-          (sdTeamsByCode.get(l.code)?.length || 0) > 0
+          !claimedSdCodes.has(l.code) &&
+          normLeagueName(l.name) === cName &&
+          (!cCountry || !l.country || l.country.toLowerCase() === cCountry)
       );
-      if (candidates.length === 0) continue;
-      const compNorm = (comp.name || "").toLowerCase();
-      candidates.sort((a, b) => {
-        const aExact = (a.name || "").toLowerCase() === compNorm ? 1 : 0;
-        const bExact = (b.name || "").toLowerCase() === compNorm ? 1 : 0;
-        if (aExact !== bExact) return bExact - aExact;
-        const aTier1 = a.level === "Tier 1" ? 1 : 0;
-        const bTier1 = b.level === "Tier 1" ? 1 : 0;
-        return bTier1 - aTier1;
-      });
-      sdLeagueByCompId.set(comp.id, candidates[0]);
+      if (match) {
+        sdLeagueByCompId.set(comp.id, match);
+        claimedSdCodes.add(match.code);
+        claimedOptaCompIds.add(comp.id);
+      }
+    }
+
+    // Pass 2: Match remaining domestic sd_leagues to Opta competitions by opta_competition_id (preferring Tier 1)
+    const remainingForOpta = [...domesticSdLeagues]
+      .filter((l) => !claimedSdCodes.has(l.code) && l.opta_competition_id)
+      .sort((a, b) => (a.level === "Tier 1" ? 0 : 1) - (b.level === "Tier 1" ? 0 : 1));
+    for (const l of remainingForOpta) {
+      const comp = compById.get(l.opta_competition_id);
+      if (comp && !String(comp.id).startsWith("wyscout-") && !sdLeagueByCompId.has(comp.id)) {
+        sdLeagueByCompId.set(comp.id, l);
+        claimedSdCodes.add(l.code);
+        claimedOptaCompIds.add(comp.id);
+      }
+    }
+
+    // Pass 3: Match remaining domestic sd_leagues (e.g. Tier 2 like ENG2, SWP2, NOR2, or BRA1/ISL1) to wyscout-* comps by name+country
+    for (const comp of wyscoutComps) {
+      const cName = normLeagueName(comp.name);
+      const cCountry = (comp.country || "").toLowerCase();
+      const match = domesticSdLeagues.find(
+        (l) =>
+          !claimedSdCodes.has(l.code) &&
+          normLeagueName(l.name) === cName &&
+          (!cCountry || !l.country || l.country.toLowerCase() === cCountry)
+      );
+      if (match) {
+        sdLeagueByCompId.set(comp.id, match);
+        claimedSdCodes.add(match.code);
+      }
+    }
+
+    // Identify duplicate wyscout-* competitions whose Soccerdonna league (by name or opta_competition_id) is already claimed
+    const duplicateCompIds = new Set<string>();
+    for (const comp of comps) {
+      if (!String(comp.id).startsWith("wyscout-") || sdLeagueByCompId.has(comp.id)) continue;
+      const cName = normLeagueName(comp.name);
+      const cCountry = (comp.country || "").toLowerCase();
+      const mirrorsClaimedSd = domesticSdLeagues.some(
+        (l) =>
+          claimedSdCodes.has(l.code) &&
+          normLeagueName(l.name) === cName &&
+          (!cCountry || !l.country || l.country.toLowerCase() === cCountry)
+      );
+      const mirrorsOptaComp = comps.some(
+        (other) =>
+          !String(other.id).startsWith("wyscout-") &&
+          normLeagueName(other.name) === cName &&
+          (!cCountry || !other.country || other.country.toLowerCase() === cCountry)
+      );
+      if (mirrorsClaimedSd || mirrorsOptaComp) {
+        duplicateCompIds.add(comp.id);
+      }
     }
 
     type ClubEntry = {
@@ -203,6 +289,7 @@ export async function GET(req: NextRequest) {
     const seenClubKey = new Set<string>();
 
     for (const comp of comps) {
+      if (duplicateCompIds.has(comp.id)) continue;
       const sdLeague = sdLeagueByCompId.get(comp.id);
       if (sdLeague) {
         const sdTeams = sdTeamsByCode.get(sdLeague.code) || [];
@@ -240,11 +327,11 @@ export async function GET(req: NextRequest) {
             id: t.id,
             name: t.name,
             shortName: t.short_name || optaWithRating?.short_name || null,
-            country: t.country || comp.country || null,
+            country: t.country || sdLeague.country || comp.country || null,
             badgeUrl: t.badge_url || optaWithRating?.badge_url || null,
             competitionId: comp.id,
             leagueId: comp.id,
-            leagueName: comp.name,
+            leagueName: sdLeague.name || comp.name,
             leagueTier: comp.tier || null,
             tier: t.tier || optaWithTier?.tier || null,
             tierUpdatedBy: t.tier_updated_by || optaWithTier?.tier_updated_by || null,
@@ -270,6 +357,12 @@ export async function GET(req: NextRequest) {
       }
 
       // Leagues not on Soccerdonna (international cups, friendlies, NCAA, etc.): use Opta / Wyscout teams
+      const NATIONAL_LEVELS = new Set(["National team", "Youth national team", "National team qualifiers", "National team friendlies"]);
+      const isNationalComp =
+        sdLeagues.some((l) => l.opta_competition_id === comp.id && NATIONAL_LEVELS.has(l.level || "")) ||
+        comp.country === "World" ||
+        /friendlies|world cup|africa cup|qualifiers/i.test(comp.name || "");
+
       const compTeams = optaByComp.get(comp.id) || [];
       for (const t of compTeams) {
         const normName = (t.name || "").trim().toLowerCase();
@@ -277,7 +370,25 @@ export async function GET(req: NextRequest) {
         if (seenClubKey.has(dedupKey)) continue;
         seenClubKey.add(dedupKey);
 
-        const agg = squadAgg.get(t.id);
+        let agg = squadAgg.get(t.id);
+        if (isNationalComp) {
+          const allPids = new Set<string>(Array.from(squadPlayersByTeam.get(t.id) || []));
+          for (const pid of Array.from(seasonPlayersByTeam.get(t.id) || [])) allPids.add(pid);
+          if (allPids.size > (agg?.count || 0)) {
+            let value = 0;
+            let ovrSum = 0;
+            let ovrCount = 0;
+            for (const pid of Array.from(allPids)) {
+              value += playerValueById.get(pid) || 0;
+              const ovr = ovrByPlayer.get(pid);
+              if (ovr && ovr.mins > 0) {
+                ovrSum += ovr.sum / ovr.mins;
+                ovrCount += 1;
+              }
+            }
+            agg = { count: allPids.size, value, ovrSum, ovrCount };
+          }
+        }
         clubList.push({
           id: t.id,
           name: t.name,
@@ -305,17 +416,21 @@ export async function GET(req: NextRequest) {
     }
 
     const leagueList = comps
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        country: c.country || null,
-        logoUrl: c.logo_url || null,
-        tier: c.tier || null,
-        tierUpdatedBy: c.tier_updated_by || null,
-        tierUpdatedAt: c.tier_updated_at || null,
-        clubCount: clubsPerLeague.get(c.id) || 0,
-        editable: true,
-      }))
+      .filter((c) => !duplicateCompIds.has(c.id))
+      .map((c) => {
+        const sdL = sdLeagueByCompId.get(c.id);
+        return {
+          id: c.id,
+          name: sdL?.name || c.name,
+          country: sdL?.country || c.country || null,
+          logoUrl: sdL?.logo_url || c.logo_url || null,
+          tier: c.tier || null,
+          tierUpdatedBy: c.tier_updated_by || null,
+          tierUpdatedAt: c.tier_updated_at || null,
+          clubCount: clubsPerLeague.get(c.id) || 0,
+          editable: true,
+        };
+      })
       .filter((l) => l.clubCount > 0 || l.tier != null);
 
     // Sort leagues by Tier (L1..L5, then unset), then Country alphabetically (international/none last), then Name

@@ -432,7 +432,7 @@ export default function ClubsPage() {
                         onClick={(e) => e.stopPropagation()}
                         className="inline-flex items-center gap-2.5 text-[var(--text)] hover:underline"
                       >
-                        <EscudoEquipo teamId={c.id} badgeUrl={c.badgeUrl} name={c.name} size={20} />
+                        <EscudoEquipo teamId={c.id} badgeUrl={c.badgeUrl} name={c.name} size={36} />
                         <span className="font-semibold">{c.name}</span>
                         {(cFlag || c.leagueName) && (
                           <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-[var(--text-dim)]">

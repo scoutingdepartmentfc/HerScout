@@ -122,7 +122,7 @@ export async function GET(
         current_league_name,
         current_league_logo_url,
         updated_at,
-        teams ( id, name, badge_url, league_name, league_logo_url )
+        teams ( id, name, badge_url, league_name, league_logo_url, sd_team_id, sd_name )
       `)
       .eq("id", playerId)
       .single();
@@ -133,7 +133,7 @@ export async function GET(
         *,
         seasons ( name, start_date, end_date, is_active ),
         competitions ( name, logo_url, country ),
-        teams ( id, name, badge_url, league_name, league_logo_url )
+        teams ( id, name, badge_url, league_name, league_logo_url, sd_team_id, sd_name )
       `)
       .eq("player_id", playerId)
       .order("updated_at", { ascending: false });

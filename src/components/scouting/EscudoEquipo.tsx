@@ -68,7 +68,7 @@ export const EscudoEquipo: React.FC<{
   return (
     <span
       onClick={openClub}
-      style={{ width: size, height: size, padding: Math.max(1, Math.round(size * 0.12)) }}
+      style={{ width: size, height: size, padding: Math.max(1, Math.round(size * 0.04)) }}
       className={`inline-flex items-center justify-center rounded-full bg-white shrink-0 overflow-hidden ring-1 ring-black/10 ${teamId ? "cursor-pointer hover:ring-2 hover:ring-white/60" : ""} ${className}`}
       title={name}
     >

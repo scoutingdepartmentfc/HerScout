@@ -83,7 +83,20 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const allTeamIds = Array.from(
       new Set<string>([clubId, ...linkedOptas.map((t: any) => t.id), ...aliasMatches.map((t: any) => t.id)])
     );
+    const isNationalTeam =
+      comp?.country === "World" ||
+      team.country === "World" ||
+      /friendlies|world cup|africa cup|qualifiers/i.test(comp?.name || team.league_name || "");
+
+    const { data: seasonTeamPlayers } = isNationalTeam
+      ? await db.from("player_season_stats").select("player_id").eq("team_id", clubId)
+      : { data: [] };
+    const extraNationalIds = Array.from(new Set<string>((seasonTeamPlayers || []).map((r: any) => r.player_id).filter(Boolean)));
+
     const orParts = [`current_team_id.in.(${allTeamIds.join(",")})`];
+    if (extraNationalIds.length > 0) {
+      orParts.push(`id.in.(${extraNationalIds.join(",")})`);
+    }
     if (team.name) {
       orParts.push(`fm_team_name.eq."${String(team.name).replace(/"/g, '\\"')}"`);
     }

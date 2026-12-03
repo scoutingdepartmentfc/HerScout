@@ -35,7 +35,22 @@ type BaseData = {
   // Players without a current club: club of their latest match, only if played in the last 3 months
   recentTeamByPlayer: Map<string, { id: string; name: string; badge_url: string | null }>;
   // Teams master from teams table for unambiguous team -> league mapping
-  teamsMaster: { id: string; name: string; badgeUrl?: string | null; leagueName?: string }[];
+  teamsMaster: {
+    id: string;
+    name: string;
+    badgeUrl?: string | null;
+    leagueName?: string | null;
+    sdLeagueCode?: string | null;
+    sdTeamId?: string | null;
+  }[];
+  sdLeagues: {
+    code: string;
+    name: string;
+    country: string | null;
+    level: string | null;
+    logoUrl: string | null;
+    optaCompetitionId: string | null;
+  }[];
 };
 
 const RECENT_CLUB_MONTHS = 3;
@@ -226,10 +241,10 @@ async function loadBaseData(db: any): Promise<BaseData> {
 
     const [rows, sdLRes, trendsRes, allPlayers, teamsRes] = await Promise.all([
       fetchSeasonStatsRows(db, STATS_SELECT, onlyWithFicha),
-      db.from("sd_leagues").select("code, name, country, level"),
+      db.from("sd_leagues").select("code, name, country, level, logo_url, opta_competition_id, enabled"),
       fetchTrends(db).catch(() => ({ trendByPlayer: new Map(), last5ByPlayer: new Map() })),
       fetchAllPlayers(),
-      db.from("teams").select("id, name, badge_url, league_name").not("league_name", "is", null),
+      db.from("teams").select("id, name, badge_url, league_name, sd_league_code, sd_team_id"),
     ]);
     const { trendByPlayer, last5ByPlayer } = trendsRes;
 
@@ -260,9 +275,22 @@ async function loadBaseData(db: any): Promise<BaseData> {
       name: t.name,
       badgeUrl: t.badge_url || null,
       leagueName: t.league_name || null,
+      sdLeagueCode: t.sd_league_code || null,
+      sdTeamId: t.sd_team_id || null,
     }));
 
-    const data: BaseData = { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster };
+    const sdLeagues = (sdLRes?.data || [])
+      .filter((l: any) => l.enabled !== false)
+      .map((l: any) => ({
+        code: l.code,
+        name: l.name,
+        country: l.country || null,
+        level: l.level || null,
+        logoUrl: l.logo_url || null,
+        optaCompetitionId: l.opta_competition_id || null,
+      }));
+
+    const data: BaseData = { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues };
     baseCache = { timestamp: Date.now(), data };
     processedCache.clear();
     return data;
@@ -327,7 +355,35 @@ export async function GET(req: NextRequest) {
     if (cachedProcessed && cachedProcessed.timestamp === baseCache?.timestamp) {
       processed = cachedProcessed.value;
     } else {
-      const { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster } = base;
+      const { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues } = base;
+
+      const NON_DOMESTIC_LEVELS = new Set([
+        "International club cup",
+        "National team",
+        "Youth national team",
+        "National team qualifiers",
+        "National team friendlies",
+      ]);
+      const sdLeagueByCode = new Map(sdLeagues.map((l) => [l.code, l]));
+      const sdLeagueByOptaCompId = new Map<string, (typeof sdLeagues)[number]>();
+      for (const l of sdLeagues) {
+        if (!l.optaCompetitionId || NON_DOMESTIC_LEVELS.has(l.level || "")) continue;
+        const prev = sdLeagueByOptaCompId.get(l.optaCompetitionId);
+        if (!prev || (l.level === "Tier 1" && prev.level !== "Tier 1")) {
+          sdLeagueByOptaCompId.set(l.optaCompetitionId, l);
+        }
+      }
+      const sdTeamById = new Map<string, (typeof teamsMaster)[number]>();
+      for (const t of teamsMaster) {
+        if (t.id.startsWith("sd-")) sdTeamById.set(t.id, t);
+      }
+      const sdTeamByOptaId = new Map<string, (typeof teamsMaster)[number]>();
+      for (const t of teamsMaster) {
+        if (!t.id.startsWith("sd-") && t.sdTeamId) {
+          const sd = sdTeamById.get(t.sdTeamId);
+          if (sd) sdTeamByOptaId.set(t.id, sd);
+        }
+      }
 
       // Extract available season names from all rows for the filter dropdown
       const availableSeasons = Array.from(
@@ -362,7 +418,12 @@ export async function GET(req: NextRequest) {
             )
           );
           for (const r of playerRows) {
-            if (r.competitions?.name && isInternational(r.competition_id, r.competitions?.country) && !intlComps.has(r.competitions.name))
+            if (
+              r.competitions?.name &&
+              isInternational(r.competition_id, r.competitions?.country) &&
+              (season !== "all" || isCurrentSeason(r.seasons)) &&
+              !intlComps.has(r.competitions.name)
+            )
               intlComps.set(r.competitions.name, { name: r.competitions.name, logoUrl: r.competitions.logo_url || null });
           }
           const latestRow = [...playerRows].sort((a, b) =>
@@ -427,9 +488,12 @@ export async function GET(req: NextRequest) {
 
           // No current club (Soccerdonna / current_team_id): club of her latest match, only if within the last 3 months
           const fallbackTeam = !p.teams && !p.fm_team_name ? recentTeamByPlayer.get(p.id) || null : null;
-          const teamName = p.fm_team_name || p.teams?.name || NO_CLUB_DATA;
-          const hasClub = !!(p.fm_team_name || p.teams);
-          const leagueName = p.current_league_name || latestRow.competitions?.name || null;
+          const linkedSdClub = !p.fm_team_name && p.teams?.id ? sdTeamByOptaId.get(p.teams.id) || null : null;
+          const teamName = p.fm_team_name || linkedSdClub?.name || p.teams?.name || NO_CLUB_DATA;
+          const hasClub = !!(p.fm_team_name || linkedSdClub || p.teams);
+          const sdLeagueFromOpta = !p.current_league_name && latestRow.competition_id ? sdLeagueByOptaCompId.get(latestRow.competition_id) || null : null;
+          const leagueName = p.current_league_name || sdLeagueFromOpta?.name || latestRow.competitions?.name || null;
+          const isCurrentSeasonPlayer = season !== "all" || currentRows.length > 0 || Boolean(p.current_league_name);
           const sdLevel = p.sd_league_code ? leagueLevelByCode.get(p.sd_league_code) || null : null;
           const subPrio = leagueName ? getLeagueSubPriority(leagueName) : 4;
           const leagueTier = (() => {
@@ -475,11 +539,12 @@ export async function GET(req: NextRequest) {
             ),
             teamId: p.teams?.id || fallbackTeam?.id,
             teamName,
-            isSdClub: !!p.fm_team_name,
-            badgeUrl: (p.fm_team_name ? p.fm_team_badge_url : null) || p.teams?.badge_url || fallbackTeam?.badge_url,
+            isSdClub: !!(p.fm_team_name || linkedSdClub),
+            badgeUrl: (p.fm_team_name ? p.fm_team_badge_url : null) || linkedSdClub?.badgeUrl || p.teams?.badge_url || fallbackTeam?.badge_url,
             leagueName,
-            leagueLogoUrl: p.current_league_logo_url || p.teams?.league_logo_url || (leagueName === latestRow.competitions?.name ? latestRow.competitions?.logo_url : null),
+            leagueLogoUrl: p.current_league_logo_url || sdLeagueFromOpta?.logoUrl || p.teams?.league_logo_url || (leagueName === latestRow.competitions?.name ? latestRow.competitions?.logo_url : null),
             leagueCountry,
+            isCurrentSeasonPlayer,
             leagueTier,
             seasonName: season !== "all" ? season : playerRows.length > 1 ? `All seasons (${playerRows.length})` : playerRows[0]?.seasons?.name || null,
             competitions,
@@ -508,7 +573,8 @@ export async function GET(req: NextRequest) {
           ea?.pace != null && ea?.physicality != null
             ? Math.round(Number(ea.pace) * 0.45 + Number(ea.physicality) * 0.55)
             : ea?.pace != null ? Number(ea.pace) : ea?.physicality != null ? Number(ea.physicality) : null;
-        const teamName = p.fm_team_name || p.teams?.name || NO_CLUB_DATA;
+        const linkedSdClub = !p.fm_team_name && p.teams?.id ? sdTeamByOptaId.get(p.teams.id) || null : null;
+        const teamName = p.fm_team_name || linkedSdClub?.name || p.teams?.name || NO_CLUB_DATA;
         // With a Soccerdonna club, its league is Soccerdonna's: the Opta team's league would put a B-team player
         // who played some first-team matches (EDF Logroño B → Liga F) in the first team's league
         const leagueName = p.current_league_name || (p.fm_team_name ? null : p.teams?.league_name) || null;
@@ -541,11 +607,12 @@ export async function GET(req: NextRequest) {
           recentGoals: null,
           teamId: p.teams?.id,
           teamName,
-          isSdClub: !!p.fm_team_name,
-          badgeUrl: (p.fm_team_name ? p.fm_team_badge_url : null) || p.teams?.badge_url,
+          isSdClub: !!(p.fm_team_name || linkedSdClub),
+          badgeUrl: (p.fm_team_name ? p.fm_team_badge_url : null) || linkedSdClub?.badgeUrl || p.teams?.badge_url,
           leagueName,
           leagueLogoUrl: p.current_league_logo_url || p.teams?.league_logo_url,
           leagueCountry,
+          isCurrentSeasonPlayer: true,
           leagueTier: (() => {
             const lvl = (p.sd_league_code ? leagueLevelByCode.get(p.sd_league_code) || "" : "").toLowerCase();
             const subPrio = leagueName ? getLeagueSubPriority(leagueName) : 4;
@@ -569,13 +636,35 @@ export async function GET(req: NextRequest) {
         });
       }
 
-      // Available filter options extracted from all data and master teams
-      const teamsMap = new Map<string, { name: string; teamId?: string | null; badgeUrl?: string | null; leagueName?: string }>();
+      // Available filter options: prioritize Soccerdonna (sd_leagues / sd-* teams), then current-season non-Soccerdonna clubs & leagues
+      const teamsMap = new Map<string, { name: string; teamId?: string | null; badgeUrl?: string | null; leagueName?: string | null }>();
       const leaguesMap = new Map<string, { id: string; name: string; logoUrl?: string | null; country?: string | null }>();
 
+      // 1. Soccerdonna domestic leagues & clubs first
+      for (const l of sdLeagues) {
+        if (NON_DOMESTIC_LEVELS.has(l.level || "")) continue;
+        const lKey = leagueId(l.name, l.country);
+        if (!leaguesMap.has(lKey)) {
+          leaguesMap.set(lKey, { id: lKey, name: l.name, logoUrl: l.logoUrl || null, country: l.country || null });
+        }
+      }
+      for (const t of teamsMaster) {
+        if (!t.id.startsWith("sd-") || !t.sdLeagueCode) continue;
+        const sdLeague = sdLeagueByCode.get(t.sdLeagueCode);
+        if (!sdLeague || NON_DOMESTIC_LEVELS.has(sdLeague.level || "")) continue;
+        if (!teamsMap.has(t.name)) {
+          teamsMap.set(t.name, {
+            name: t.name,
+            teamId: t.id,
+            badgeUrl: t.badgeUrl || null,
+            leagueName: sdLeague.name || t.leagueName || null,
+          });
+        }
+      }
 
+      // 2. Remaining Soccerdonna players + current-season non-Soccerdonna clubs & leagues
       for (const p of list) {
-        if (p.isSdClub && p.teamName && !teamsMap.has(p.teamName)) {
+        if (p.teamName && p.teamName !== NO_CLUB_DATA && (p.isSdClub || p.isCurrentSeasonPlayer) && !teamsMap.has(p.teamName)) {
           teamsMap.set(p.teamName, {
             name: p.teamName,
             teamId: p.teamId || null,
@@ -584,7 +673,7 @@ export async function GET(req: NextRequest) {
           });
         }
         const lKey = leagueId(p.leagueName, p.leagueCountry);
-        if (p.leagueName && !leaguesMap.has(lKey)) {
+        if (p.leagueName && p.isCurrentSeasonPlayer && !leaguesMap.has(lKey)) {
           leaguesMap.set(lKey, {
             id: lKey,
             name: p.leagueName,

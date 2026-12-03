@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { StadiumPitch, EmptyPitchSlot, PitchScaleContext, usePitchScale } from "@/components/builder/StadiumPitch";
-import { PitchCard } from "@/components/builder/PitchCard";
+import { PitchCard, CardDisplayOptions, DEFAULT_CARD_DISPLAY } from "@/components/builder/PitchCard";
 import { scoreColor } from "@/lib/scorePalette";
 import { Bandera } from "@/components/scouting/Bandera";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
@@ -331,6 +331,7 @@ function BuilderContent() {
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [view, setView] = useState<ViewMode>("starters");
   const [zone, setZone] = useState<ZoneId>("all");
+  const [display, setDisplay] = useState<Required<CardDisplayOptions>>(DEFAULT_CARD_DISPLAY);
   const router = useRouter();
   const [myTeam, setMyTeam] = useState<MyTeam>({});
   const [isDirty, setIsDirty] = useState(false);
@@ -361,12 +362,19 @@ function BuilderContent() {
     setColors(readStore<Record<string, string>>(COLORS_STORAGE_KEY, {}));
     setTeamNote(readStore<string>(TEAM_NOTE_STORAGE_KEY, ""));
     setCurrentSaveId(readStore<string | null>(`${SAVES_STORAGE_KEY}.current`, null));
-    const ui = readStore<{ view?: ViewMode; zone?: ZoneId; filtersOpen?: boolean }>(UI_STORAGE_KEY, {});
+    const ui = readStore<{ view?: ViewMode; zone?: ZoneId; filtersOpen?: boolean; display?: CardDisplayOptions }>(UI_STORAGE_KEY, {});
     if (ui.view === "starters" || ui.view === "lists") setView(ui.view);
     if (ui.zone) setZone(ui.zone);
     if (ui.filtersOpen === false) setFiltersOpen(false);
+    if (ui.display) setDisplay({ ...DEFAULT_CARD_DISPLAY, ...ui.display });
     teamLoaded.current = true;
   }, []);
+  useEffect(() => {
+    if (teamLoaded.current) {
+      const prev = readStore<Record<string, any>>(UI_STORAGE_KEY, {});
+      writeStore(UI_STORAGE_KEY, { ...prev, display });
+    }
+  }, [display]);
   useEffect(() => {
     if (teamLoaded.current) writeStore(TEAM_STORAGE_KEY, myTeam);
   }, [myTeam]);
@@ -1138,12 +1146,13 @@ function BuilderContent() {
     };
     return view === "starters" ? (
       <EmptyPitchSlot key={role} w={STARTER_W} h={STARTER_H}>
-        <StarterSlot {...common} onEdit={() => setRoleDialog(role)} />
+        <StarterSlot {...common} display={display} onEdit={() => setRoleDialog(role)} />
       </EmptyPitchSlot>
     ) : (
       <EmptyPitchSlot key={role} w={LIST_W} h={LIST_H}>
         <RoleList
           {...common}
+          display={display}
           onMove={(id, i) => moveInRole(role, id, i)}
           onRemove={(id) => removeFromRole(role, id)}
           onReplace={(i) => setAddTarget({ role, replaceIndex: i })}
@@ -1283,6 +1292,43 @@ function BuilderContent() {
             {groupsInFormation.map((g) => (
               <ZoneButton key={g.id} on={shownZone === g.id} onClick={() => setZone(g.id)} label={g.short} color={g.color} title={g.label} />
             ))}
+          </div>
+        </ColumnSection>
+
+        <ColumnSection title="Display">
+          <div className="grid grid-cols-2 gap-1">
+            {([
+              ["showPhoto", "Photo"],
+              ["photoOnly", "Photo only"],
+              ["showRole", "Role"],
+              ["showCrest", "Crest"],
+              ["showClub", "Club"],
+              ["showAge", "Age"],
+              ["showStats", "Stats"],
+              ["lightMode", "Light"],
+            ] as [keyof Required<CardDisplayOptions>, string][]).map(([key, label]) => {
+              const on = Boolean(display[key]);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setDisplay((prev) => ({
+                      ...prev,
+                      [key]: !prev[key],
+                    }))
+                  }
+                  className={`h-7 px-2 rounded-lg text-[11px] font-bold border transition-colors ${
+                    on
+                      ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/50"
+                      : "bg-black/20 text-slate-400 border-white/10 hover:text-white hover:border-white/25"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </ColumnSection>
 
@@ -1787,7 +1833,7 @@ interface SlotProps {
 }
 
 /** Vista de titulares: la carta del nº 1 y, debajo, la posición con sus alternativas */
-function StarterSlot({ role, color, list, auto, notes, colors, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onEdit }: SlotProps & { onEdit: () => void }) {
+function StarterSlot({ role, color, list, auto, notes, colors, display, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onEdit }: SlotProps & { display?: CardDisplayOptions; onEdit: () => void }) {
   const scale = usePitchScale();
   const [over, setOver] = useState(false);
   const starter = list[0];
@@ -1805,11 +1851,11 @@ function StarterSlot({ role, color, list, auto, notes, colors, onOpenPlayer, onA
         const d = readTeamDrag(e);
         if (d) onDropPlayer(d.role, d.id, 0);
       }}
-      className="relative w-full h-full flex flex-col items-center justify-between"
+      className="relative w-full h-full flex flex-col items-center justify-center"
     >
       {starter ? (
         <div
-          className=" transition-shadow"
+          className="relative transition-shadow"
           style={
             over
               ? { boxShadow: `0 0 0 3px ${color}` }
@@ -1818,12 +1864,37 @@ function StarterSlot({ role, color, list, auto, notes, colors, onOpenPlayer, onA
                 : undefined
           }
         >
+          {display?.showRole !== false && !display?.photoOnly && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit();
+              }}
+              title={`${role}: open candidates`}
+              className="absolute -top-[9px] -left-[9px] z-30 px-2 py-[3px] rounded-full bg-black text-white border border-white/40 font-mono text-[9.5px] font-black tracking-wider uppercase leading-none shadow-[0_2px_8px_rgba(0,0,0,0.8)] hover:bg-white hover:text-black hover:border-white transition-colors"
+            >
+              {role}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit();
+            }}
+            title={`${role}: ${list.length}/${TEAM_SLOT_MAX} candidates`}
+            className="absolute -bottom-[10px] left-1/2 -translate-x-1/2 z-30 px-2 py-[2px] rounded-full bg-white text-black border border-black/20 font-mono text-[9.5px] font-black tabular-nums leading-none shadow-[0_2px_8px_rgba(0,0,0,0.65)] hover:bg-neutral-200 transition-colors"
+          >
+            {list.length}/{TEAM_SLOT_MAX}
+          </button>
           <PitchScaleContext.Provider value={1}>
             <PitchCard
               player={starter}
               assignedRole={role}
               note={notes[starter.id]}
               textScale={scale}
+              display={display}
               onClick={() => onOpenPlayer(starter)}
               onDragStart={(e) => {
                 e.dataTransfer.setData(TEAM_DRAG_TYPE, JSON.stringify({ role, id: starter.id }));
@@ -1843,38 +1914,23 @@ function StarterSlot({ role, color, list, auto, notes, colors, onOpenPlayer, onA
           <span className="text-[10px] leading-tight text-slate-400">{auto ? "No candidate matches these filters" : "Add player"}</span>
         </button>
       )}
-      <button
-        onClick={onEdit}
-        className="w-[128px] h-[26px] rounded-lg flex items-center gap-1 px-1.5 border backdrop-blur-sm hover:brightness-125 transition"
-        style={{ borderColor: `${color}77`, borderStyle: auto ? "dashed" : "solid", background: "rgba(4, 10, 20, 0.82)" }}
-        title={`${role}: order, notes, replace${auto ? " · follows the filters" : ""}`}
-      >
-        <span className="text-[10px] font-black" style={{ color }}>{role}</span>
-        <div className="flex-1 flex justify-center -space-x-1.5">
-          {list.slice(1, 5).map((p) => (
-            <Avatar key={p.id} p={p} size={16} />
-          ))}
-          {list.length > 5 && (
-            <span className="pl-2 text-[8px] font-bold text-slate-400 self-center">+{list.length - 5}</span>
-          )}
-        </div>
-        <span className="text-[9px] font-bold tabular-nums text-slate-400">{list.length}/{TEAM_SLOT_MAX}</span>
-        <ListOrdered className="w-3 h-3 text-slate-400" />
-      </button>
     </div>
   );
 }
 
 /** Vista de listas: las 10 de la posición, en orden (nº 1 = titular); se ven 5 y se desplaza para el resto */
 function RoleList({
-  role, color, list, auto, notes, colors, actionsAlways, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onMove, onRemove, onReplace, onReset,
+  role, color, list, auto, notes, colors, display, actionsAlways, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onMove, onRemove, onReplace, onReset,
 }: SlotProps & {
+  display?: CardDisplayOptions;
   actionsAlways?: boolean;
   onMove: (id: string, toIndex: number) => void;
   onRemove: (id: string) => void;
   onReplace: (index: number) => void;
   onReset: () => void;
 }) {
+  const opts = { ...DEFAULT_CARD_DISPLAY, ...display };
+  const isLight = Boolean(opts.lightMode);
   const [over, setOver] = useState(false);
   const full = list.length >= TEAM_SLOT_MAX;
   const drop = (e: React.DragEvent, index: number) => {
@@ -1894,21 +1950,30 @@ function RoleList({
       }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => drop(e, list.length)}
-      className="w-full h-full border flex overflow-hidden bg-[#131312] transition-colors shadow-[0_12px_32px_-6px_rgba(0,0,0,0.85)]"
+      className={`w-full h-full border flex overflow-hidden transition-colors shadow-[0_12px_32px_-6px_rgba(0,0,0,0.85)] ${
+        isLight ? "bg-[#F2F1EC] text-[#111110]" : "bg-[#131312]"
+      }`}
       style={{
-        borderColor: over ? "var(--text)" : "var(--panel-border)",
+        borderColor: over ? (isLight ? "#111110" : "var(--text)") : isLight ? "#CFCBC2" : "var(--panel-border)",
         borderStyle: auto ? "dashed" : "solid",
       }}
     >
       {/* Lateral: posición + auto / reset / añadir */}
-      <div className="w-8 shrink-0 flex flex-col items-center justify-between py-2 border-r border-[var(--rule)] bg-[#101010] select-none">
-        <span className="w-[3px] h-4 shrink-0" style={{ background: color }} />
-        <span
-          className="font-display text-[15px] font-extrabold uppercase tracking-wider text-[var(--text)]"
-          style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+      {opts.showRole && (
+        <div
+          className={`w-8 shrink-0 flex flex-col items-center justify-between py-2 border-r select-none ${
+            isLight ? "border-[#D6D3CA] bg-[#E7E5DF]" : "border-[var(--rule)] bg-[#101010]"
+          }`}
         >
-          {role}
-        </span>
+          <span className="w-[3px] h-4 shrink-0" style={{ background: color }} />
+          <span
+            className={`font-display text-[15px] font-extrabold uppercase tracking-wider ${
+              isLight ? "text-[#111110]" : "text-[var(--text)]"
+            }`}
+            style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+          >
+            {role}
+          </span>
 
         <div className="flex flex-col items-center gap-1.5 mt-auto">
           {auto ? (
@@ -1932,7 +1997,11 @@ function RoleList({
           {!full && (
             <button
               onClick={onAdd}
-              className="w-5 h-5 flex items-center justify-center text-[var(--text)] border border-[var(--rule-strong)] hover:border-[var(--text)]"
+              className={`w-5 h-5 flex items-center justify-center border ${
+                isLight
+                  ? "text-[#111110] border-[#B8B4AA] hover:border-[#111110]"
+                  : "text-[var(--text)] border-[var(--rule-strong)] hover:border-[var(--text)]"
+              }`}
               title="Add player"
             >
               <Plus className="w-3 h-3" />
@@ -1940,6 +2009,7 @@ function RoleList({
           )}
         </div>
       </div>
+      )}
 
       {/* Main Content: 10 rows, 5 visible (scroll) */}
       <div className="flex-1 flex flex-col min-w-0 p-1">
@@ -1966,10 +2036,15 @@ function RoleList({
                 }}
                 onDragOver={(e) => isTeamDrag(e) && e.preventDefault()}
                 onDrop={(e) => drop(e, i)}
-                className={`group relative shrink-0 flex items-stretch gap-2 pr-1.5 overflow-hidden cursor-grab active:cursor-grabbing transition-colors border ${i === 0
-                  ? "bg-[#1C1C1B] border-[var(--rule-strong)]"
-                  : "bg-[#151514] border-transparent hover:border-[var(--rule-strong)]"
-                  }`}
+                className={`group relative shrink-0 flex items-stretch gap-2 pr-1.5 overflow-hidden cursor-grab active:cursor-grabbing transition-colors border ${
+                  isLight
+                    ? i === 0
+                      ? "bg-white border-[#CFCBC2]"
+                      : "bg-[#F7F6F2] border-transparent hover:border-[#B8B4AA]"
+                    : i === 0
+                      ? "bg-[#1C1C1B] border-[var(--rule-strong)]"
+                      : "bg-[#151514] border-transparent hover:border-[var(--rule-strong)]"
+                }`}
                 style={{
                   height: LIST_ROW_H - 2,
                   ...(colors[p.id] ? { background: `${colors[p.id]}22`, boxShadow: `inset 3px 0 0 ${colors[p.id]}` } : {}),
@@ -1984,25 +2059,41 @@ function RoleList({
                     <>
                       {/* Posición en la lista */}
                       <span
-                        className={`w-5 self-center font-num text-[12px] font-bold tabular-nums text-center shrink-0 ${i === 0 ? "text-[var(--text)]" : "text-[var(--text-dim)]"}`}
+                        className={`w-5 self-center font-num text-[12px] font-bold tabular-nums text-center shrink-0 ${
+                          isLight
+                            ? i === 0 ? "text-[#111110]" : "text-[#666662]"
+                            : i === 0 ? "text-[var(--text)]" : "text-[var(--text-dim)]"
+                        }`}
                       >
                         {i + 1}
                       </span>
 
-                      {/* Cara grande, en blanco y negro */}
-                      <div className="relative w-[50px] shrink-0 overflow-hidden bg-[#1B1B1A] border-x border-[var(--rule)]">
-                        {p.photoUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={p.photoUrl}
-                            alt=""
-                            loading="lazy"
-                            className="absolute inset-0 w-full h-full object-cover object-top mono-photo scale-110 origin-top transition-transform duration-300 group-hover:scale-125"
-                          />
+                      {/* Foto o (si se quita la foto) Escudo / Dorsal */}
+                      <div
+                        className={`relative w-[50px] shrink-0 overflow-hidden border-x flex items-center justify-center ${
+                          isLight ? "bg-[#E4E2DC] border-[#D6D3CA]" : "bg-[#1B1B1A] border-[var(--rule)]"
+                        }`}
+                      >
+                        {opts.showPhoto || opts.photoOnly ? (
+                          p.photoUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={p.photoUrl}
+                              alt=""
+                              loading="lazy"
+                              className="absolute inset-0 w-full h-full object-cover object-top mono-photo scale-110 origin-top transition-transform duration-300 group-hover:scale-125"
+                            />
+                          ) : (
+                            <div className="absolute inset-0 flex items-end justify-center">
+                              <PlayerSilhouette className={`w-8 h-8 ${isLight ? "text-[#9A9890]" : "text-[var(--text-dim)]"}`} />
+                            </div>
+                          )
+                        ) : opts.showCrest ? (
+                          <EscudoEquipo teamId={p.teamId} badgeUrl={p.badgeUrl} name={p.teamName} size={42} />
                         ) : (
-                          <div className="absolute inset-0 flex items-end justify-center">
-                            <PlayerSilhouette className="w-8 h-8 text-[var(--text-dim)]" />
-                          </div>
+                          <span className={`font-num text-[16px] font-black tabular-nums ${isLight ? "text-[#111110]" : "text-white"}`}>
+                            {p.shirtNumber != null ? `#${p.shirtNumber}` : `#${i + 1}`}
+                          </span>
                         )}
                         <span className="absolute inset-x-0 top-0 h-[2px]" style={{ background: c }} />
                         {notes[p.id] && (
@@ -2021,26 +2112,50 @@ function RoleList({
                         className="min-w-0 flex-1 self-center text-left"
                         title={`${p.name}${p.teamName ? ` · ${p.teamName}` : ""}${notes[p.id] ? `\n\n${notes[p.id]}` : ""}`}
                       >
-                        <div className={`font-display ${sizeCls} font-extrabold uppercase leading-[1.05] tracking-wide truncate ${i === 0 ? "text-[var(--text)]" : "text-[var(--text)]/85"}`}>
+                        <div
+                          className={`font-display ${sizeCls} font-extrabold uppercase leading-[1.05] tracking-wide truncate ${
+                            isLight
+                              ? i === 0 ? "text-[#111110]" : "text-[#222220]"
+                              : i === 0 ? "text-[var(--text)]" : "text-[var(--text)]/85"
+                          }`}
+                        >
                           {disp}
                         </div>
-                        <div className="mt-1 flex items-center gap-1 min-w-0">
-                          {p.country && <Bandera country={p.country} size="xs" className="shrink-0" />}
-                          <EscudoEquipo teamId={p.teamId} badgeUrl={p.badgeUrl} name={p.teamName} size={12} />
-                          <span className="font-mono text-[9px] text-[var(--text-muted)] truncate">{p.teamName}</span>
-                          {p._age != null && <span className="font-mono text-[9px] text-[var(--text-dim)] shrink-0">· {p._age}y</span>}
-                        </div>
+                        {!opts.photoOnly && (opts.showCrest || opts.showClub || (opts.showAge && p._age != null)) && (
+                          <div className="mt-1 flex items-center gap-1 min-w-0">
+                            {p.country && <Bandera country={p.country} size="xs" className="shrink-0" />}
+                            {opts.showCrest && opts.showPhoto && (
+                              <EscudoEquipo teamId={p.teamId} badgeUrl={p.badgeUrl} name={p.teamName} size={14} />
+                            )}
+                            {opts.showClub && (
+                              <span
+                                className={`font-sans text-[9.5px] font-medium tracking-[-0.02em] truncate ${
+                                  isLight ? "text-[#444440]" : "text-[var(--text-muted)]"
+                                }`}
+                              >
+                                {p.teamName}
+                              </span>
+                            )}
+                            {opts.showAge && p._age != null && (
+                              <span className={`font-mono text-[9px] shrink-0 ${isLight ? "text-[#111110]" : "text-white"}`}>
+                                · {p._age}y
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </button>
 
                       {/* Nota global */}
-                      <div className="self-center shrink-0 w-[38px] flex flex-col items-end">
-                        <span className="font-num text-[18px] font-bold tabular-nums leading-none" style={{ color: c }}>
-                          {v ?? "—"}
-                        </span>
-                        <span className="mt-1.5 w-full h-[2px] bg-[var(--track)]">
-                          <span className="block h-full" style={{ width: `${v ?? 0}%`, background: c }} />
-                        </span>
-                      </div>
+                      {!opts.photoOnly && opts.showStats && (
+                        <div className="self-center shrink-0 w-[38px] flex flex-col items-end">
+                          <span className="font-num text-[18px] font-bold tabular-nums leading-none" style={{ color: c }}>
+                            {v ?? "—"}
+                          </span>
+                          <span className={`mt-1.5 w-full h-[2px] ${isLight ? "bg-[#CFCBC2]" : "bg-[var(--track)]"}`}>
+                            <span className="block h-full" style={{ width: `${v ?? 0}%`, background: c }} />
+                          </span>
+                        </div>
+                      )}
                     </>
                   );
                 })()}

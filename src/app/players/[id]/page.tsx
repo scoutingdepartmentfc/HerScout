@@ -21,7 +21,9 @@ import { UpcomingMatchesBlock } from "@/components/scouting/profile/UpcomingMatc
 import { StrengthsWeaknessesBlock } from "@/components/scouting/profile/StrengthsWeaknessesBlock";
 import { ScoutingHistoryBlock } from "@/components/scouting/profile/ScoutingHistoryBlock";
 import { FitToScreenCanvas, FitMode } from "@/components/scouting/profile/FitToScreenCanvas";
-import { competitionWeighted } from "@/lib/currentSeason";
+import { competitionWeighted, isCurrentSeason } from "@/lib/currentSeason";
+import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
+import { normalizeClubKey } from "@/lib/clubTiers";
 
 const translatePosition = (pos?: string | null) => {
   if (!pos) return "—";
@@ -114,12 +116,25 @@ export default function PlayerProfilePage() {
         setData(json);
         setIsInWatchlist(Boolean(json.isInWatchlist));
 
-        // Set default season name on initial load (active/latest season)
+        // Set default season name on initial load: prefer current domestic league season (e.g. 2026/2027 or 2026),
+        // never defaulting to a national-team tournament like "2026 Poland" when a domestic league exists.
         if (!selectedSeasonName) {
           const seasonsList: any[] = json.seasonStats || [];
-          const activeRow = seasonsList.find((s) => s.seasons?.is_active) || seasonsList[0];
-          if (activeRow?.seasons?.name) {
-            setSelectedSeasonName(activeRow.seasons.name);
+          const isIntlRow = (s: any) =>
+            Boolean(
+              (s.competition_id && INTERNATIONAL_IDS.has(s.competition_id)) ||
+              (s.competitions?.country && INTERNATIONAL_REGIONS.has(s.competitions.country)) ||
+              /world cup|friendlies|africa cup|qualifiers|champions league|libertadores|europa cup/i.test(
+                s.competitions?.name || ""
+              )
+            );
+          const preferred =
+            seasonsList.find((s) => isCurrentSeason(s.seasons) && !isIntlRow(s)) ||
+            seasonsList.find((s) => !isIntlRow(s)) ||
+            seasonsList.find((s) => isCurrentSeason(s.seasons)) ||
+            seasonsList[0];
+          if (preferred?.seasons?.name) {
+            setSelectedSeasonName(preferred.seasons.name);
           } else {
             setSelectedSeasonName("all");
           }
@@ -210,14 +225,16 @@ export default function PlayerProfilePage() {
     return seasonScopeRows.filter((s) => s.competition_id === selectedCompetition);
   }, [seasonScopeRows, selectedCompetition]);
 
-  // Header aggregated metrics
+  // Header aggregated metrics: Overall Score (nota media) always comes from all competitions of the current season
   const headerAgg = useMemo(() => {
     const rows = filteredHeaderRows;
     const matches = rows.reduce((n, r) => n + (Number(r.matches_played) || 0), 0);
     const minutes = rows.reduce((n, r) => n + (Number(r.minutes_played) || 0), 0);
     const goals = rows.reduce((n, r) => n + (Number(r.goals) || 0), 0);
     const assists = rows.reduce((n, r) => n + (Number(r.assists) || 0), 0);
-    const rated = rows.filter((r) => !r.sinNotas && r.nota_global != null);
+
+    const currentRated = seasonStats.filter((r) => isCurrentSeason(r.seasons) && !r.sinNotas && r.nota_global != null);
+    const rated = currentRated.length ? currentRated : rows.filter((r) => !r.sinNotas && r.nota_global != null);
     const overallScore = competitionWeighted(rated, "nota_global");
     const availNote = competitionWeighted(rated, "nota_disponibilidad");
 
@@ -233,7 +250,7 @@ export default function PlayerProfilePage() {
     const avgRating = ratingMin > 0 ? ratingSum / ratingMin : overallScore != null ? overallScore / 10 : null;
 
     return { matches, minutes, goals, assists, overallScore, avgRating, availNote };
-  }, [filteredHeaderRows]);
+  }, [filteredHeaderRows, seasonStats]);
 
   // Block 7: Season Stats rows by competition
   const seasonTableRows: SeasonCompRow[] = useMemo(() => {
@@ -302,15 +319,16 @@ export default function PlayerProfilePage() {
     >();
     for (const s of seasonStats) {
       const sName = s.seasons?.name || "Season";
-      const tName = s.teams?.name || data?.player?.teamName || "Club";
-      const tId = s.team_id || data?.player?.teamId || null;
-      const k = `${sName}|${tName}`;
+      const tName = s.teams?.sd_name || s.teams?.name || data?.player?.teamName || "Club";
+      const tId = s.teams?.sd_team_id || s.team_id || data?.player?.teamId || null;
+      const clubKey = normalizeClubKey(tName) || tName.toLowerCase();
+      const k = `${sName}|${clubKey}`;
       const mins = Number(s.minutes_played) || 0;
       const prev = grouped.get(k) || {
         key: k,
         seasonName: sName,
         teamId: tId,
-        teamName: tName,
+        teamName: s.teams?.name && !s.teams?.sd_name ? s.teams.name : tName,
         badgeUrl: s.teams?.badge_url || null,
         apps: 0,
         goals: 0,
@@ -320,6 +338,12 @@ export default function PlayerProfilePage() {
         rtW: 0,
         rtM: 0,
       };
+      if (!s.teams?.sd_name && s.teams?.name) {
+        prev.teamName = s.teams.name;
+      }
+      if (!prev.badgeUrl && s.teams?.badge_url) {
+        prev.badgeUrl = s.teams.badge_url;
+      }
       prev.apps += Number(s.matches_played) || 0;
       prev.goals += Number(s.goals) || 0;
       prev.assists += Number(s.assists) || 0;

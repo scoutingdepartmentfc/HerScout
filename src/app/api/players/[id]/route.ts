@@ -520,6 +520,7 @@ export async function GET(
       birthDate: p.birth_date,
       photoUrl: p.fotmob_photo_url || p.photoUrl || p.photo_url,
       primaryPosition: scrapedPrimary,
+      positionPending: !!o.position_pending,
       playedPositions: sortedPlayedPositions,
       positionsMap: posCounts,
       grupoDemarcacion: p.grupo_demarcacion,

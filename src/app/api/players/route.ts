@@ -526,6 +526,7 @@ export async function GET(req: NextRequest) {
             photoUrl: p.fotmob_photo_url || p.photo_url,
             position: mostPlayedPosition,
             grupoDemarcacion: (manualPos && p.grupo_demarcacion) || positionRow.grupo_demarcacion || p.grupo_demarcacion || "General",
+            positionPending: !!p.manual_overrides?.position_pending,
             perfil: positionRow.perfil || latestRow.perfil || null,
             shirtNumber: p.shirt_number,
             height: p.height,

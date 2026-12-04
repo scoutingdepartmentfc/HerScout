@@ -36,6 +36,7 @@ interface PlayerRow {
   birthDate?: string | null;
   position: string;
   grupoDemarcacion: string;
+  positionPending?: boolean;
   perfil?: string | null;
   shirtNumber?: number | string | null;
   height?: number;
@@ -1569,6 +1570,14 @@ const EDITABLE_POSITIONS = [
                             className="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded border border-transparent hover:border-[var(--rule-strong)] hover:bg-white/[0.04] transition-colors cursor-pointer"
                           >
                             <span className="font-mono text-[12px] font-bold text-[var(--text)] uppercase">{posCode}</span>
+                            {player.positionPending && (
+                              <span
+                                className="font-mono text-[9.5px] uppercase tracking-wide text-amber-300"
+                                title="Position changed by hand: her rating is recalculated in the next automatic data update"
+                              >
+                                Pending
+                              </span>
+                            )}
                             {player.perfil && (
                               <span className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
                                 {player.perfil}
@@ -2096,7 +2105,7 @@ const EDITABLE_POSITIONS = [
                   <span className="font-mono font-bold text-emerald-300">
                     {getPositionBadge(posEditModal.selectedPos).code}
                   </span>
-                  ? Her leagues are re-rated against players in that position and the position is kept on future data updates. The new rating can take a few minutes to appear.
+                  ? The position is saved now and kept on future data updates. Her rating is recalculated against players in that position in the next automatic data update (daily); until then she is marked as pending.
                 </div>
                 {posEditModal.error && (
                   <p className="text-xs text-red-400">{posEditModal.error}</p>
@@ -2132,7 +2141,7 @@ const EDITABLE_POSITIONS = [
                                   ...p,
                                   position: j.position,
                                   grupoDemarcacion: j.grupoDemarcacion,
-                                  notaGlobal: j.notaGlobal ?? p.notaGlobal,
+                                  positionPending: true,
                                 }
                               : p
                           )
@@ -2145,7 +2154,7 @@ const EDITABLE_POSITIONS = [
                       }
                     }}
                   >
-                    {posEditModal.saving ? "Recalculating rating..." : "Confirm change"}
+                    {posEditModal.saving ? "Saving..." : "Confirm change"}
                   </Button>
                 </div>
               </>

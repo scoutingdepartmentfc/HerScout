@@ -96,6 +96,7 @@ jobs:
           echo "▶ Pasos: $PASOS" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Tests del motor
+        id: tests
         if: steps.plan.outputs.pasos != 'partidos'
         run: python -m unittest discover -s tests/pipeline -t tests/pipeline
 
@@ -139,3 +140,8 @@ jobs:
           echo "▶ python -m pipeline.sd_ligas $CMD $ARGS"
           python -m pipeline.sd_ligas $CMD $ARGS
 
+      # Demarcaciones cambiadas a mano en /players (marcadas como pendientes): se recalculan todas de una vez, cada
+      # liga-temporada una sola vez. Corre aunque la descarga falle, pero no si fallan los tests del motor.
+      - name: Demarcaciones manuales pendientes
+        if: ${{ !cancelled() && steps.plan.outcome == 'success' && steps.tests.outcome != 'failure' }}
+        run: python -m pipeline.demarcacion_manual --pendientes

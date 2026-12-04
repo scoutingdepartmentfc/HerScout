@@ -204,6 +204,14 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
             <span className="text-[var(--text-dim)]">·</span>
             <span className="font-mono text-[12px] font-bold">{primaryBadge.code}</span>
             <span className="text-[var(--text-muted)]">{primaryBadge.fullEn}</span>
+            {player.positionPending && (
+              <span
+                className="font-mono text-[10.5px] uppercase tracking-wide text-amber-300 border border-amber-400/40 rounded px-1.5 py-0.5"
+                title="Position changed by hand: her rating is recalculated in the next automatic data update"
+              >
+                Position change pending
+              </span>
+            )}
             <span className="text-[var(--text-dim)]">·</span>
             <EscudoEquipo teamId={player.teamId} badgeUrl={player.badgeUrl} name={player.teamName} size={54} />
             <span className="font-semibold">{player.teamName || "Unattached"}</span>

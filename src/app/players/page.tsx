@@ -2096,7 +2096,7 @@ const EDITABLE_POSITIONS = [
                   <span className="font-mono font-bold text-emerald-300">
                     {getPositionBadge(posEditModal.selectedPos).code}
                   </span>
-                  ? Her leagues are re-rated against players in that position (it can take up to a minute for Opta leagues), and the position is kept on future data updates.
+                  ? Her leagues are re-rated against players in that position and the position is kept on future data updates. The new rating can take a few minutes to appear.
                 </div>
                 {posEditModal.error && (
                   <p className="text-xs text-red-400">{posEditModal.error}</p>

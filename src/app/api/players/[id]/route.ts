@@ -405,7 +405,8 @@ export async function GET(
 
     const { data: manual } = await db.from("players").select("manual_overrides").eq("id", playerId).maybeSingle();
     const o: Record<string, any> = manual?.manual_overrides || {};
-    const scrapedPrimary = sortedPlayedPositions[0] || p.primary_position || "Midfielder";
+    // Position fixed by hand in /players (manual_overrides.primary_position) wins over the matches played
+    const scrapedPrimary = o.primary_position || sortedPlayedPositions[0] || p.primary_position || "Midfielder";
 
     // Pick `perfiles` from the season_stats row that matches her most-used position (with most minutes),
     // instead of blindly taking the first row (which could be a cup/national-team cameo in another position).

@@ -197,6 +197,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
           fotmob_photo_url,
           primary_position,
           grupo_demarcacion,
+          manual_overrides,
           shirt_number,
           height,
           weight,
@@ -212,7 +213,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
     const onlyWithFicha = (q: any) => q.or(CON_FICHA, { referencedTable: "players" });
 
     // Season stats, sd_leagues, trends, players and teams all run in parallel
-    const PLAYER_FIELDS = `id, name, match_name, country, birth_date, photo_url, fotmob_photo_url, primary_position, grupo_demarcacion,
+    const PLAYER_FIELDS = `id, name, match_name, country, birth_date, photo_url, fotmob_photo_url, primary_position, grupo_demarcacion, manual_overrides,
       shirt_number, height, weight, preferred_foot, market_value, contract_expires,
       fm_team_name, fm_team_badge_url, current_league_name, current_league_logo_url, sd_league_code,
       teams:current_team_id ( id, name, badge_url, league_name, league_logo_url ),
@@ -448,6 +449,9 @@ export async function GET(req: NextRequest) {
               mostPlayedPosition = pos;
             }
           }
+          // Position fixed by hand in /players wins over the minutes played (until and after the engine re-rates her)
+          const manualPos: string | undefined = p.manual_overrides?.primary_position;
+          if (manualPos) mostPlayedPosition = manualPos;
           const positionRow =
             [...playerRows]
               .filter((r: any) => (r.demarcacion || p.primary_position) === mostPlayedPosition)
@@ -521,7 +525,7 @@ export async function GET(req: NextRequest) {
             birthDate: p.birth_date,
             photoUrl: p.fotmob_photo_url || p.photo_url,
             position: mostPlayedPosition,
-            grupoDemarcacion: positionRow.grupo_demarcacion || p.grupo_demarcacion || "General",
+            grupoDemarcacion: (manualPos && p.grupo_demarcacion) || positionRow.grupo_demarcacion || p.grupo_demarcacion || "General",
             perfil: positionRow.perfil || latestRow.perfil || null,
             shirtNumber: p.shirt_number,
             height: p.height,

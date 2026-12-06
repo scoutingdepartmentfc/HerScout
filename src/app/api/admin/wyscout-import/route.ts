@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { supabaseAdmin } from "@/lib/supabase";
 import { requireAdmin } from "@/lib/adminGuard";
+import { invalidatePlayersSnapshots } from "@/lib/playersSnapshot";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -174,6 +175,7 @@ export async function POST(req: NextRequest) {
             try {
               const summary = JSON.parse(lastJsonLine);
               (globalThis as { __herscoutPlayersCacheResetAt?: number }).__herscoutPlayersCacheResetAt = Date.now();
+              void invalidatePlayersSnapshots();
               send({ type: "done", summary });
             } catch {
               send({ type: "error", error: "Respuesta inválida del importador." });
@@ -216,6 +218,7 @@ export async function DELETE(req: NextRequest) {
     const { error } = await db.from("competitions").delete().eq("id", competitionId);
     if (error) throw error;
     (globalThis as { __herscoutPlayersCacheResetAt?: number }).__herscoutPlayersCacheResetAt = Date.now();
+    await invalidatePlayersSnapshots();
     return NextResponse.json({ ok: true });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

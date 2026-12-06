@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
   Award,
@@ -103,6 +103,10 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   onCreateReport,
 }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [player.photoUrl]);
 
   const primaryBadge = getPositionBadge(player.primaryPosition);
   const secondaryList: string[] = (player.otherPositions || [])

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { invalidatePlayersSnapshots } from "@/lib/playersSnapshot";
 
 export const runtime = "nodejs";
 
@@ -69,6 +70,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const g = globalThis as { __herscoutPlayersCacheResetAt?: number; __herscoutRadarCacheResetAt?: number };
   g.__herscoutPlayersCacheResetAt = Date.now();
   g.__herscoutRadarCacheResetAt = Date.now();
+  // ...and the stored list every instance reads (lib/playersSnapshot)
+  await invalidatePlayersSnapshots();
 
   return NextResponse.json({ ok: true, position, grupoDemarcacion: grupo, pending: true });
 }

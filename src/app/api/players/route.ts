@@ -10,6 +10,8 @@ import { isCurrentSeason, competitionWeighted } from "@/lib/currentSeason";
 import { getLeagueSubPriority } from "@/lib/leagueCountry";
 import { fetchSeasonStatsRows, perfilSelect } from "@/lib/seasonStatsRows";
 import { cdnCacheHeaders } from "@/lib/cdnCache";
+import { readPlayersSnapshot, writePlayersSnapshot } from "@/lib/playersSnapshot";
+import { encodeRows } from "@/lib/compactRows";
 
 /** Country shown for international competitions in the league filter (grouped apart from countries) */
 const INTERNATIONAL_COUNTRY = "Internacional";
@@ -23,6 +25,14 @@ const CON_FICHA = "sd_id.not.is.null,cz_id.not.is.null";
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes cache
 const TREND_FROM_DATE = "2026-08-01";
 const PAGE = 1000;
+// Formato compacto: textos que se repiten entre jugadoras (van una vez en un diccionario) y campos sin uso en /players
+const COMPACT_DICT_KEYS = [
+  "country", "position", "grupoDemarcacion", "perfil", "recentSeason", "teamId", "teamName", "badgeUrl",
+  "leagueName", "leagueLogoUrl", "leagueCountry", "leagueTier", "seasonName", "trend",
+];
+const COMPACT_OMIT = ["preferredFoot", "isSdClub", "isCurrentSeasonPlayer", "hasRatings", "contractDays"];
+// La primera construcción del listado (sin listado guardado) tarda ~15 s
+export const maxDuration = 60;
 
 type BaseData = {
   rows: any[];
@@ -93,7 +103,7 @@ type ProcessedSeason = {
 
 // In-memory caches: raw DB data + fully processed list per season.
 // Each request then only filters/sorts in memory.
-let baseCache: { timestamp: number; data: BaseData } | null = null;
+let baseCache: { timestamp: number; readStartedAt: number; data: BaseData } | null = null;
 let baseInflight: Promise<BaseData> | null = null;
 const processedCache = new Map<string, { timestamp: number; value: ProcessedSeason }>();
 const cacheResetStore = globalThis as { __herscoutPlayersCacheResetAt?: number };
@@ -165,6 +175,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
   if (baseInflight) return baseInflight;
 
   baseInflight = (async () => {
+    const readStartedAt = Date.now();
     const STATS_SELECT = `
         id,
         player_id,
@@ -296,7 +307,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
       }));
 
     const data: BaseData = { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues };
-    baseCache = { timestamp: Date.now(), data };
+    baseCache = { timestamp: Date.now(), readStartedAt, data };
     processedCache.clear();
     return data;
   })();
@@ -306,6 +317,402 @@ async function loadBaseData(db: any): Promise<BaseData> {
   } finally {
     baseInflight = null;
   }
+}
+
+/** Listado completo de una temporada ("all" = todas) con sus filtros: solo depende de los datos base. */
+function processSeason(base: BaseData, season: string): ProcessedSeason {
+  const { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues } = base;
+
+  const NON_DOMESTIC_LEVELS = new Set([
+    "International club cup",
+    "National team",
+    "Youth national team",
+    "National team qualifiers",
+    "National team friendlies",
+  ]);
+  const sdLeagueByCode = new Map(sdLeagues.map((l) => [l.code, l]));
+  const sdLeagueByOptaCompId = new Map<string, (typeof sdLeagues)[number]>();
+  for (const l of sdLeagues) {
+    if (!l.optaCompetitionId || NON_DOMESTIC_LEVELS.has(l.level || "")) continue;
+    const prev = sdLeagueByOptaCompId.get(l.optaCompetitionId);
+    if (!prev || (l.level === "Tier 1" && prev.level !== "Tier 1")) {
+      sdLeagueByOptaCompId.set(l.optaCompetitionId, l);
+    }
+  }
+  const sdTeamById = new Map<string, (typeof teamsMaster)[number]>();
+  for (const t of teamsMaster) {
+    if (t.id.startsWith("sd-")) sdTeamById.set(t.id, t);
+  }
+  const sdTeamByOptaId = new Map<string, (typeof teamsMaster)[number]>();
+  for (const t of teamsMaster) {
+    if (!t.id.startsWith("sd-") && t.sdTeamId) {
+      const sd = sdTeamById.get(t.sdTeamId);
+      if (sd) sdTeamByOptaId.set(t.id, sd);
+    }
+  }
+
+  // Extract available season names from all rows for the filter dropdown
+  const availableSeasons = Array.from(
+    new Set(rows.map((r: any) => r.seasons?.name).filter(Boolean))
+  ).sort().reverse();
+
+  // Group rows by player
+  const rowsByPlayer = new Map<string, any[]>();
+  for (const r of rows) {
+    if (!r.players || isRetired(r.players)) continue;
+    const arr = rowsByPlayer.get(r.player_id) || [];
+    arr.push(r);
+    rowsByPlayer.set(r.player_id, arr);
+  }
+
+  const list: any[] = [];
+
+  const intlComps = new Map<string, { name: string; logoUrl: string | null }>();
+  {
+    // Weighted average (by minutes) of every row in scope: all seasons, or every competition of one season
+    // (league + Champions League + cups add up)
+    Array.from(rowsByPlayer.entries()).forEach(([playerId, allRows]) => {
+      const playerRows = season === "all" ? allRows : allRows.filter((r: any) => r.seasons?.name === season);
+      if (!playerRows.length) return;
+      // International club competitions she played (filterable as their own "league")
+      const competitions = Array.from(
+        new Set<string>(
+          playerRows
+            .filter((r: any) => isInternational(r.competition_id, r.competitions?.country))
+            .map((r: any) => r.competitions?.name)
+            .filter(Boolean)
+        )
+      );
+      for (const r of playerRows) {
+        if (
+          r.competitions?.name &&
+          isInternational(r.competition_id, r.competitions?.country) &&
+          (season !== "all" || isCurrentSeason(r.seasons)) &&
+          !intlComps.has(r.competitions.name)
+        )
+          intlComps.set(r.competitions.name, { name: r.competitions.name, logoUrl: r.competitions.logo_url || null });
+      }
+      const latestRow = [...playerRows].sort((a, b) =>
+        String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")) ||
+        (b.minutes_played || 0) - (a.minutes_played || 0)
+      )[0];
+      const p = preferOptaClub(latestRow.players);
+
+      // Pick the position with the most minutes played across the rows in scope,
+      // matching the profile page's primaryPosition logic instead of using the single latest row.
+      const minutesByPos = new Map<string, number>();
+      for (const r of playerRows) {
+        const pos = r.demarcacion || p.primary_position;
+        if (!pos) continue;
+        minutesByPos.set(pos, (minutesByPos.get(pos) || 0) + (Number(r.minutes_played) || 0));
+      }
+      let mostPlayedPosition = latestRow.demarcacion || p.primary_position || "Centrocampista";
+      let bestPosMins = -1;
+      for (const [pos, mins] of Array.from(minutesByPos.entries())) {
+        if (mins > bestPosMins) {
+          bestPosMins = mins;
+          mostPlayedPosition = pos;
+        }
+      }
+      // Position fixed by hand in /players wins over the minutes played (until and after the engine re-rates her)
+      const manualPos: string | undefined = p.manual_overrides?.primary_position;
+      if (manualPos) mostPlayedPosition = manualPos;
+      const positionRow =
+        [...playerRows]
+          .filter((r: any) => (r.demarcacion || p.primary_position) === mostPlayedPosition)
+          .sort((a, b) => (b.perfil ? 1 : 0) - (a.perfil ? 1 : 0) || (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0))[0] ||
+        latestRow;
+
+      const ea = Array.isArray(p.player_ea_ratings) ? p.player_ea_ratings[0] : p.player_ea_ratings;
+      const notaFisico = (() => {
+        if (ea?.pace != null && ea?.physicality != null) {
+          return Math.round(Number(ea.pace) * 0.45 + Number(ea.physicality) * 0.55);
+        }
+        return ea?.pace != null ? Number(ea.pace) : ea?.physicality != null ? Number(ea.physicality) : null;
+      })();
+
+      // Calculate totals over all rows in scope, and keep ratings consistent on the evaluated scope
+      // (current season across competitions when season="all", or the selected season).
+      let totalMins = 0;
+      let totalMatches = 0;
+      for (const r of playerRows) {
+        totalMins += Number(r.minutes_played) || 0;
+        totalMatches += Number(r.matches_played) || 0;
+      }
+
+      // Most recent season in scope (all its competitions added up): matches, minutes and goals
+      // With every season in scope: the current season of each competition she plays (league + cups +
+      // international), whatever each one calls it ("2026" / "2026/2027"); otherwise the latest season's name
+      const recentSeason = latestRow.seasons?.name || null;
+      const currentRows = season === "all" ? playerRows.filter((r: any) => isCurrentSeason(r.seasons)) : [];
+      const recentRows = currentRows.length
+        ? currentRows
+        : playerRows.filter((r: any) => (r.seasons?.name || null) === recentSeason);
+      const recentSum = (k: string) => recentRows.reduce((n: number, r: any) => n + (Number(r[k]) || 0), 0);
+
+      const ratedRecent = recentRows.filter((r: any) => Number(r.nota_global) > 0);
+      const ratingRows = ratedRecent.length ? ratedRecent : playerRows.filter((r: any) => Number(r.nota_global) > 0);
+      const getScopeRating = (k: string) => competitionWeighted(ratingRows, k);
+      const latestNotaGlobal = getScopeRating("nota_global");
+
+      // No current club (Soccerdonna / current_team_id): club of her latest match, only if within the last 3 months
+      const fallbackTeam = !p.teams && !p.fm_team_name ? recentTeamByPlayer.get(p.id) || null : null;
+      const linkedSdClub = !p.fm_team_name && p.teams?.id ? sdTeamByOptaId.get(p.teams.id) || null : null;
+      const teamName = p.fm_team_name || linkedSdClub?.name || p.teams?.name || NO_CLUB_DATA;
+      const hasClub = !!(p.fm_team_name || linkedSdClub || p.teams);
+      const sdLeagueFromOpta = !p.current_league_name && latestRow.competition_id ? sdLeagueByOptaCompId.get(latestRow.competition_id) || null : null;
+      const leagueName = p.current_league_name || sdLeagueFromOpta?.name || latestRow.competitions?.name || null;
+      const isCurrentSeasonPlayer = season !== "all" || currentRows.length > 0 || Boolean(p.current_league_name);
+      const sdLevel = p.sd_league_code ? leagueLevelByCode.get(p.sd_league_code) || null : null;
+      const subPrio = leagueName ? getLeagueSubPriority(leagueName) : 4;
+      const leagueTier = (() => {
+        const lvl = (sdLevel || "").toLowerCase();
+        if (lvl.includes("1st") || lvl.includes("first") || subPrio === 1) return "1st";
+        if (lvl.includes("2nd") || lvl.includes("second") || subPrio === 3) return "2nd";
+        if (competitions.length > 0 && !leagueName) return "intl";
+        return "other";
+      })();
+      const leagueCountry =
+        (leagueName ? leagueCountryByName.get(leagueName.toLowerCase()) : null) ||
+        (leagueName && leagueName === latestRow.competitions?.name ? latestRow.competitions?.country : null) ||
+        (p.teams?.country && (!leagueName || p.teams?.league_name === leagueName) ? p.teams.country : null) ||
+        (p.sd_league_code ? leagueCountryByCode.get(p.sd_league_code) : null) ||
+        (p.teams?.league_name ? leagueCountryByName.get(p.teams.league_name.toLowerCase()) : null) ||
+        latestRow.competitions?.country ||
+        p.teams?.country ||
+        null;
+
+      list.push({
+        id: p.id,
+        name: p.name,
+        matchName: p.match_name || p.name,
+        country: p.country,
+        birthDate: p.birth_date,
+        photoUrl: p.fotmob_photo_url || p.photo_url,
+        position: mostPlayedPosition,
+        grupoDemarcacion: (manualPos && p.grupo_demarcacion) || positionRow.grupo_demarcacion || p.grupo_demarcacion || "General",
+        positionPending: !!p.manual_overrides?.position_pending,
+        perfil: positionRow.perfil || latestRow.perfil || null,
+        shirtNumber: p.shirt_number,
+        height: p.height,
+        weight: p.weight,
+        preferredFoot: p.preferred_foot,
+        marketValue: p.market_value,
+        contractUntil: p.contract_expires,
+        recentSeason,
+        recentMatches: recentSum("matches_played"),
+        recentMinutes: recentSum("minutes_played"),
+        // player_season_stats only stores goals per 90: goals = goals_p90 * minutes / 90 (exact after rounding)
+        recentGoals: recentRows.reduce(
+          (n: number, r: any) => n + Math.round(((Number(r.goals_p90) || 0) * (Number(r.minutes_played) || 0)) / 90),
+          0
+        ),
+        teamId: p.teams?.id || fallbackTeam?.id,
+        teamName,
+        isSdClub: !!(p.fm_team_name || linkedSdClub),
+        badgeUrl: (p.fm_team_name ? p.fm_team_badge_url : null) || linkedSdClub?.badgeUrl || p.teams?.badge_url || fallbackTeam?.badge_url,
+        leagueName,
+        leagueLogoUrl: p.current_league_logo_url || sdLeagueFromOpta?.logoUrl || p.teams?.league_logo_url || (leagueName === latestRow.competitions?.name ? latestRow.competitions?.logo_url : null),
+        leagueCountry,
+        isCurrentSeasonPlayer,
+        leagueTier,
+        seasonName: season !== "all" ? season : playerRows.length > 1 ? `All seasons (${playerRows.length})` : playerRows[0]?.seasons?.name || null,
+        competitions,
+        isAccumulated: playerRows.length > 1,
+        minutesPlayed: totalMins,
+        matchesPlayed: totalMatches,
+        notaGlobal: latestNotaGlobal,
+        notaAtaque: getScopeRating("nota_ataque"),
+        notaConstruccion: getScopeRating("nota_construccion"),
+        notaDefensa: getScopeRating("nota_defensa"),
+        notaBalonParado: getScopeRating("nota_balon_parado"),
+        notaDisponibilidad: getScopeRating("nota_disponibilidad"),
+        notaFisico,
+        hasRatings: true,
+        lowSample: isLowSample(totalMins, totalMatches),
+      });
+    });
+  }
+
+  // Players without season stats (e.g. leagues where Opta has no player data): listed without ratings
+  for (const p of allPlayers) {
+    if (rowsByPlayer.has(p.id) || isRetired(p)) continue;
+    preferOptaClub(p);
+    const ea = Array.isArray(p.player_ea_ratings) ? p.player_ea_ratings[0] : p.player_ea_ratings;
+    const notaFisico =
+      ea?.pace != null && ea?.physicality != null
+        ? Math.round(Number(ea.pace) * 0.45 + Number(ea.physicality) * 0.55)
+        : ea?.pace != null ? Number(ea.pace) : ea?.physicality != null ? Number(ea.physicality) : null;
+    const linkedSdClub = !p.fm_team_name && p.teams?.id ? sdTeamByOptaId.get(p.teams.id) || null : null;
+    const teamName = p.fm_team_name || linkedSdClub?.name || p.teams?.name || NO_CLUB_DATA;
+    // With a Soccerdonna club, its league is Soccerdonna's: the Opta team's league would put a B-team player
+    // who played some first-team matches (EDF Logroño B → Liga F) in the first team's league
+    const leagueName = p.current_league_name || (p.fm_team_name ? null : p.teams?.league_name) || null;
+    const leagueCountry =
+      (leagueName ? leagueCountryByName.get(leagueName.toLowerCase()) : null) ||
+      (p.teams?.country && (!leagueName || p.teams?.league_name === leagueName) ? p.teams.country : null) ||
+      (p.sd_league_code ? leagueCountryByCode.get(p.sd_league_code) : null) ||
+      (p.teams?.league_name ? leagueCountryByName.get(p.teams.league_name.toLowerCase()) : null) ||
+      p.teams?.country ||
+      null;
+
+    list.push({
+      id: p.id,
+      name: p.name,
+      matchName: p.match_name || p.name,
+      country: p.country,
+      birthDate: p.birth_date,
+      photoUrl: p.fotmob_photo_url || p.photo_url,
+      position: p.primary_position || "Centrocampista",
+      grupoDemarcacion: p.grupo_demarcacion || "General",
+      shirtNumber: p.shirt_number,
+      height: p.height,
+      weight: p.weight,
+      preferredFoot: p.preferred_foot,
+      marketValue: p.market_value,
+      contractUntil: p.contract_expires,
+      recentSeason: null,
+      recentMatches: null,
+      recentMinutes: null,
+      recentGoals: null,
+      teamId: p.teams?.id,
+      teamName,
+      isSdClub: !!(p.fm_team_name || linkedSdClub),
+      badgeUrl: (p.fm_team_name ? p.fm_team_badge_url : null) || linkedSdClub?.badgeUrl || p.teams?.badge_url,
+      leagueName,
+      leagueLogoUrl: p.current_league_logo_url || p.teams?.league_logo_url,
+      leagueCountry,
+      isCurrentSeasonPlayer: true,
+      leagueTier: (() => {
+        const lvl = (p.sd_league_code ? leagueLevelByCode.get(p.sd_league_code) || "" : "").toLowerCase();
+        const subPrio = leagueName ? getLeagueSubPriority(leagueName) : 4;
+        if (lvl.includes("1st") || lvl.includes("first") || subPrio === 1) return "1st";
+        if (lvl.includes("2nd") || lvl.includes("second") || subPrio === 3) return "2nd";
+        return "other";
+      })(),
+      seasonName: null,
+      competitions: [],
+      isAccumulated: false,
+      minutesPlayed: 0,
+      matchesPlayed: 0,
+      notaGlobal: null,
+      notaAtaque: null,
+      notaConstruccion: null,
+      notaDefensa: null,
+      notaBalonParado: null,
+      notaDisponibilidad: null,
+      notaFisico,
+      hasRatings: false,
+    });
+  }
+
+  // Available filter options: prioritize Soccerdonna (sd_leagues / sd-* teams), then current-season non-Soccerdonna clubs & leagues
+  const teamsMap = new Map<string, { name: string; teamId?: string | null; badgeUrl?: string | null; leagueName?: string | null }>();
+  const leaguesMap = new Map<string, { id: string; name: string; logoUrl?: string | null; country?: string | null }>();
+
+  // 1. Soccerdonna domestic leagues & clubs first
+  for (const l of sdLeagues) {
+    if (NON_DOMESTIC_LEVELS.has(l.level || "")) continue;
+    const lKey = leagueId(l.name, l.country);
+    if (!leaguesMap.has(lKey)) {
+      leaguesMap.set(lKey, { id: lKey, name: l.name, logoUrl: l.logoUrl || null, country: l.country || null });
+    }
+  }
+  for (const t of teamsMaster) {
+    if (!t.id.startsWith("sd-") || !t.sdLeagueCode) continue;
+    const sdLeague = sdLeagueByCode.get(t.sdLeagueCode);
+    if (!sdLeague || NON_DOMESTIC_LEVELS.has(sdLeague.level || "")) continue;
+    if (!teamsMap.has(t.name)) {
+      teamsMap.set(t.name, {
+        name: t.name,
+        teamId: t.id,
+        badgeUrl: t.badgeUrl || null,
+        leagueName: sdLeague.name || t.leagueName || null,
+      });
+    }
+  }
+
+  // 2. Remaining Soccerdonna players + current-season non-Soccerdonna clubs & leagues
+  for (const p of list) {
+    if (p.teamName && p.teamName !== NO_CLUB_DATA && (p.isSdClub || p.isCurrentSeasonPlayer) && !teamsMap.has(p.teamName)) {
+      teamsMap.set(p.teamName, {
+        name: p.teamName,
+        teamId: p.teamId || null,
+        badgeUrl: p.badgeUrl || null,
+        leagueName: p.leagueName,
+      });
+    }
+    const lKey = leagueId(p.leagueName, p.leagueCountry);
+    if (p.leagueName && p.isCurrentSeasonPlayer && !leaguesMap.has(lKey)) {
+      leaguesMap.set(lKey, {
+        id: lKey,
+        name: p.leagueName,
+        logoUrl: p.leagueLogoUrl || null,
+        country: p.leagueCountry || null,
+      });
+    }
+  }
+
+  for (const c of Array.from(intlComps.values())) {
+    if (!leaguesMap.has(c.name)) leaguesMap.set(c.name, { id: c.name, name: c.name, logoUrl: c.logoUrl, country: INTERNATIONAL_COUNTRY });
+  }
+
+  const availableTeamsList = Array.from(teamsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+  const availableLeaguesList = Array.from(leaguesMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+  const availableTeams = availableTeamsList.map((t) => t.name);
+  const availableLeagues = availableLeaguesList.map((l) => l.name);
+
+  for (const p of list) {
+    p.trend = trendByPlayer.get(p.id) ?? null;
+    p.last5Ratings = last5ByPlayer.get(p.id) ?? [];
+  }
+
+  return {
+    list,
+    filters: {
+      teams: availableTeams,
+      teamsDetailed: availableTeamsList,
+      leagues: availableLeagues,
+      leaguesDetailed: availableLeaguesList,
+      seasons: availableSeasons,
+    },
+  };
+}
+
+// Listado por temporada: memoria de la instancia → listado guardado en Storage → cálculo desde la base de datos
+const processedInflight = new Map<string, Promise<ProcessedSeason>>();
+
+async function getProcessed(db: any, season: string): Promise<ProcessedSeason> {
+  const resetAt = cacheResetStore.__herscoutPlayersCacheResetAt ?? 0;
+  const hit = processedCache.get(season);
+  if (hit && hit.timestamp >= resetAt && Date.now() - hit.timestamp < CACHE_TTL_MS) return hit.value;
+  const pending = processedInflight.get(season);
+  if (pending) return pending;
+
+  const job = (async () => {
+    const snap = await readPlayersSnapshot<ProcessedSeason>(season);
+    if (snap && snap.builtFrom >= resetAt) {
+      processedCache.set(season, { timestamp: Date.now(), value: snap.value });
+      return snap.value;
+    }
+    return buildAndStore(db, season);
+  })();
+  processedInflight.set(season, job);
+  try {
+    return await job;
+  } finally {
+    processedInflight.delete(season);
+  }
+}
+
+/** Calcula el listado desde la base de datos y lo deja guardado para las demás instancias. */
+async function buildAndStore(db: any, season: string): Promise<ProcessedSeason> {
+  const base = await loadBaseData(db);
+  const builtFrom = baseCache?.readStartedAt ?? Date.now();
+  const value = processSeason(base, season);
+  processedCache.set(season, { timestamp: Date.now(), value });
+  await writePlayersSnapshot(season, value, builtFrom);
+  return value;
 }
 
 export async function GET(req: NextRequest) {
@@ -335,6 +742,7 @@ export async function GET(req: NextRequest) {
   const order = url.searchParams.get("order") === "asc" ? "asc" : "desc";
   const limitParam = url.searchParams.get("limit");
   const limit = limitParam ? Math.max(1, Number(limitParam)) : null;
+  const compact = url.searchParams.get("format") === "compact";
 
   if (!supabaseAdmin) {
     return NextResponse.json({ players: [], filters: { teams: [], leagues: [], seasons: [] } });
@@ -354,370 +762,9 @@ export async function GET(req: NextRequest) {
     ];
 
     const now = Date.now();
-    const base = await loadBaseData(db);
-    const cachedProcessed = processedCache.get(season);
-    let processed: ProcessedSeason;
-    if (cachedProcessed && cachedProcessed.timestamp === baseCache?.timestamp) {
-      processed = cachedProcessed.value;
-    } else {
-      const { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues } = base;
-
-      const NON_DOMESTIC_LEVELS = new Set([
-        "International club cup",
-        "National team",
-        "Youth national team",
-        "National team qualifiers",
-        "National team friendlies",
-      ]);
-      const sdLeagueByCode = new Map(sdLeagues.map((l) => [l.code, l]));
-      const sdLeagueByOptaCompId = new Map<string, (typeof sdLeagues)[number]>();
-      for (const l of sdLeagues) {
-        if (!l.optaCompetitionId || NON_DOMESTIC_LEVELS.has(l.level || "")) continue;
-        const prev = sdLeagueByOptaCompId.get(l.optaCompetitionId);
-        if (!prev || (l.level === "Tier 1" && prev.level !== "Tier 1")) {
-          sdLeagueByOptaCompId.set(l.optaCompetitionId, l);
-        }
-      }
-      const sdTeamById = new Map<string, (typeof teamsMaster)[number]>();
-      for (const t of teamsMaster) {
-        if (t.id.startsWith("sd-")) sdTeamById.set(t.id, t);
-      }
-      const sdTeamByOptaId = new Map<string, (typeof teamsMaster)[number]>();
-      for (const t of teamsMaster) {
-        if (!t.id.startsWith("sd-") && t.sdTeamId) {
-          const sd = sdTeamById.get(t.sdTeamId);
-          if (sd) sdTeamByOptaId.set(t.id, sd);
-        }
-      }
-
-      // Extract available season names from all rows for the filter dropdown
-      const availableSeasons = Array.from(
-        new Set(rows.map((r: any) => r.seasons?.name).filter(Boolean))
-      ).sort().reverse();
-
-      // Group rows by player
-      const rowsByPlayer = new Map<string, any[]>();
-      for (const r of rows) {
-        if (!r.players || isRetired(r.players)) continue;
-        const arr = rowsByPlayer.get(r.player_id) || [];
-        arr.push(r);
-        rowsByPlayer.set(r.player_id, arr);
-      }
-
-      const list: any[] = [];
-
-      const intlComps = new Map<string, { name: string; logoUrl: string | null }>();
-      {
-        // Weighted average (by minutes) of every row in scope: all seasons, or every competition of one season
-        // (league + Champions League + cups add up)
-        Array.from(rowsByPlayer.entries()).forEach(([playerId, allRows]) => {
-          const playerRows = season === "all" ? allRows : allRows.filter((r: any) => r.seasons?.name === season);
-          if (!playerRows.length) return;
-          // International club competitions she played (filterable as their own "league")
-          const competitions = Array.from(
-            new Set<string>(
-              playerRows
-                .filter((r: any) => isInternational(r.competition_id, r.competitions?.country))
-                .map((r: any) => r.competitions?.name)
-                .filter(Boolean)
-            )
-          );
-          for (const r of playerRows) {
-            if (
-              r.competitions?.name &&
-              isInternational(r.competition_id, r.competitions?.country) &&
-              (season !== "all" || isCurrentSeason(r.seasons)) &&
-              !intlComps.has(r.competitions.name)
-            )
-              intlComps.set(r.competitions.name, { name: r.competitions.name, logoUrl: r.competitions.logo_url || null });
-          }
-          const latestRow = [...playerRows].sort((a, b) =>
-            String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")) ||
-            (b.minutes_played || 0) - (a.minutes_played || 0)
-          )[0];
-          const p = preferOptaClub(latestRow.players);
-
-          // Pick the position with the most minutes played across the rows in scope,
-          // matching the profile page's primaryPosition logic instead of using the single latest row.
-          const minutesByPos = new Map<string, number>();
-          for (const r of playerRows) {
-            const pos = r.demarcacion || p.primary_position;
-            if (!pos) continue;
-            minutesByPos.set(pos, (minutesByPos.get(pos) || 0) + (Number(r.minutes_played) || 0));
-          }
-          let mostPlayedPosition = latestRow.demarcacion || p.primary_position || "Centrocampista";
-          let bestPosMins = -1;
-          for (const [pos, mins] of Array.from(minutesByPos.entries())) {
-            if (mins > bestPosMins) {
-              bestPosMins = mins;
-              mostPlayedPosition = pos;
-            }
-          }
-          // Position fixed by hand in /players wins over the minutes played (until and after the engine re-rates her)
-          const manualPos: string | undefined = p.manual_overrides?.primary_position;
-          if (manualPos) mostPlayedPosition = manualPos;
-          const positionRow =
-            [...playerRows]
-              .filter((r: any) => (r.demarcacion || p.primary_position) === mostPlayedPosition)
-              .sort((a, b) => (b.perfil ? 1 : 0) - (a.perfil ? 1 : 0) || (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0))[0] ||
-            latestRow;
-
-          const ea = Array.isArray(p.player_ea_ratings) ? p.player_ea_ratings[0] : p.player_ea_ratings;
-          const notaFisico = (() => {
-            if (ea?.pace != null && ea?.physicality != null) {
-              return Math.round(Number(ea.pace) * 0.45 + Number(ea.physicality) * 0.55);
-            }
-            return ea?.pace != null ? Number(ea.pace) : ea?.physicality != null ? Number(ea.physicality) : null;
-          })();
-
-          // Calculate totals over all rows in scope, and keep ratings consistent on the evaluated scope
-          // (current season across competitions when season="all", or the selected season).
-          let totalMins = 0;
-          let totalMatches = 0;
-          for (const r of playerRows) {
-            totalMins += Number(r.minutes_played) || 0;
-            totalMatches += Number(r.matches_played) || 0;
-          }
-
-          // Most recent season in scope (all its competitions added up): matches, minutes and goals
-          // With every season in scope: the current season of each competition she plays (league + cups +
-          // international), whatever each one calls it ("2026" / "2026/2027"); otherwise the latest season's name
-          const recentSeason = latestRow.seasons?.name || null;
-          const currentRows = season === "all" ? playerRows.filter((r: any) => isCurrentSeason(r.seasons)) : [];
-          const recentRows = currentRows.length
-            ? currentRows
-            : playerRows.filter((r: any) => (r.seasons?.name || null) === recentSeason);
-          const recentSum = (k: string) => recentRows.reduce((n: number, r: any) => n + (Number(r[k]) || 0), 0);
-
-          const ratedRecent = recentRows.filter((r: any) => Number(r.nota_global) > 0);
-          const ratingRows = ratedRecent.length ? ratedRecent : playerRows.filter((r: any) => Number(r.nota_global) > 0);
-          const getScopeRating = (k: string) => competitionWeighted(ratingRows, k);
-          const latestNotaGlobal = getScopeRating("nota_global");
-
-          // No current club (Soccerdonna / current_team_id): club of her latest match, only if within the last 3 months
-          const fallbackTeam = !p.teams && !p.fm_team_name ? recentTeamByPlayer.get(p.id) || null : null;
-          const linkedSdClub = !p.fm_team_name && p.teams?.id ? sdTeamByOptaId.get(p.teams.id) || null : null;
-          const teamName = p.fm_team_name || linkedSdClub?.name || p.teams?.name || NO_CLUB_DATA;
-          const hasClub = !!(p.fm_team_name || linkedSdClub || p.teams);
-          const sdLeagueFromOpta = !p.current_league_name && latestRow.competition_id ? sdLeagueByOptaCompId.get(latestRow.competition_id) || null : null;
-          const leagueName = p.current_league_name || sdLeagueFromOpta?.name || latestRow.competitions?.name || null;
-          const isCurrentSeasonPlayer = season !== "all" || currentRows.length > 0 || Boolean(p.current_league_name);
-          const sdLevel = p.sd_league_code ? leagueLevelByCode.get(p.sd_league_code) || null : null;
-          const subPrio = leagueName ? getLeagueSubPriority(leagueName) : 4;
-          const leagueTier = (() => {
-            const lvl = (sdLevel || "").toLowerCase();
-            if (lvl.includes("1st") || lvl.includes("first") || subPrio === 1) return "1st";
-            if (lvl.includes("2nd") || lvl.includes("second") || subPrio === 3) return "2nd";
-            if (competitions.length > 0 && !leagueName) return "intl";
-            return "other";
-          })();
-          const leagueCountry =
-            (leagueName ? leagueCountryByName.get(leagueName.toLowerCase()) : null) ||
-            (leagueName && leagueName === latestRow.competitions?.name ? latestRow.competitions?.country : null) ||
-            (p.teams?.country && (!leagueName || p.teams?.league_name === leagueName) ? p.teams.country : null) ||
-            (p.sd_league_code ? leagueCountryByCode.get(p.sd_league_code) : null) ||
-            (p.teams?.league_name ? leagueCountryByName.get(p.teams.league_name.toLowerCase()) : null) ||
-            latestRow.competitions?.country ||
-            p.teams?.country ||
-            null;
-
-          list.push({
-            id: p.id,
-            name: p.name,
-            matchName: p.match_name || p.name,
-            country: p.country,
-            birthDate: p.birth_date,
-            photoUrl: p.fotmob_photo_url || p.photo_url,
-            position: mostPlayedPosition,
-            grupoDemarcacion: (manualPos && p.grupo_demarcacion) || positionRow.grupo_demarcacion || p.grupo_demarcacion || "General",
-            positionPending: !!p.manual_overrides?.position_pending,
-            perfil: positionRow.perfil || latestRow.perfil || null,
-            shirtNumber: p.shirt_number,
-            height: p.height,
-            weight: p.weight,
-            preferredFoot: p.preferred_foot,
-            marketValue: p.market_value,
-            contractUntil: p.contract_expires,
-            recentSeason,
-            recentMatches: recentSum("matches_played"),
-            recentMinutes: recentSum("minutes_played"),
-            // player_season_stats only stores goals per 90: goals = goals_p90 * minutes / 90 (exact after rounding)
-            recentGoals: recentRows.reduce(
-              (n: number, r: any) => n + Math.round(((Number(r.goals_p90) || 0) * (Number(r.minutes_played) || 0)) / 90),
-              0
-            ),
-            teamId: p.teams?.id || fallbackTeam?.id,
-            teamName,
-            isSdClub: !!(p.fm_team_name || linkedSdClub),
-            badgeUrl: (p.fm_team_name ? p.fm_team_badge_url : null) || linkedSdClub?.badgeUrl || p.teams?.badge_url || fallbackTeam?.badge_url,
-            leagueName,
-            leagueLogoUrl: p.current_league_logo_url || sdLeagueFromOpta?.logoUrl || p.teams?.league_logo_url || (leagueName === latestRow.competitions?.name ? latestRow.competitions?.logo_url : null),
-            leagueCountry,
-            isCurrentSeasonPlayer,
-            leagueTier,
-            seasonName: season !== "all" ? season : playerRows.length > 1 ? `All seasons (${playerRows.length})` : playerRows[0]?.seasons?.name || null,
-            competitions,
-            isAccumulated: playerRows.length > 1,
-            minutesPlayed: totalMins,
-            matchesPlayed: totalMatches,
-            notaGlobal: latestNotaGlobal,
-            notaAtaque: getScopeRating("nota_ataque"),
-            notaConstruccion: getScopeRating("nota_construccion"),
-            notaDefensa: getScopeRating("nota_defensa"),
-            notaBalonParado: getScopeRating("nota_balon_parado"),
-            notaDisponibilidad: getScopeRating("nota_disponibilidad"),
-            notaFisico,
-            hasRatings: true,
-            lowSample: isLowSample(totalMins, totalMatches),
-          });
-        });
-      }
-
-      // Players without season stats (e.g. leagues where Opta has no player data): listed without ratings
-      for (const p of allPlayers) {
-        if (rowsByPlayer.has(p.id) || isRetired(p)) continue;
-        preferOptaClub(p);
-        const ea = Array.isArray(p.player_ea_ratings) ? p.player_ea_ratings[0] : p.player_ea_ratings;
-        const notaFisico =
-          ea?.pace != null && ea?.physicality != null
-            ? Math.round(Number(ea.pace) * 0.45 + Number(ea.physicality) * 0.55)
-            : ea?.pace != null ? Number(ea.pace) : ea?.physicality != null ? Number(ea.physicality) : null;
-        const linkedSdClub = !p.fm_team_name && p.teams?.id ? sdTeamByOptaId.get(p.teams.id) || null : null;
-        const teamName = p.fm_team_name || linkedSdClub?.name || p.teams?.name || NO_CLUB_DATA;
-        // With a Soccerdonna club, its league is Soccerdonna's: the Opta team's league would put a B-team player
-        // who played some first-team matches (EDF Logroño B → Liga F) in the first team's league
-        const leagueName = p.current_league_name || (p.fm_team_name ? null : p.teams?.league_name) || null;
-        const leagueCountry =
-          (leagueName ? leagueCountryByName.get(leagueName.toLowerCase()) : null) ||
-          (p.teams?.country && (!leagueName || p.teams?.league_name === leagueName) ? p.teams.country : null) ||
-          (p.sd_league_code ? leagueCountryByCode.get(p.sd_league_code) : null) ||
-          (p.teams?.league_name ? leagueCountryByName.get(p.teams.league_name.toLowerCase()) : null) ||
-          p.teams?.country ||
-          null;
-
-        list.push({
-          id: p.id,
-          name: p.name,
-          matchName: p.match_name || p.name,
-          country: p.country,
-          birthDate: p.birth_date,
-          photoUrl: p.fotmob_photo_url || p.photo_url,
-          position: p.primary_position || "Centrocampista",
-          grupoDemarcacion: p.grupo_demarcacion || "General",
-          shirtNumber: p.shirt_number,
-          height: p.height,
-          weight: p.weight,
-          preferredFoot: p.preferred_foot,
-          marketValue: p.market_value,
-          contractUntil: p.contract_expires,
-          recentSeason: null,
-          recentMatches: null,
-          recentMinutes: null,
-          recentGoals: null,
-          teamId: p.teams?.id,
-          teamName,
-          isSdClub: !!(p.fm_team_name || linkedSdClub),
-          badgeUrl: (p.fm_team_name ? p.fm_team_badge_url : null) || linkedSdClub?.badgeUrl || p.teams?.badge_url,
-          leagueName,
-          leagueLogoUrl: p.current_league_logo_url || p.teams?.league_logo_url,
-          leagueCountry,
-          isCurrentSeasonPlayer: true,
-          leagueTier: (() => {
-            const lvl = (p.sd_league_code ? leagueLevelByCode.get(p.sd_league_code) || "" : "").toLowerCase();
-            const subPrio = leagueName ? getLeagueSubPriority(leagueName) : 4;
-            if (lvl.includes("1st") || lvl.includes("first") || subPrio === 1) return "1st";
-            if (lvl.includes("2nd") || lvl.includes("second") || subPrio === 3) return "2nd";
-            return "other";
-          })(),
-          seasonName: null,
-          competitions: [],
-          isAccumulated: false,
-          minutesPlayed: 0,
-          matchesPlayed: 0,
-          notaGlobal: null,
-          notaAtaque: null,
-          notaConstruccion: null,
-          notaDefensa: null,
-          notaBalonParado: null,
-          notaDisponibilidad: null,
-          notaFisico,
-          hasRatings: false,
-        });
-      }
-
-      // Available filter options: prioritize Soccerdonna (sd_leagues / sd-* teams), then current-season non-Soccerdonna clubs & leagues
-      const teamsMap = new Map<string, { name: string; teamId?: string | null; badgeUrl?: string | null; leagueName?: string | null }>();
-      const leaguesMap = new Map<string, { id: string; name: string; logoUrl?: string | null; country?: string | null }>();
-
-      // 1. Soccerdonna domestic leagues & clubs first
-      for (const l of sdLeagues) {
-        if (NON_DOMESTIC_LEVELS.has(l.level || "")) continue;
-        const lKey = leagueId(l.name, l.country);
-        if (!leaguesMap.has(lKey)) {
-          leaguesMap.set(lKey, { id: lKey, name: l.name, logoUrl: l.logoUrl || null, country: l.country || null });
-        }
-      }
-      for (const t of teamsMaster) {
-        if (!t.id.startsWith("sd-") || !t.sdLeagueCode) continue;
-        const sdLeague = sdLeagueByCode.get(t.sdLeagueCode);
-        if (!sdLeague || NON_DOMESTIC_LEVELS.has(sdLeague.level || "")) continue;
-        if (!teamsMap.has(t.name)) {
-          teamsMap.set(t.name, {
-            name: t.name,
-            teamId: t.id,
-            badgeUrl: t.badgeUrl || null,
-            leagueName: sdLeague.name || t.leagueName || null,
-          });
-        }
-      }
-
-      // 2. Remaining Soccerdonna players + current-season non-Soccerdonna clubs & leagues
-      for (const p of list) {
-        if (p.teamName && p.teamName !== NO_CLUB_DATA && (p.isSdClub || p.isCurrentSeasonPlayer) && !teamsMap.has(p.teamName)) {
-          teamsMap.set(p.teamName, {
-            name: p.teamName,
-            teamId: p.teamId || null,
-            badgeUrl: p.badgeUrl || null,
-            leagueName: p.leagueName,
-          });
-        }
-        const lKey = leagueId(p.leagueName, p.leagueCountry);
-        if (p.leagueName && p.isCurrentSeasonPlayer && !leaguesMap.has(lKey)) {
-          leaguesMap.set(lKey, {
-            id: lKey,
-            name: p.leagueName,
-            logoUrl: p.leagueLogoUrl || null,
-            country: p.leagueCountry || null,
-          });
-        }
-      }
-
-      for (const c of Array.from(intlComps.values())) {
-        if (!leaguesMap.has(c.name)) leaguesMap.set(c.name, { id: c.name, name: c.name, logoUrl: c.logoUrl, country: INTERNATIONAL_COUNTRY });
-      }
-
-      const availableTeamsList = Array.from(teamsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-      const availableLeaguesList = Array.from(leaguesMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-      const availableTeams = availableTeamsList.map((t) => t.name);
-      const availableLeagues = availableLeaguesList.map((l) => l.name);
-
-      for (const p of list) {
-        p.trend = trendByPlayer.get(p.id) ?? null;
-        p.last5Ratings = last5ByPlayer.get(p.id) ?? [];
-      }
-
-      processed = {
-        list,
-        filters: {
-          teams: availableTeams,
-          teamsDetailed: availableTeamsList,
-          leagues: availableLeagues,
-          leaguesDetailed: availableLeaguesList,
-          seasons: availableSeasons,
-        },
-      };
-      processedCache.set(season, { timestamp: baseCache?.timestamp ?? now, value: processed });
-    }
+    // ?rebuild=1 (lo usa /api/players/warm tras el pipeline): recalcular desde la base de datos y guardarlo
+    if (url.searchParams.get("rebuild") === "1") cacheResetStore.__herscoutPlayersCacheResetAt = now;
+    const processed = await getProcessed(db, season);
 
     const evaluatedPeriod = "TREND (LAST 3M)";
     let list = processed.list.slice();
@@ -831,8 +878,21 @@ export async function GET(req: NextRequest) {
       return order === "asc" ? valA - valB : valB - valA;
     });
 
+    const page = limit ? list.slice(0, limit) : list;
+    if (compact) {
+      // /players: mismo contenido en formato compacto (lib/compactRows), sin los campos que la página no usa
+      return NextResponse.json({
+        compact: encodeRows(page, COMPACT_DICT_KEYS, COMPACT_OMIT),
+        total: list.length,
+        evaluatedPeriod,
+        filters: processed.filters,
+      }, {
+        headers: cdnCacheHeaders(),
+      });
+    }
+
     return NextResponse.json({
-      players: limit ? list.slice(0, limit) : list,
+      players: page,
       total: list.length,
       evaluatedPeriod,
       filters: processed.filters,

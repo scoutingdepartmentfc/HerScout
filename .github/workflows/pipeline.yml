@@ -145,3 +145,25 @@ jobs:
       - name: Demarcaciones manuales pendientes
         if: ${{ !cancelled() && steps.plan.outcome == 'success' && steps.tests.outcome != 'failure' }}
         run: python -m pipeline.demarcacion_manual --pendientes
+
+      # El listado de jugadoras de la web se guarda ya calculado (Supabase Storage, src/lib/playersSnapshot.ts):
+      # con datos nuevos deja de valer. Si están los secretos APP_URL y PLAYERS_WARM_SECRET, además se
+      # recalcula ya, para que la primera visita no espere ~15 s.
+      - name: Refrescar listado de jugadoras de la web
+        if: ${{ !cancelled() && steps.plan.outcome == 'success' }}
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          PLAYERS_WARM_SECRET: ${{ secrets.PLAYERS_WARM_SECRET }}
+        run: |
+          NOW_MS=$(( $(date +%s) * 1000 ))
+          curl -sS -o /dev/null -w "Invalidar listado: HTTP %{http_code}\n" -X POST \
+            "$SUPABASE_URL/storage/v1/object/app-cache/players/_invalidated.json" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "x-upsert: true" -H "Content-Type: application/json" \
+            --data "{\"at\": $NOW_MS}" || true
+          if [ -n "$APP_URL" ] && [ -n "$PLAYERS_WARM_SECRET" ]; then
+            curl -sS -m 120 -X POST "${APP_URL%/}/api/players/warm" -H "x-warm-secret: $PLAYERS_WARM_SECRET" || true
+            echo
+          else
+            echo "Sin APP_URL / PLAYERS_WARM_SECRET: el listado se recalculará en la primera visita"
+          fi

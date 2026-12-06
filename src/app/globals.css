@@ -152,7 +152,7 @@ body {
   width: 124%;
   height: 120%;
   object-fit: cover;
-  object-position: center 45%;
+  object-position: center 60%;
   filter: grayscale(100%) contrast(1.15) brightness(0.42);
   animation: sp-stadium-cam 34s ease-in-out infinite alternate;
   will-change: transform;

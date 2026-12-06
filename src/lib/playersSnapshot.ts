@@ -1,0 +1,87 @@
+import { gunzipSync, gzipSync } from "node:zlib";
+import { supabaseAdmin } from "@/lib/supabase";
+
+/**
+ * Listado de jugadoras ya calculado, guardado comprimido en Supabase Storage.
+ *
+ * Construir el listado desde la base de datos cuesta ~15 s y decenas de consultas (egress). Cada instancia
+ * nueva de Vercel lo hacía de cero; ahora lo lee de un único archivo. Se rehace cuando:
+ *  - no existe o tiene más de SNAPSHOT_MAX_AGE_MS,
+ *  - alguien lo invalida (pipeline diario, cambio de demarcación, import de Wyscout): se escribe una marca con
+ *    la hora y vale solo un listado construido con datos leídos después de esa hora.
+ */
+const BUCKET = "app-cache";
+const DIR = "players";
+const MARKER = `${DIR}/_invalidated.json`;
+export const SNAPSHOT_MAX_AGE_MS = 26 * 60 * 60 * 1000;
+
+type Snapshot<T> = { builtFrom: number; season: string; value: T };
+
+const fileFor = (season: string) => `${DIR}/${encodeURIComponent(season).replace(/%/g, "_")}.json.gz`;
+
+async function downloadBytes(path: string): Promise<Buffer | null> {
+  const db = supabaseAdmin as any;
+  if (!db?.storage) return null;
+  const { data, error } = await db.storage.from(BUCKET).download(path);
+  if (error || !data) return null;
+  return Buffer.from(await data.arrayBuffer());
+}
+
+async function invalidatedAt(): Promise<number> {
+  const buf = await downloadBytes(MARKER);
+  if (!buf) return 0;
+  try {
+    return Number(JSON.parse(buf.toString("utf8")).at) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** El listado guardado de esa temporada, o null si no hay uno válido. Nunca lanza. */
+export async function readPlayersSnapshot<T>(season: string): Promise<{ value: T; builtFrom: number } | null> {
+  try {
+    const [buf, invAt] = await Promise.all([downloadBytes(fileFor(season)), invalidatedAt()]);
+    if (!buf) return null;
+    const snap = JSON.parse(gunzipSync(buf).toString("utf8")) as Snapshot<T>;
+    if (snap.season !== season || !snap.builtFrom) return null;
+    if (snap.builtFrom <= invAt || Date.now() - snap.builtFrom > SNAPSHOT_MAX_AGE_MS) return null;
+    return { value: snap.value, builtFrom: snap.builtFrom };
+  } catch (e) {
+    console.warn("[PLAYERS_SNAPSHOT] read failed:", e);
+    return null;
+  }
+}
+
+async function upload(path: string, body: Buffer, contentType: string) {
+  const db = supabaseAdmin as any;
+  const put = () => db.storage.from(BUCKET).upload(path, body, { contentType, upsert: true, cacheControl: "0" });
+  let { error } = await put();
+  if (error && /bucket not found|not found/i.test(error.message || "")) {
+    await db.storage.createBucket(BUCKET, { public: false });
+    ({ error } = await put());
+  }
+  if (error) throw error;
+}
+
+/**
+ * Guarda el listado. `builtFrom` = hora en que se leyeron los datos de la base (no la de ahora): si alguien
+ * invalidó entre medias, el listado no valdrá. Nunca lanza.
+ */
+export async function writePlayersSnapshot<T>(season: string, value: T, builtFrom: number) {
+  try {
+    if (builtFrom <= (await invalidatedAt())) return;
+    const snap: Snapshot<T> = { builtFrom, season, value };
+    await upload(fileFor(season), gzipSync(Buffer.from(JSON.stringify(snap))), "application/gzip");
+  } catch (e) {
+    console.warn("[PLAYERS_SNAPSHOT] write failed:", e);
+  }
+}
+
+/** Tras cambiar datos que salen en el listado: los listados guardados dejan de valer. Nunca lanza. */
+export async function invalidatePlayersSnapshots() {
+  try {
+    await upload(MARKER, Buffer.from(JSON.stringify({ at: Date.now() })), "application/json");
+  } catch (e) {
+    console.warn("[PLAYERS_SNAPSHOT] invalidate failed:", e);
+  }
+}

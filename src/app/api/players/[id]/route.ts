@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { isCurrentSeason, competitionWeighted } from "@/lib/currentSeason";
 import { requireAdmin } from "@/lib/adminGuard";
+import { invalidatePlayersSnapshots } from "@/lib/playersSnapshot";
 
 // Fields that can be edited by hand from the profile (stored in players.manual_overrides)
 const EDITABLE: Record<string, "text" | "number" | "date" | "list"> = {
@@ -70,6 +71,8 @@ export async function PATCH(
     .update({ manual_overrides: overrides, manual_updated_at: new Date().toISOString() })
     .eq("id", params.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // Los datos corregidos a mano salen en el listado: el guardado deja de valer
+  await invalidatePlayersSnapshots();
 
   return NextResponse.json({ ok: true, overrides });
 }

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 
 // The whole app requires a session; only the login page and the login endpoint are public
-const PUBLIC_PATHS = ["/login", "/api/admin/login"];
+// /api/players/warm checks its own secret (called by the daily pipeline)
+const PUBLIC_PATHS = ["/login", "/api/admin/login", "/api/players/warm"];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

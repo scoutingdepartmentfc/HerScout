@@ -20,6 +20,8 @@ import { OptaLogo } from "@/components/scouting/OptaLogo";
 import { guessLeagueCountry, sortLeaguesByCountryAndTier } from "@/lib/leagueCountry";
 import { leagueId, leagueMatches, normLeague, parseLeagueId, playerInLeagues } from "@/lib/leagueId";
 import { LOW_SAMPLE_LABEL, lowSampleLast } from "@/lib/sampleSize";
+import { CompactRows, decodeRows } from "@/lib/compactRows";
+import { idbGet, idbSet } from "@/lib/idbCache";
 
 // Normaliza nombres de liga: minúsculas, apóstrofos tipográficos → rectos, espacios.
 function dedupeLeagues<T extends { name: string; country?: string | null }>(arr: T[]): T[] {
@@ -373,36 +375,56 @@ function MultiSelectDropdown<T extends { id: string; name: string; badgeUrl?: st
   );
 }
 
-// Client cache of /api/players responses per season: survives client-side navigation (memory)
-// and full reloads within the tab (sessionStorage), so revisits render instantly.
+// Client cache of /api/players responses per season: memory (client-side navigation) + IndexedDB (reloads, new
+// tabs and later visits), so revisits render instantly and refresh in the background.
+// The API answers in the compact format (lib/compactRows): ~5x smaller than plain JSON.
 type PlayersResponse = { players: PlayerRow[]; evaluatedPeriod?: string; filters?: any };
+type PlayersWire = { compact?: CompactRows; players?: PlayerRow[]; evaluatedPeriod?: string; filters?: any };
 // Bump the version whenever the response shape changes, so stale cached rows are not shown
-const PLAYERS_CACHE_KEY = "players_data_v4_";
+const PLAYERS_CACHE_KEY = "players_data_v5_";
+const PLAYERS_VERSION_KEY = "herscout:players-version";
 const memoryPlayersCache = new Map<string, PlayersResponse>();
 
-function readPlayersCache(season: string): PlayersResponse | null {
+function fromWire(json: PlayersWire): PlayersResponse {
+  const players = json.compact ? decodeRows<PlayerRow>(json.compact) : json.players || [];
+  return { players, evaluatedPeriod: json.evaluatedPeriod, filters: json.filters };
+}
+
+async function readPlayersCache(season: string): Promise<PlayersResponse | null> {
   const mem = memoryPlayersCache.get(season);
   if (mem) return mem;
-  if (typeof window === "undefined") return null;
+  const stored = await idbGet<{ v: string; wire: PlayersWire }>(PLAYERS_CACHE_KEY + season);
+  if (!stored || stored.v !== playersVersion()) return null;
+  const parsed = fromWire(stored.wire);
+  memoryPlayersCache.set(season, parsed);
+  return parsed;
+}
+
+function writePlayersCache(season: string, wire: PlayersWire, decoded: PlayersResponse) {
+  memoryPlayersCache.set(season, decoded);
+  void idbSet(PLAYERS_CACHE_KEY + season, { v: playersVersion(), wire });
+}
+
+/** Changes after a position edit: the next request skips the CDN copy and the cached lists */
+function playersVersion(): string {
   try {
-    const raw = sessionStorage.getItem(PLAYERS_CACHE_KEY + season);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as PlayersResponse;
-    memoryPlayersCache.set(season, parsed);
-    return parsed;
+    return localStorage.getItem(PLAYERS_VERSION_KEY) || "0";
   } catch {
-    return null;
+    return "0";
   }
 }
 
-function writePlayersCache(season: string, data: PlayersResponse) {
-  memoryPlayersCache.set(season, data);
+function bumpPlayersVersion() {
+  memoryPlayersCache.clear();
   try {
-    sessionStorage.setItem(PLAYERS_CACHE_KEY + season, JSON.stringify(data));
+    localStorage.setItem(PLAYERS_VERSION_KEY, String(Date.now()));
   } catch {
-    // quota exceeded or storage blocked: memory cache still works
+    // storage blocked: only the cache bypass is lost
   }
 }
+
+const playersUrl = (season: string, extra = "") =>
+  `/api/players?season=${encodeURIComponent(season)}&format=compact&v=${encodeURIComponent(playersVersion())}${extra}`;
 
 const PAGE_SIZE = 60;
 
@@ -556,12 +578,12 @@ const EDITABLE_POSITIONS = [
   };
 
   // Fetch the full dataset once per season. Every other filter/sort runs client-side.
-  // Cached data (memory/sessionStorage) is shown instantly and refreshed in the background.
+  // Cached data (memory/IndexedDB) is shown instantly and refreshed in the background.
   useEffect(() => {
     let cancelled = false;
-    const cached = readPlayersCache(seasonFilter);
-    if (cached) {
-      applyResponse(cached);
+    const mem = memoryPlayersCache.get(seasonFilter);
+    if (mem) {
+      applyResponse(mem);
       setIsLoading(false);
     } else {
       setAllPlayers([]);
@@ -570,23 +592,31 @@ const EDITABLE_POSITIONS = [
 
     (async () => {
       try {
-        // Si no hay caché previa, pedimos primero 60 perfiles para pintar la tabla al instante
+        const cached = mem || (await readPlayersCache(seasonFilter));
+        if (cancelled) return;
+        if (cached && !mem) {
+          applyResponse(cached);
+          setIsLoading(false);
+        }
+        // Without a cached list, ask first for 60 profiles to paint the table right away
+        const fullP = fetch(playersUrl(seasonFilter));
         if (!cached) {
-          const quickRes = await fetch(`/api/players?season=${encodeURIComponent(seasonFilter)}&limit=60`);
+          const quickRes = await fetch(playersUrl(seasonFilter, "&limit=60"));
           if (quickRes.ok) {
-            const quickJson = (await quickRes.json()) as PlayersResponse;
+            const quick = fromWire((await quickRes.json()) as PlayersWire);
             if (!cancelled) {
-              applyResponse(quickJson);
+              applyResponse(quick);
               setIsLoading(false);
             }
           }
         }
-        const res = await fetch(`/api/players?season=${encodeURIComponent(seasonFilter)}`);
+        const res = await fullP;
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = (await res.json()) as PlayersResponse;
+        const wire = (await res.json()) as PlayersWire;
         if (cancelled) return;
-        writePlayersCache(seasonFilter, json);
-        applyResponse(json);
+        const decoded = fromWire(wire);
+        writePlayersCache(seasonFilter, wire, decoded);
+        applyResponse(decoded);
       } catch (err) {
         console.error("Failed to fetch players:", err);
       } finally {
@@ -2134,6 +2164,7 @@ const EDITABLE_POSITIONS = [
                         });
                         const j = await res.json();
                         if (!res.ok || j.error) throw new Error(j.error || "Failed to update position");
+                        bumpPlayersVersion();
                         setAllPlayers((prev) =>
                           prev.map((p) =>
                             p.id === posEditModal.player.id

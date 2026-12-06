@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cdnCacheHeaders } from "@/lib/cdnCache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { statValue } from "@/lib/positionRadar";
 import { positionalConfigFor } from "@/lib/positionalStatsConfig";
@@ -152,7 +153,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")) ||
         (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0)
     );
-    if (!allOwn.length) return NextResponse.json({ available: false });
+    if (!allOwn.length) return NextResponse.json({ available: false }, { headers: cdnCacheHeaders() });
 
     const reqComp = q.get("competition");
     const reqSeason = q.get("season");
@@ -394,7 +395,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       similarPlayers,
       comparePlayer,
       compareCandidates,
-    });
+    }, { headers: cdnCacheHeaders() });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

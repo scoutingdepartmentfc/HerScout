@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { ErrorState } from "@/components/ui/StatusStates";
 import { Building2, Pencil, Plus, Trash2 } from "lucide-react";
+import { bumpClubsVersion } from "@/lib/clubsCache";
 
 interface ClubRow {
   id: string;
@@ -77,6 +78,7 @@ export function ClubsManager() {
       const res = await fetch("/api/admin/clubs", { method: "POST", headers: HEADERS, body: JSON.stringify(body) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
+      bumpClubsVersion();
       await load();
       return true;
     } catch (err: any) {

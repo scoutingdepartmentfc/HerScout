@@ -4,21 +4,30 @@ import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 import { requireAdmin } from "@/lib/adminGuard";
 import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
 import { normalizeClubKey } from "@/lib/clubTiers";
+import { cdnCacheHeaders } from "@/lib/cdnCache";
 
 const LEAGUE_TIERS = ["L1", "L2", "L3", "L4", "L5"];
 const CLUB_TIERS = ["T1", "T2", "T3", "T4", "T5", "T6", "T7"];
 
-async function fetchAll<T = any>(buildQuery: (from: number, to: number) => any): Promise<T[]> {
-  const out: T[] = [];
+/**
+ * Toda la tabla, por páginas de 1000 (tope de la API de Supabase) pedidas a la vez tras contar las filas.
+ * Ordenadas por id: sin orden, OFFSET puede repetir o saltarse filas entre páginas.
+ */
+async function fetchAllParallel(table: string, select: (q: any) => any): Promise<any[]> {
+  const db = supabaseAdmin as any;
   const step = 1000;
-  for (let from = 0; ; from += step) {
-    const { data, error } = await buildQuery(from, from + step - 1);
-    if (error) throw error;
-    const rows = data || [];
-    out.push(...rows);
-    if (rows.length < step) break;
-  }
-  return out;
+  const { count, error } = await db.from(table).select("id", { count: "exact", head: true });
+  if (error) throw error;
+  const offs: number[] = [];
+  for (let from = 0; from < (count || 0); from += step) offs.push(from);
+  const pages = await Promise.all(
+    offs.map(async (from) => {
+      const { data, error: e } = await select(db.from(table)).order("id").range(from, from + step - 1);
+      if (e) throw e;
+      return data || [];
+    })
+  );
+  return pages.flat();
 }
 
 export async function GET(req: NextRequest) {
@@ -28,58 +37,51 @@ export async function GET(req: NextRequest) {
   const canEdit = await isValidAdminToken(req.cookies.get(ADMIN_COOKIE)?.value);
 
   try {
-    // 1. Competitions (handle missing tier column gracefully)
-    let comps: any[] = [];
-    const compRes = await db.from("competitions").select("id, name, country, logo_url, tier, tier_updated_by, tier_updated_at").order("name");
-    if (compRes.error) {
+    // Todas las lecturas van en paralelo (antes iban una tras otra: ~30 viajes a Supabase en serie)
+    const loadComps = async () => {
+      // 1. Competitions (handle missing tier column gracefully)
+      const compRes = await db.from("competitions").select("id, name, country, logo_url, tier, tier_updated_by, tier_updated_at").order("name");
+      if (!compRes.error) return compRes.data || [];
       const fb = await db.from("competitions").select("id, name, country, logo_url").order("name");
       if (fb.error) throw fb.error;
-      comps = (fb.data || []).map((c: any) => ({ ...c, tier: null }));
-    } else {
-      comps = compRes.data || [];
-    }
-
+      return (fb.data || []).map((c: any) => ({ ...c, tier: null }));
+    };
     // 1b. Soccerdonna / Ceroacero leagues catalog (source of truth for domestic league club lists)
-    const sdLeaguesRes = await db
-      .from("sd_leagues")
-      .select("code, name, country, logo_url, url, level, opta_competition_id, enabled")
-      .eq("enabled", true);
-    const sdLeagues: any[] = sdLeaguesRes.error ? [] : sdLeaguesRes.data || [];
-
+    const loadSdLeagues = async () => {
+      const r = await db
+        .from("sd_leagues")
+        .select("code, name, country, logo_url, url, level, opta_competition_id, enabled")
+        .eq("enabled", true);
+      return r.error ? [] : r.data || [];
+    };
     // 2. Teams (paginated past 1000-row Supabase cap; handle missing opta_rating/sd columns gracefully)
-    let teams: any[] = [];
-    try {
-      teams = await fetchAll((from, to) =>
-        db
-          .from("teams")
-          .select("id, name, short_name, country, badge_url, competition_id, league_name, tier, tier_updated_by, tier_updated_at, opta_rating, opta_global_rank, sd_league_code, sd_team_id")
-          .order("name")
-          .range(from, to)
-      );
-    } catch {
-      teams = await fetchAll((from, to) =>
-        db
-          .from("teams")
-          .select("id, name, short_name, country, badge_url, competition_id, league_name, tier, tier_updated_by, tier_updated_at")
-          .order("name")
-          .range(from, to)
-      );
-    }
+    const loadTeams = async () => {
+      try {
+        return await fetchAllParallel("teams", (q) =>
+          q.select("id, name, short_name, country, badge_url, competition_id, league_name, tier, tier_updated_by, tier_updated_at, opta_rating, opta_global_rank, sd_league_code, sd_team_id")
+        );
+      } catch {
+        return await fetchAllParallel("teams", (q) =>
+          q.select("id, name, short_name, country, badge_url, competition_id, league_name, tier, tier_updated_by, tier_updated_at")
+        );
+      }
+    };
+    const [comps, sdLeagues, teams, players, seasonRows]: any[][] = await Promise.all([
+      loadComps(),
+      loadSdLeagues(),
+      loadTeams(),
+      // 3. Players (all 23k+) for squad count & squad value
+      fetchAllParallel("players", (q) => q.select("id, current_team_id, fm_team_name, market_value")),
+      // 4. Latest OVR per player (and team_id for national team rosters) from season stats
+      fetchSeasonStatsRows(
+        db,
+        "id, player_id, team_id, nota_global, minutes_played, seasons(start_date)",
+        (q) => q.gt("nota_global", 0)
+      ),
+    ]);
+    // Same order as the old `.order("name")` query
+    teams.sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
 
-    // 3. Players (paginated across all 23k+ players) for squad count & squad value
-    const players = await fetchAll((from, to) =>
-      db
-        .from("players")
-        .select("id, current_team_id, fm_team_name, market_value")
-        .range(from, to)
-    );
-
-    // 4. Latest OVR per player (and team_id for national team rosters) from season stats
-    const seasonRows = await fetchSeasonStatsRows(
-      db,
-      "player_id, team_id, nota_global, minutes_played, seasons(start_date)",
-      (q) => q.gt("nota_global", 0)
-    );
     const ovrByPlayer = new Map<string, { sum: number; mins: number }>();
     const seasonPlayersByTeam = new Map<string, Set<string>>();
     for (const r of seasonRows || []) {
@@ -456,6 +458,9 @@ export async function GET(req: NextRequest) {
         clubsWithoutTier,
       },
       canEdit,
+    }, {
+      // CDN de Vercel; las ediciones de tier cambian la URL (?v=, ver lib/clubsCache) y no ven esta copia
+      headers: cdnCacheHeaders(),
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "Failed to load clubs" }, { status: 500 });

@@ -12,6 +12,7 @@ import { TierSelector } from "@/components/clubs/TierSelector";
 import { MovesView } from "@/components/clubs/MovesView";
 import { CLUB_TIERS, LEAGUE_TIERS } from "@/lib/clubTiers";
 import { scoreColor } from "@/lib/scorePalette";
+import { bumpClubsVersion, clubsUrl, readClubsCache, writeClubsCache } from "@/lib/clubsCache";
 
 interface LeagueRow {
   id: string;
@@ -67,18 +68,29 @@ export default function ClubsPage() {
   };
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/clubs", { cache: "no-store" });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error || "Failed to load clubs");
+    const apply = (j: any) => {
       setLeagues(j.leagues || []);
       setClubs(j.clubs || []);
       setStats(j.stats || { totalLeagues: 0, totalClubs: 0, leaguesWithoutTier: 0, clubsWithoutTier: 0 });
       setServerCanEdit(!!j.canEdit);
+    };
+    // Lo último que se cargó en esta pestaña se pinta al instante; la petición lo refresca después
+    const cached = readClubsCache();
+    if (cached) {
+      apply(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
+    try {
+      const res = await fetch(clubsUrl());
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "Failed to load clubs");
+      apply(j);
+      writeClubsCache(j);
     } catch (e: any) {
-      setError(e.message || "Failed to load clubs");
+      if (!cached) setError(e.message || "Failed to load clubs");
     } finally {
       setLoading(false);
     }
@@ -101,6 +113,7 @@ export default function ClubsPage() {
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Failed to update tier");
+      bumpClubsVersion();
 
       if (kind === "league") {
         setLeagues((prev) => {

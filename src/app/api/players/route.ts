@@ -9,6 +9,7 @@ import { leagueId, playerInLeagues } from "@/lib/leagueId";
 import { isCurrentSeason, competitionWeighted } from "@/lib/currentSeason";
 import { getLeagueSubPriority } from "@/lib/leagueCountry";
 import { fetchSeasonStatsRows, perfilSelect } from "@/lib/seasonStatsRows";
+import { cdnCacheHeaders } from "@/lib/cdnCache";
 
 /** Country shown for international competitions in the league filter (grouped apart from countries) */
 const INTERNATIONAL_COUNTRY = "Internacional";
@@ -240,12 +241,19 @@ async function loadBaseData(db: any): Promise<BaseData> {
       }
     };
 
-    const [rows, sdLRes, trendsRes, allPlayers, teamsRes] = await Promise.all([
+    // El club reciente de las jugadoras sin club solo depende de la lista de jugadoras: va encadenado a ella
+    // y en paralelo con lo demás (antes esperaba a que terminase todo)
+    const allPlayersP = fetchAllPlayers();
+    const recentTeamsP = allPlayersP.then((ps) =>
+      fetchRecentTeams(db, ps.filter((p: any) => !p.fm_team_name && !p.teams).map((p: any) => p.id))
+    );
+    const [rows, sdLRes, trendsRes, allPlayers, teamsRes, recentTeamByPlayer] = await Promise.all([
       fetchSeasonStatsRows(db, STATS_SELECT, onlyWithFicha),
       db.from("sd_leagues").select("code, name, country, level, logo_url, opta_competition_id, enabled"),
       fetchTrends(db).catch(() => ({ trendByPlayer: new Map(), last5ByPlayer: new Map() })),
-      fetchAllPlayers(),
+      allPlayersP,
       db.from("teams").select("id, name, badge_url, league_name, sd_league_code, sd_team_id"),
+      recentTeamsP,
     ]);
     const { trendByPlayer, last5ByPlayer } = trendsRes;
 
@@ -266,10 +274,6 @@ async function loadBaseData(db: any): Promise<BaseData> {
     }
     for (const k of Array.from(ambiguousNames)) leagueCountryByName.delete(k);
 
-    const recentTeamByPlayer = await fetchRecentTeams(
-      db,
-      allPlayers.filter((p: any) => !p.fm_team_name && !p.teams).map((p: any) => p.id)
-    );
 
     const teamsMaster = (teamsRes?.data || []).map((t: any) => ({
       id: t.id,
@@ -833,7 +837,7 @@ export async function GET(req: NextRequest) {
       evaluatedPeriod,
       filters: processed.filters,
     }, {
-      headers: { "Cache-Control": "private, max-age=60, stale-while-revalidate=600" },
+      headers: cdnCacheHeaders(),
     });
   } catch (err: any) {
     console.error("[API_PLAYERS_ERROR]", err);

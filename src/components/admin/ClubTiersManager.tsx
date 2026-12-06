@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
+import { bumpClubsVersion } from "@/lib/clubsCache";
 
 const TIERS = [
   ["T1", "Elite"],
@@ -64,6 +65,7 @@ export function ClubTiersManager() {
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Save failed");
+      bumpClubsVersion();
       setTeams((ts) => ts.map((t) => (t.id === teamId ? { ...t, tier: j.team.tier } : t)));
     } catch (e: any) {
       setError(e.message);

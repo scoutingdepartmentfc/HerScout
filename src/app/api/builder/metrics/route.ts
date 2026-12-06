@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cdnCacheHeaders } from "@/lib/cdnCache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
 
@@ -119,7 +120,7 @@ export async function GET(req: NextRequest) {
     }
     return NextResponse.json(
       { keys, players },
-      { headers: { "Cache-Control": "private, max-age=60, stale-while-revalidate=600" } }
+      { headers: cdnCacheHeaders() }
     );
   } catch (err: any) {
     console.error("[API_BUILDER_METRICS_ERROR]", err);

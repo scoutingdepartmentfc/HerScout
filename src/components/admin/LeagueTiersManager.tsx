@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { getFlagUrl } from "@/components/scouting/Bandera";
 import { TierSelector } from "@/components/clubs/TierSelector";
 import { LEAGUE_TIERS } from "@/lib/clubTiers";
+import { bumpClubsVersion } from "@/lib/clubsCache";
 
 interface LeagueRow {
   id: string;
@@ -54,6 +55,7 @@ export function LeagueTiersManager() {
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Failed to save");
+      bumpClubsVersion();
       setLeagues((prev) => prev.map((l) => (l.id === competitionId ? { ...l, tier } : l)));
     } catch (e: any) {
       setError(e.message);

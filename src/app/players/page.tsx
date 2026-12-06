@@ -383,7 +383,7 @@ type PlayersWire = { compact?: CompactRows; players?: PlayerRow[]; evaluatedPeri
 // Bump the version whenever the response shape changes, so stale cached rows are not shown
 const PLAYERS_CACHE_KEY = "players_data_v5_";
 const PLAYERS_VERSION_KEY = "herscout:players-version";
-const memoryPlayersCache = new Map<string, PlayersResponse>();
+const memoryPlayersCache = new Map<string, { v: string; data: PlayersResponse }>();
 
 function fromWire(json: PlayersWire): PlayersResponse {
   const players = json.compact ? decodeRows<PlayerRow>(json.compact) : json.players || [];
@@ -391,17 +391,18 @@ function fromWire(json: PlayersWire): PlayersResponse {
 }
 
 async function readPlayersCache(season: string): Promise<PlayersResponse | null> {
+  const currentVersion = playersVersion();
   const mem = memoryPlayersCache.get(season);
-  if (mem) return mem;
+  if (mem && mem.v === currentVersion) return mem.data;
   const stored = await idbGet<{ v: string; wire: PlayersWire }>(PLAYERS_CACHE_KEY + season);
-  if (!stored || stored.v !== playersVersion()) return null;
+  if (!stored || stored.v !== currentVersion) return null;
   const parsed = fromWire(stored.wire);
-  memoryPlayersCache.set(season, parsed);
+  memoryPlayersCache.set(season, { v: currentVersion, data: parsed });
   return parsed;
 }
 
 function writePlayersCache(season: string, wire: PlayersWire, decoded: PlayersResponse) {
-  memoryPlayersCache.set(season, decoded);
+  memoryPlayersCache.set(season, { v: playersVersion(), data: decoded });
   void idbSet(PLAYERS_CACHE_KEY + season, { v: playersVersion(), wire });
 }
 
@@ -581,7 +582,8 @@ const EDITABLE_POSITIONS = [
   // Cached data (memory/IndexedDB) is shown instantly and refreshed in the background.
   useEffect(() => {
     let cancelled = false;
-    const mem = memoryPlayersCache.get(seasonFilter);
+    const rawMem = memoryPlayersCache.get(seasonFilter);
+    const mem = rawMem && rawMem.v === playersVersion() ? rawMem.data : null;
     if (mem) {
       applyResponse(mem);
       setIsLoading(false);

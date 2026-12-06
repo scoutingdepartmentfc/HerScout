@@ -131,6 +131,11 @@ export function EditPlayerModal({ isOpen, onClose, player, scraped, translatePos
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || json.error) throw new Error(json.error || `HTTP error ${res.status}`);
+      try {
+        localStorage.setItem("herscout:players-version", String(Date.now()));
+      } catch {
+        // ignore storage errors
+      }
       onSaved();
       onClose();
     } catch (err: any) {

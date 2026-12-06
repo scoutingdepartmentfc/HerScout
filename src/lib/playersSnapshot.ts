@@ -79,6 +79,7 @@ export async function writePlayersSnapshot<T>(season: string, value: T, builtFro
 
 /** Tras cambiar datos que salen en el listado: los listados guardados dejan de valer. Nunca lanza. */
 export async function invalidatePlayersSnapshots() {
+  (globalThis as { __herscoutPlayersCacheResetAt?: number }).__herscoutPlayersCacheResetAt = Date.now();
   try {
     await upload(MARKER, Buffer.from(JSON.stringify({ at: Date.now() })), "application/json");
   } catch (e) {

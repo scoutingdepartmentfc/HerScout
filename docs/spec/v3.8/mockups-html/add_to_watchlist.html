@@ -1,0 +1,206 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sponda · Player overview · proposal</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Unbounded:wght@300;500;700;900&family=Space+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mono.css"><script src="mono.js"></script>
+<style>
+.page{padding:14px 40px 28px;gap:16px}
+/* identity header */
+.idh{display:flex;align-items:center;gap:24px;padding:4px 0 18px;border-bottom:1px solid var(--rule-strong)}
+.idh .photo{flex:none;width:112px;height:136px;border-radius:4px;background:radial-gradient(ellipse 30% 34% at 50% 42%,#b8b8b4 0 60%,transparent 61%),radial-gradient(ellipse 62% 40% at 50% 112%,#6e6e6b 0 70%,transparent 71%),linear-gradient(180deg,#4a4a48,#2c2c2a)}
+.idh .nm{font:800 64px/.85 var(--f-head);letter-spacing:-.01em}
+.idl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:14.5px;color:var(--text-muted)}
+.idl .dot{color:#3A3A38}
+.idl b{color:var(--text);font-weight:500}
+.chrome{font:900 72px/.85 var(--f-num);letter-spacing:-.04em;background:linear-gradient(180deg,#FFF 0%,#BDBDBA 38%,#F5F5F2 50%,#6E6E6B 64%,#D9D9D6 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ib{width:36px;height:34px;justify-content:center;padding:0}
+.bar2{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--rule-strong)}
+.ptab{padding:8px 0 10px;margin-right:24px}.ptab.on{color:var(--text);border-bottom:1px solid var(--text);margin-bottom:-1px}
+/* at a glance */
+.glance{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);padding:0}
+.glance>div{padding:18px 22px}.glance>div+div{border-left:1px solid var(--panel-border)}
+.figs{display:flex;gap:34px;flex-wrap:wrap;margin-top:12px}
+.figs .v{font:500 28px var(--f-num);margin-top:4px;white-space:nowrap}
+.l5{display:flex;align-items:center;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--rule)}
+.l5 .sq{display:inline-block;width:8px;height:8px;margin-right:6px;vertical-align:1px}
+.trail{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.trail .st{display:flex;align-items:center;gap:8px}.trail .ar{color:var(--text-dim)}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.pn{padding:16px 18px}
+.sw{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.swr{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.swr .sc{font-size:20px}
+.sim{display:grid;grid-template-columns:34px minmax(0,1fr) 46px 26px 16px;gap:9px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule)}.sim .av{width:32px;height:32px}
+.um{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--rule)}
+.pitchd{position:relative;width:168px;height:106px;border:1px solid #5A5A57}.pitchd i{position:absolute}
+.band{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);padding:0}.band>div{padding:16px 20px}.band>div+div{border-left:1px solid var(--panel-border)}
+.mini{width:100%;border-collapse:collapse}.mini td,.mini th{padding:9px 8px;border-bottom:1px solid var(--rule);font-size:14px;text-align:right;white-space:nowrap}.mini th{font:400 11px var(--f-mono);text-transform:uppercase;color:var(--text-muted)}
+.mini td:first-child,.mini th:first-child{text-align:left;padding-left:0}.mini td:last-child,.mini th:last-child{padding-right:0}.mini tr.t td{font-weight:600;border-bottom:0;background:#161615}
+.srow{display:grid;grid-template-columns:40px minmax(0,1fr) 92px;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--rule)}.srow .sc{font-size:21px;line-height:1}
+
+.pn{position:relative}
+.pn::before,.pn::after{content:"";position:absolute;width:10px;height:10px;pointer-events:none}
+.pn::before{left:-1px;top:-1px;border-left:1px solid #8A8A86;border-top:1px solid #8A8A86}
+.pn::after{right:-1px;bottom:-1px;border-right:1px solid #8A8A86;border-bottom:1px solid #8A8A86}
+.idh{padding:10px 0 26px;gap:30px;align-items:stretch}
+.idh .photo{width:168px;height:206px;position:relative}
+.idh .photo .tagimg{position:absolute;left:0;top:0;padding:7px 11px;background:var(--bg);line-height:1.45}
+.idh .nm{font-size:84px}
+.idmain{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.crest{display:inline-flex;align-items:center;justify-content:center;width:28px;height:33px;clip-path:polygon(0 0,100% 0,100% 64%,50% 100%,0 64%);background:linear-gradient(160deg,#F4F4F1,#9C9C98 55%,#E2E2DF);color:#111;font:700 8.5px var(--f-mono);padding-bottom:6px;flex:none}
+.tprof{display:flex;flex-direction:column;gap:6px;min-width:190px}
+.tprof .r{display:flex;justify-content:space-between;gap:14px;font-size:14px}
+.swnote{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule);font-size:13.5px;line-height:1.55;color:var(--text)}
+.um{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}.g3s{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,.9fr);gap:16px}.col{display:flex;flex-direction:column;gap:16px;min-width:0}.row21{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}.seg{display:inline-flex;border:1px solid var(--rule-strong);border-radius:3px;overflow:hidden}
+.seg span{padding:7px 12px;font:400 11.5px var(--f-mono);text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);border-right:1px solid var(--rule-strong);display:inline-flex;gap:6px;align-items:center}
+.seg span:last-child{border-right:0}.seg span.on{background:var(--paper);color:#0C0C0C}.seg b{font-weight:400;opacity:.6}
+.sd{width:7px;height:7px;border-radius:50%;display:inline-block}
+.pop{position:absolute;z-index:22;width:380px;background:#161615;border:1px solid #3A3A38;border-radius:4px;padding:14px 16px;box-shadow:0 20px 50px rgba(0,0,0,.7)}
+.ck{display:flex;align-items:center;gap:10px;height:36px;font-size:14.5px;border-bottom:1px solid var(--rule)}
+.ck .bx{width:16px;height:16px;border:1.5px solid #5A5A57;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+.ck .bx.on{background:var(--paper);border-color:var(--paper);color:#0C0C0C}
+</style></head><body><div class="page" id="p"></div>
+<script>
+const C=S.col;
+const TAB=location.hash.slice(1)||'overview';
+const pr=(p,n,v,a)=>`<div class="srow"><span class="sc" style="color:${C(p)}">${p??'—'}</span><div><div style="font-size:13.5px">${n} <b>${v}</b></div><div class="bar" style="margin-top:5px">${p!=null?`<i style="width:${p}%;background:${C(p)}"></i><b style="left:50%"></b>`:''}</div></div><span class="m mu" style="text-align:right">Ø ${a}</span></div>`;
+const stats=`<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;flex:1;min-height:0">
+ ${[['Attack',[[83,'xG /90','0.28','0.17'],[76,'Box touches /90','3.39','2.46'],[71,'Shots /90','2.1','1.6'],[64,'Shot accuracy','46%','41%'],[80,'Dribbles /90','0.95','0.67'],[58,'Goals – xG','+1.7','+0.2']]],['Creation & build-up',[[74,'Key passes /90','1.49','1.24'],[61,'xA /90','0.06','0.06'],[65,'Progressive passes /90','2.52','2.25'],[69,'Pass accuracy','80%','77%'],[72,'Passes final third /90','6.8','5.9'],[70,'Crosses accurate','31%','27%']]],['Defence & duels',[[55,'Recoveries /90','4.1','4.6'],[48,'Pressures /90','11.2','13.0'],[62,'Duels won','47%','45%'],[38,'Aerial duels won','33%','41%'],[57,'Tackles won','58%','55%'],[66,'Fouls won /90','1.4','1.1']]]].map(([h,rows])=>`<div class="pn"><div class="pt"><span class="m">${h}</span><span class="m mu">percentile vs CAM · Liga F</span></div>${rows.map(r=>pr(...r)).join('')}</div>`).join('')}
+</div>
+<div class="pn"><div class="pt"><span class="m">Season 25/26 · by competition</span><span class="m mu">Per 90' · click a row for match-by-match</span></div>
+ <table class="mini"><tr><th>Competition</th><th>Apps (st.)</th><th>Min</th><th>G</th><th>A</th><th>xG</th><th>xA</th><th>Shots</th><th>Key p.</th><th>Pass</th><th>Yel</th><th>Rating</th></tr>
+ ${[['Liga F','28 (27)',2182,8,5,6.8,1.3,44,31,'81%',4,7.18],['Copa de la Reina','2 (1)',180,1,0,0.5,0.1,4,3,'79%',0,6.4],['Total','30 (28)',2362,9,5,7.3,1.4,48,34,'81%',4,7.12]].map((r,i)=>`<tr style="${i==2?'font-weight:600':''}">${r.map((c,j)=>j==11?`<td class="d" style="color:${C(c,1)}">${c.toFixed(2)}</td>`:`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const career=`<div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;flex:1;min-height:0">
+ <div class="pn"><div class="pt"><span class="m">Career</span><span class="m mu">5 seasons · 3 clubs</span></div>
+  <table class="mini"><tr><th>Season</th><th style="text-align:left">Team</th><th style="text-align:left">League</th><th>Apps</th><th>Min</th><th>G</th><th>A</th><th>Rating</th></tr>
+  ${[['26/27','ATM','Atlético de Madrid','Liga F · L1',12,1010,3,6,7.6],['25/26','ATM','Atlético de Madrid','Liga F · L1',38,2980,13,8,7.18],['24/25','LEV','Levante UD','Liga F · L1',31,2470,7,5,6.9],['23/24','LEV','Levante UD','Liga F · L1',24,1480,4,2,6.7],['22/23','DUX','DUX Logroño','Liga F · L1',18,890,2,1,6.5]].map(([s,c,t,l,a,m,g,as,r])=>`<tr><td class="m">${s}</td><td style="text-align:left"><span class="row" style="gap:8px">${S.cr(c)}${t}</span></td><td style="text-align:left" class="m mu">${l}</td><td>${a}</td><td class="m">${m}'</td><td>${g}</td><td>${as}</td><td class="d" style="color:${C(r,1)}">${r.toFixed(2)}</td></tr>`).join('')}</table>
+  <div class="pt" style="margin-top:16px"><span class="m">Transfers</span><span class="m mu">Detected from squad updates</span></div>
+  ${[['07/2025','Levante UD → Atlético de Madrid','T4 → T2 · same league','Permanent'],['07/2023','DUX Logroño → Levante UD','T5 → T4 · same league','Free']].map(([d,a,b,c])=>`<div class="um"><span class="m mu" style="width:70px">${d}</span><span style="flex:1;font-size:13.5px">${a}</span><span class="m mu">${b}</span><span class="m" style="width:90px;text-align:right">${c}</span></div>`).join('')}</div>
+ <div class="col">
+  <div class="pn"><div class="pt"><span class="m">National team</span><span class="m mu">55 caps · 18 goals</span></div>
+   <table class="mini"><tr><th>Category</th><th>Debut</th><th>Caps</th><th>Goals</th></tr>${[['Senior','11/11/22',16,2],['U-23','26/10/23',7,6],['U-20','17/09/21',9,0],['U-19','19/10/21',21,10],['U-17','—',1,0]].map(([a,b,c,d])=>`<tr><td><span class="row" style="gap:8px">${S.fl('ESP')}${a}</span></td><td class="m">${b}</td><td>${c}</td><td>${d}</td></tr>`).join('')}</table></div>
+  <div class="pn"><div class="pt"><span class="m">Injuries & availability</span><span class="m mu">2 injuries · 30 days out</span></div>
+   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px">${[['Status','Available'],['Risk','Medium'],['Availability','82%']].map(([k,v])=>`<div><div class="m mu">${k}</div><div class="d" style="font-size:19px;margin-top:2px">${v}</div></div>`).join('')}</div>
+   <table class="mini"><tr><th>Injury</th><th>Date</th><th>Days</th><th>Matches</th></tr><tr><td>Foot</td><td class="m">Feb 2025</td><td>14</td><td>3</td></tr><tr><td>Elbow</td><td class="m">Dec 2021</td><td>16</td><td>2</td></tr></table></div>
+ </div></div>`;
+const matches=`<div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;flex:1;min-height:0">
+ <div class="pn"><div class="pt"><span class="m">Match by match · 25/26</span><span class="m mu">Opta + scout rating when seen</span></div>
+  <table class="mini"><tr><th>Date</th><th style="text-align:left">Opponent</th><th>Res.</th><th>Context</th><th>Pos</th><th>Min</th><th>G</th><th>A</th><th>Opta</th><th>Scout</th></tr>
+  ${[['22.11','vs Levante','W 2–1','T2 v T4 ▼','CAM',90,1,1,7.8,8.0],['15.11','at Sevilla','W 1–0','T2 v T5 ▼','CAM',84,0,0,6.6,7.0],['08.11','vs Granada','D 1–1','T2 v — ','LW',90,0,1,7.3,null],['01.11','at Real Madrid','L 0–2','T2 v T2 =','CAM',90,0,0,6.9,null],['25.10','vs Athletic','W 3–0','T2 v T3 ▼','CAM',78,1,0,7.9,null],['20.10','vs R. Sociedad','W 2–0','T2 v T3 ▼','CAM',90,1,0,7.5,7.5],['12.10','at Granada','W 2–1','T2 v — ','CAM',90,0,1,7.0,6.8],['05.10','vs Madrid CFF','W 1–0','T2 v T4 ▼','ST',65,1,0,7.4,null]].map(([d,o,r,c,p,m,g,a,op,sc])=>`<tr><td class="m">${d}</td><td style="text-align:left">${o}</td><td class="m">${r}</td><td class="m mu">${c}</td><td class="m">${p}</td><td class="m">${m}'</td><td>${g}</td><td>${a}</td><td class="d" style="color:${C(op,1)}">${op.toFixed(1)}</td><td class="d" style="color:${sc?C(sc,1):'var(--text-dim)'}">${sc?sc.toFixed(1):'—'}</td></tr>`).join('')}</table></div>
+ <div class="col">
+  <div class="pn"><div class="pt"><span class="m">Upcoming</span><span class="m mu">1/3 assigned</span></div>
+   ${[['08 Dec','vs Tenerife (H)','Liga F · 16:00','✓ M. Sanz · Live'],['14 Dec','at Real Madrid (A)','Liga F · 12:00',''],['21 Dec','vs DUX Logroño (H)','Copa · 18:00','']].map(([d,o,c,s])=>`<div class="um"><b class="d" style="width:66px;font-size:15px;font-weight:300">${d}</b><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">${o}</div><div class="m mu" style="font-size:11px">${c}</div></div>${s?`<span class="chip on" style="font-size:11px">${s}</span>`:'<button class="btn" style="height:28px;padding:0 10px">+ Assign scout</button>'}</div>`).join('')}</div>
+  <div class="pn" style="flex:1"><div class="pt"><span class="m">Minutes & role</span><span class="m mu">Last 10 matches</span></div>
+   <div style="display:flex;align-items:flex-end;gap:8px;height:120px;margin-top:8px">${[90,84,90,90,78,90,90,65,90,72].map(m=>`<div style="flex:1;height:${m/90*100}%;background:#3A3A38"></div>`).join('')}</div>
+   <div class="m mu" style="margin-top:8px">Starter in 9 of 10 · avg 84'</div></div>
+ </div></div>`;
+const scouting=`<div class="g3s">
+ <div class="pn"><div class="pt"><span class="m">Reports</span><span class="m mu">3 full · 5 match</span></div>
+  <table class="mini"><tr><th>Date</th><th style="text-align:left">Type</th><th style="text-align:left">Scout</th><th>Decision</th><th>Score</th></tr>
+  ${[['12/11/26','Full','J. Ruiz','To sign',84],['06/06/26','Full','M. Sanz','To monitor',79],['03/03/25','Full','A. Gil','To monitor',73]].map(([d,t,s,dc,sc])=>`<tr><td class="m">${d}</td><td style="text-align:left">${t}</td><td style="text-align:left">${s}</td><td class="m">${dc}</td><td class="d" style="color:${C(sc)}">${sc}</td></tr>`).join('')}
+  ${[['22/11/26','ATM – Levante','J. Ruiz',8.0],['05/11/26','Sevilla – ATM','M. Sanz',7.0],['20/10/26','ATM – R. Sociedad','J. Ruiz',7.5],['12/10/26','Granada – ATM','A. Gil',6.8],['28/09/26','ATM – Betis','M. Sanz',7.5]].map(([d,t,s,r])=>`<tr><td class="m">${d}</td><td style="text-align:left">Match · ${t}</td><td style="text-align:left">${s}</td><td class="m mu">—</td><td class="d" style="color:${C(r,1)}">${r.toFixed(1)}</td></tr>`).join('')}</table>
+  <div class="row" style="gap:8px;margin-top:12px"><button class="btn pri">+ Full report</button><button class="btn">Compare reports ⇄</button></div></div>
+ <div class="col">
+  <div class="pn"><div class="pt"><span class="m">Last matches seen</span><span class="m mu">Seen 7× · never vs a stronger side ⚑</span></div>
+   <table class="mini"><tr><th>Date</th><th style="text-align:left">Match</th><th>Mode</th><th>Context</th><th>Scout</th><th>Rating</th></tr>${[['22/11','ATM – Levante','Live','T2 v T4 ▼','J. Ruiz',8.0],['05/11','Sevilla – ATM','Video','T5 v T2 ▼','M. Sanz',7.0],['20/10','ATM – R. Sociedad','Live','T2 v T3 ▼','J. Ruiz',7.5],['12/10','Granada – ATM','Video','— v T2','A. Gil',6.8]].map(([a,b,c,d,e,f])=>`<tr><td class="m">${a}</td><td style="text-align:left">${b}</td><td class="m">${c}</td><td class="m">${d}</td><td>${e}</td><td class="d" style="color:${C(f,1)}">${f.toFixed(1)}</td></tr>`).join('')}</table></div>
+  <div class="pn"><div class="pt"><span class="m">Who has seen her</span><span class="m mu">3 scouts</span></div>
+   <table class="mini"><tr><th>Scout</th><th>Seen</th><th>Live · video</th><th>Last</th><th>Avg</th><th>Stars now · pot</th></tr>${[['J. Ruiz',3,'2 · 1','22/11',7.5,3.5,4.5],['M. Sanz',3,'1 · 2','05/11',7.2,3.5,4.5],['A. Gil',1,'0 · 1','12/10',6.8,3,4]].map(([a,b,c,d,e,f,g])=>`<tr><td>${a}</td><td>${b}</td><td class="m">${c}</td><td class="m">${d}</td><td class="d" style="color:${C(e,1)}">${e}</td><td>${S.stars(f,12)} ${S.stars(g,12)}</td></tr>`).join('')}</table></div>
+ </div>
+ <div class="col">
+  <div class="pn"><div class="pt"><span class="m">Match context</span></div><table class="mini"><tr><th>Opponent</th><th>Seen</th><th>Avg</th></tr><tr><td>Stronger ▲</td><td>0</td><td class="dim">—</td></tr><tr><td>Same =</td><td>1</td><td class="d" style="color:${C(7.5,1)}">7.5</td></tr><tr><td>Weaker ▼</td><td>6</td><td class="d" style="color:${C(7.3,1)}">7.3</td></tr></table></div>
+  <div class="pn"><div class="pt"><span class="m">Positions · systems seen</span></div><table class="mini"><tr><td>CAM</td><td class="m mu">5×</td></tr><tr><td>LW</td><td class="m mu">2×</td></tr><tr><td>4-2-3-1</td><td class="m mu">5×</td></tr><tr><td>4-3-3</td><td class="m mu">2×</td></tr></table></div>
+ </div>
+</div>`;
+
+document.getElementById('p').innerHTML=S.grain()+S.meta(['Player profile'],'Players')+`
+<div class="idh">
+ <div class="photo" role="img" aria-label="Player photo, black and white"></div>
+ <div class="idmain">
+  <div class="m mu">Fiamma Benítez Iannuzzi <span class="shirt">#10</span></div>
+  <div class="nm" style="margin-top:8px">Fiamma Benítez</div>
+  <div class="idl">${S.fl('ESP',16,11)}<b>Spain</b><span class="dot">·</span><span>22 yrs</span><span class="dot">·</span><b>CAM</b><span>Attacking midfielder</span><span class="dot">·</span><span class="crest">ATM</span><b>Atlético de Madrid</b><span>Liga F</span><span class="dot">·</span><span>Contract 06/2027 · <span class="alert" style="font-weight:600">7 months left</span></span></div>
+ </div>
+ <div style="display:flex;align-items:center;gap:32px">
+  <div style="display:flex;flex-direction:column;gap:6px"><div class="pitchd" role="img" aria-label="Positions: CAM primary; LW, ST secondary"><i style="left:50%;top:0;bottom:0;border-left:1px solid #3A3A38"></i><i style="left:50%;top:50%;width:28px;height:28px;margin:-14px;border:1px solid #3A3A38;border-radius:50%"></i><i style="left:0;top:28px;width:20px;height:50px;border:1px solid #3A3A38;border-left:0"></i><i style="right:0;top:28px;width:20px;height:50px;border:1px solid #3A3A38;border-right:0"></i><i style="left:104px;top:43px;width:14px;height:14px;border-radius:50%;background:var(--text);box-shadow:0 0 0 6px #EDEBE61f"></i><i style="left:124px;top:16px;width:11px;height:11px;border-radius:50%;border:1.5px solid var(--text)"></i><i style="left:140px;top:44px;width:11px;height:11px;border-radius:50%;border:1.5px solid var(--text)"></i></div><div class="m mu" style="display:flex;justify-content:space-between"><span style="color:var(--text)">● CAM</span><span>○ LW · ST</span></div></div>
+  <div class="tprof"><div class="m mu" style="margin-bottom:2px">Tactical profile · CAM</div>${[['Second striker',78],['False 9',72],['Classic 10',70]].map(([n,v],i)=>`<div class="r"><span style="${i?'color:var(--text-muted)':'color:var(--text);font-weight:600'}">${n}</span><b class="d" style="font-weight:500;color:${C(v)}">${v}%</b></div>`).join('')}</div>
+  <div style="text-align:right"><span class="chrome">69</span><div class="m mu" style="margin-top:6px">Overall · CAM</div></div>
+  <div style="display:flex;flex-direction:column;gap:6px"><button class="btn pri">+ Report</button><span class="row" style="gap:6px"><button class="btn ib" title="Watchlist">☆</button><button class="btn ib" title="Edit">✎</button><button class="btn ib" title="More">⋯</button></span></div>
+ </div>
+</div>
+<div class="bar2 m mu">${['Overview','Stats','Scouting · 3 + 5','Career & medical','Matches'].map((t,i)=>`<span class="ptab ${i==['overview','stats','scouting','career','matches'].indexOf(TAB)?'on':''}">${t}</span>`).join('')}
+ <span style="margin-left:auto" class="row"><span class="src">Opta · Upd. 26.11.2026 · Source <a href="#">Soccerdonna ↗</a></span><span class="chips"><span class="chip">All</span><span class="chip on">Liga F</span><span class="chip">UWCL</span></span><span class="chips"><span class="chip">26/27</span><span class="chip on">25/26</span></span><span class="chips"><span class="chip on">Per 90'</span><span class="chip">Totals</span></span></span></div>
+`+(TAB=="overview"?`
+<div class="pn band">
+ <div><div class="pt"><span class="m">Season stats · 2025/26</span><span class="m mu">By competition</span></div>
+  <table class="mini"><tr><th>Competition</th><th>Apps (sq.)</th><th>Gls</th><th>Ast</th><th>xG</th><th>Yel</th><th>Pass %</th><th>Min</th><th>Rating</th></tr>
+  ${[['Primera División Femenina','28 (27)',8,5,6.8,4,'81%',"2182'",7.18],['Copa de la Reina','2 (1)',1,0,0.5,0,'79%',"180'",6.4]].map(r=>`<tr><td>${r[0]}</td><td>${r[1].replace(/\((\d+)\)/,'<span class="mu">($1)</span>')}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td><td class="m">${r[7]}</td><td class="d" style="color:${C(r[8],1)}">${r[8].toFixed(2)}</td></tr>`).join('')}
+  <tr class="t"><td>Total</td><td>30 <span class="mu">(28)</span></td><td>9</td><td>5</td><td>7.3</td><td>4</td><td>81%</td><td class="m">2362'</td><td class="d" style="color:${C(7.12,1)}">7.12</td></tr></table>
+  <div class="row" style="gap:12px;margin-top:12px"><span class="m mu" style="width:56px">Last 5</span>${[7.9,7.5,7.3,6.6,8.9].map(r=>`<span class="d" style="font-size:15px"><span style="display:inline-block;width:8px;height:8px;margin-right:6px;background:${C(r,1)}"></span>${r}</span>`).join('')}<span class="m mu" style="margin-left:auto">3M avg <b style="color:${C(7.6,1)}">7.60</b> · +1.0 ↑</span></div></div>
+ <div><div class="pt"><span class="m">Career · teams</span><span class="m mu">5 seasons · 3 clubs</span></div>
+  <table class="mini"><tr><th>#</th><th style="text-align:left">Season</th><th style="text-align:left">Team</th><th>Apps</th><th>Gls</th><th>Ast</th><th>Rating</th></tr>
+  ${[['25/26 – now','ATM','Atlético de Madrid','Liga F · T2',50,16,14,7.3],['23/24 – 24/25','LEV','Levante UD','Liga F · T4',55,11,7,6.8],['22/23','DUX','DUX Logroño','Liga F · T5',18,2,1,6.5]].map(([y,c,n,l,a,g,as,r],i)=>`<tr><td class="m mu">${i+1}</td><td class="m" style="text-align:left">${y}</td><td style="text-align:left"><span class="row" style="gap:9px">${S.cr(c)}<span><span style="font-weight:600">${n}</span> <span class="m mu">${l}</span></span></span></td><td>${a}</td><td>${g}</td><td>${as}</td><td class="d" style="color:${C(r,1)}">${r.toFixed(2)}</td></tr>`).join('')}
+  <tr class="t"><td></td><td style="text-align:left">Total</td><td></td><td>123</td><td>29</td><td>22</td><td class="d" style="color:${C(6.9,1)}">6.90</td></tr></table></div>
+</div>
+
+<div class="row3">
+ <div class="pn"><div class="pt"><span class="m">Positional stats</span><span class="m mu">vs CAM · rank /27</span></div>
+  ${[[61,'xA /90','0.06','0.06','#10'],[83,'xG /90','0.28','0.17','#5'],[74,'Key passes /90','1.49','1.24','#7'],[null,'Through passes /90','','',''],[76,'Box touches /90','3.39','2.46','#7'],[80,'Dribbles /90','0.95','0.67','#6'],[65,'Progressive /90','2.52','2.25','#10'],[69,'Pass accuracy','80%','77%','#9']].map(([p,n,v,a,r])=>`<div class="srow"><span class="sc" style="color:${C(p)}">${p??'—'}</span><div><div style="font-size:13.5px;${p==null?'color:var(--text-muted)':''}">${n} <b>${v}</b></div><div class="bar" style="margin-top:5px">${p!=null?`<i style="width:${p}%;background:${C(p)}"></i><b style="left:50%"></b>`:''}</div></div><span class="m mu" style="text-align:right">${p!=null?`Ø ${a} · ${r}`:'No data'}</span></div>`).join('')}</div>
+ <div class="pn"><div class="pt"><span class="m">Radar</span><span class="m mu">— her · ┄ CAM avg · <span style="color:var(--text)">— — V. Pelova</span></span></div>
+  <svg role="img" aria-label="Radar of 8 positional metrics vs CAM average" viewBox="-60 6 420 290" style="width:100%;height:auto;max-height:240px;display:block;margin:0 auto">
+   <circle cx="150" cy="150" r="110" fill="none" stroke="#3A3A38"/><circle cx="150" cy="150" r="73" fill="none" stroke="#262624"/><circle cx="150" cy="150" r="36" fill="none" stroke="#262624"/>
+   <g stroke="#262624"><line x1="150" y1="40" x2="150" y2="260"/><line x1="40" y1="150" x2="260" y2="150"/><line x1="72.2" y1="72.2" x2="227.8" y2="227.8"/><line x1="227.8" y1="72.2" x2="72.2" y2="227.8"/></g>
+   <polygon points="150,95 188.9,111.1 205,150 188.9,188.9 150,205 111.1,188.9 95,150 111.1,111.1" fill="none" stroke="#8A8A86" stroke-dasharray="2 3"/>
+   <polygon points="150,70 205,95 222,150 190,190 150,215 100,200 85,150 105,100" fill="none" stroke="#EDEBE6" stroke-opacity=".55" stroke-dasharray="6 4" stroke-width="1.2"/><polygon points="150,82.9 214.6,85.4 231.4,150 150,150 150,233.6 87.8,212.2 78.5,150 96.3,96.3" fill="#EDEBE6" fill-opacity=".07" stroke="#EDEBE6" stroke-width="1.5"/>
+   <circle cx="150" cy="82.9" r="5" fill="#F4C35C"/><circle cx="214.6" cy="85.4" r="5" fill="#6EE891"/><circle cx="231.4" cy="150" r="5" fill="#55B862"/><circle cx="150" cy="233.6" r="5" fill="#55B862"/><circle cx="87.8" cy="212.2" r="5" fill="#6EE891"/><circle cx="78.5" cy="150" r="5" fill="#F4C35C"/><circle cx="96.3" cy="96.3" r="5" fill="#F4C35C"/>
+   <g font-family="Space Mono,fbMono" font-size="13" fill="#8A8A86" text-anchor="middle"><text x="150" y="28">XA</text><text x="262" y="62">XG</text><text x="300" y="155">KEY P.</text><text x="262" y="250">THROUGH</text><text x="150" y="285">BOX</text><text x="38" y="250">DRIB.</text><text x="0" y="155">PROG.</text><text x="38" y="62">PASS</text></g></svg></div>
+ <div class="pn"><div class="pt"><span class="m">Similar players</span><span class="m mu">Same percentiles · click to compare on the radar</span></div>
+  ${[['V. Pelova','NED','Tottenham',100,27,'▼'],['J. Roord','NED','Twente',100,29,'▼'],['E. Peddemors','NED','Wolfsburg',99,24,'▲'],['A. Putellas','ESP','London City',99,32,'■']].map(([n,f,c,s,a,fm])=>`<div class="sim" style="${n=='V. Pelova'?'background:var(--hi);box-shadow:-8px 0 0 var(--hi),8px 0 0 var(--hi)':''}"><span class="av"></span><div style="min-width:0"><div style="font-size:14px;font-weight:600">${n}</div><div class="m mu row" style="gap:6px;font-size:11px">${S.fl(f,14,10)}${c}</div></div><span class="m" style="color:${C(s)};font-weight:700">${s}%</span><span class="m">${a}</span><span class="m" style="color:${fm=='▲'?'var(--text)':'var(--text-muted)'}">${fm}</span></div>`).join('')}<div class="m mu" style="margin-top:10px;text-align:right">More similar · compare ⇄</div></div>
+</div>
+
+<div class="row21">
+ <div class="pn"><div class="pt"><span class="m">Rating evolution · match by match</span><span class="row" style="gap:14px"><span class="m mu">Range avg <b style="color:${C(7.6,1)}">7.60</b> · +1.0 ↑</span><span class="chips"><span class="chip">1M</span><span class="chip on">3M</span><span class="chip">6M</span><span class="chip">1Y</span><span class="chip">All</span></span></span></div>
+  <svg role="img" aria-label="Match ratings last 3 months" viewBox="-34 -10 1250 214" style="width:100%;height:auto;display:block">
+   <g font-family="Space Mono,fbMono" font-size="14" fill="#5A5A57" text-anchor="end"><text x="-10" y="5">10</text><text x="-10" y="69">8</text><text x="-10" y="133">6</text></g>
+   <g stroke="#1E1E1C"><line x1="0" y1="0" x2="1200" y2="0"/><line x1="0" y1="64" x2="1200" y2="64"/><line x1="0" y1="128" x2="1200" y2="128"/><line x1="0" y1="160" x2="1200" y2="160" stroke="#3A3A38"/></g>
+   <line x1="0" y1="76.8" x2="1200" y2="76.8" stroke="#8A8A86" stroke-dasharray="2 4"/><text x="1200" y="70" text-anchor="end" font-family="Space Mono,fbMono" font-size="13" fill="#8A8A86">avg 7.60</text><polyline id="pl" fill="none" stroke="#EDEBE6" stroke-width="1.8"/><g id="pts" stroke="#131312" stroke-width="1.5"></g>
+   <g id="xl" font-family="Space Mono,fbMono" font-size="13" fill="#5A5A57" text-anchor="middle"></g></svg>
+  <div class="m mu" style="margin-top:6px;text-align:right">Click a point to open the match →</div></div>
+ <div class="pn"><div class="pt"><span class="m">Scout verdict</span><span class="m mu">Report 3 of 3 · 12/11/2026</span></div>
+  <div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="h" style="font-size:46px">To sign</div><div class="m mu" style="margin-top:6px">J. Ruiz · starter · risk low</div></div>
+   <svg viewBox="0 0 80 80" width="78" height="78" role="img" aria-label="Scout score 84"><circle cx="40" cy="40" r="34" fill="none" stroke="#2A2A28" stroke-width="4"/><circle cx="40" cy="40" r="34" fill="none" stroke="#6EE891" stroke-width="4" stroke-dasharray="${2*Math.PI*34*.84} 999" transform="rotate(-90 40 40)"/><text x="40" y="48" text-anchor="middle" font-family="Unbounded,fbUnb" font-size="22" fill="#6EE891">84</text></svg></div>
+  <div style="display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:14px 0;align-items:center"><span class="m mu">Now</span>${S.stars(3.5,17)}<span class="m mu">Potential</span>${S.stars(4.5,17)}<span class="m mu">Club tier</span><span class="m">T2 now · T1 potential</span></div>
+  <div style="border-left:2px solid var(--text);padding-left:12px;font-size:14px;line-height:1.5">“Ready for a T2 starting role now; can grow into T1 within two seasons.”</div>
+  <div class="m mu" style="margin-top:12px;text-align:right">Open full report →</div></div>
+</div>
+
+<div class="row3">
+ <div class="pn"><div class="pt"><span class="m">Strengths & weaknesses</span><span class="m mu">Percentile vs CAM · Liga F</span></div>
+  <div class="sw"><div><div class="m mu" style="margin-bottom:4px">Strengths</div>${[[83,'xG /90'],[80,'Dribbles /90'],[76,'Box touches /90']].map(([p,n])=>`<div class="swr"><span class="sc" style="color:${C(p)}">${p}</span><span>${n}</span></div>`).join('')}</div>
+  <div><div class="m mu" style="margin-bottom:4px">Weaknesses</div>${[[38,'Aerial duels won'],[48,'Pressures /90'],[55,'Recoveries /90']].map(([p,n])=>`<div class="swr"><span class="sc" style="color:${C(p)}">${p}</span><span>${n}</span></div>`).join('')}</div></div>
+  <div class="swnote"><span class="m mu" style="display:block;margin-bottom:4px">Summary</span>Threat in the final third: shoots, carries and gets into the box more than most CAMs in Liga F. Low defensive contribution: loses aerial duels and presses less than average.</div>
+  <div class="m mu" style="margin-top:10px;text-align:right">All stats →</div></div>
+ <div class="pn"><div class="pt"><span class="m">National team</span><span class="m mu">${S.fl('ESP',16,11)} Spain · 55 caps · 18 goals</span></div>
+  <table class="mini"><tr><th>#</th><th style="text-align:left">Category</th><th style="text-align:left">Debut</th><th>Caps</th><th>Goals</th></tr>
+  ${[['Senior','11/11/22',16,2],['U-23','26/10/23',7,6],['U-20','17/09/21',9,0],['U-19','19/10/21',21,10],['U-17','—',2,0]].map(([c,d,ca,g],i)=>`<tr><td class="m mu">${i+1}</td><td style="text-align:left;${i==0?'font-weight:600':''}">${c}</td><td class="m" style="text-align:left">${d}</td><td>${ca}</td><td>${g}</td></tr>`).join('')}</table></div>
+ <div class="pn"><div class="pt"><span class="m">Availability & injuries</span><span class="m mu">2 injuries · 30 days out</span></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 14px">${[['Status','Available'],['Risk','Medium'],['25/26','82%']].map(([k,v])=>`<div><div class="m mu">${k}</div><div class="d" style="font-size:20px;margin-top:3px">${v}</div></div>`).join('')}</div>
+  <table class="mini"><tr><th>Injury</th><th>Date</th><th>Days</th><th>Matches</th></tr><tr><td>Foot</td><td class="m">Feb 2025</td><td>14</td><td>3</td></tr><tr><td>Elbow</td><td class="m">Dec 2021</td><td>16</td><td>2</td></tr></table>
+  <div class="m mu" style="margin-top:10px;text-align:right">Career & medical →</div></div>
+</div>
+
+<div>
+ <div class="pn"><div class="pt"><span class="m">Upcoming matches</span><span class="m mu">1/3 assigned · assignments appear in Matches</span></div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">${[['08 Dec','vs Tenerife','Liga F · MD13 · 16:00','✓ M. Sanz · Live'],['14 Dec','at Real Madrid','Liga F · MD14 · 12:00',''],['21 Dec','vs DUX Logroño','Copa de la Reina · 18:00','']].map(([d,o,c,s],i)=>`<div class="um" style="border-bottom:0;padding:6px ${i<2?'22px':'0'} 6px ${i?'22px':'0'};${i?'border-left:1px solid var(--rule)':''}"><b class="d" style="width:70px;font-size:17px;font-weight:300">${d}</b><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${o}</div><div class="m mu" style="font-size:11px">${c}</div></div>${s?`<span class="chip on" style="font-size:11px">${s}</span>`:'<button class="btn" style="height:30px;padding:0 12px">+ Scout</button>'}</div>`).join('')}</div></div>
+</div>
+</div>`:{stats,career,matches,scouting}[TAB]);
+const R=[8,7.7,7.6,7.9,8,7.9,8,6.8,7.9,7.5,7.3,6.6,8.9],y=r=>(10-r)*32,X=i=>i*100,hex={'var(--s-90)':'#7369F0','var(--s-80)':'#6EE891','var(--s-72)':'#55B862','var(--s-60)':'#F4C35C','var(--s-00)':'#FFFFFF'};
+document.getElementById('pl').setAttribute('points',R.map((r,i)=>`${X(i)},${y(r)}`).join(' '));
+document.getElementById('pts').innerHTML=R.map((r,i)=>`<circle cx="${X(i)}" cy="${y(r)}" r="${i==R.length-1?7:5}" fill="${hex[C(r,1)]}"/>`).join('');
+if(document.getElementById('xl'))document.getElementById('xl').innerHTML=['07 Sep','14 Sep','21 Sep','28 Sep','05 Oct','12 Oct','19 Oct','26 Oct','02 Nov','09 Nov','16 Nov','22 Nov','29 Nov'].map((d,i)=>i%2==0?`<text x="${X(i)}" y="190">${d}</text>`:'').join('');
+</script><script>(function(){const STC={Priority:'#EDEBE6',Monitoring:'#8A8A86',Contacting:'#6EE891',Discarded:'#3A3A38'};
+const b=[...document.querySelectorAll('button,.btn,span')].find(e=>e.textContent.trim()=='☆');
+document.body.insertAdjacentHTML('beforeend',`<div class="pop" id="wpop" style="right:40px;top:0"><div class="row" style="justify-content:space-between"><span class="m">Add Fiamma Benítez to…</span><span class="m mu">✕</span></div>
+ <div style="margin-top:8px">${[['Summer 2027 · Targets',1],['Replace Pelova',0],['U21 · Sweden',0],['GK shortlist',0],['Loan candidates',0]].map(([n,o])=>`<div class="ck"><span class="bx ${o?'on':''}">${o?'✓':''}</span>${n}</div>`).join('')}<div class="ck" style="color:var(--text-muted);border-bottom:0">+ New watchlist</div></div>
+ <div class="m mu" style="margin:10px 0 6px">Status</div><span class="seg">${['Priority','Monitoring','Contacting'].map(t=>`<span class="${t=='Monitoring'?'on':''}"><i class="sd" style="background:${t=='Monitoring'?'#0C0C0C':STC[t]}"></i>${t}</span>`).join('')}</span>
+ <div class="inp" style="margin-top:10px;color:var(--text-dim);font-size:14px">Note (optional)…</div>
+ <button class="btn" style="width:100%;justify-content:center;margin-top:12px;background:var(--paper);color:#0C0C0C;border-color:var(--paper)">Save · 1 list</button></div>`);const p=document.getElementById('wpop');
+if(b){const r=b.getBoundingClientRect();p.style.top=(r.bottom+window.scrollY+8)+'px';p.style.right='auto';p.style.left=(r.right-380)+'px';b.style.background='#EDEBE6';b.style.color='#0C0C0C';}
+})();</script></body></html>

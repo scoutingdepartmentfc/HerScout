@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sponda · Clubs & Leagues · Explore (Mono)</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Unbounded:wght@300;500;700;900&family=Space+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mono.css"><script src="mono.js"></script><script src="worlddots.js"></script>
+<style>
+.seg{display:inline-flex;border:1px solid var(--rule-strong);border-radius:3px;overflow:hidden}
+.seg span{padding:7px 14px;font:400 11.5px var(--f-mono);text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);border-right:1px solid var(--rule-strong)}
+.seg span:last-child{border-right:0}.seg span.on{background:var(--paper);color:#0C0C0C}
+.crumb{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--rule-strong);border-radius:4px;background:#121211}
+.crumb a{font-size:14.5px;color:#BDBDB9;text-decoration:none;display:inline-flex;align-items:center;gap:8px}.crumb a.on{color:var(--text);font-weight:600}
+.crumb i{font-style:normal;color:var(--text-dim)}
+.cm3{display:grid;grid-template-columns:250px minmax(0,1fr) 380px;gap:16px;align-items:start}
+.cl .it{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;height:36px;padding:0 10px;font-size:14px;color:#BDBDB9;border-left:2px solid transparent}
+.cl .it.on{color:var(--text);background:#151514;border-left-color:var(--paper)}
+.cl .it span:last-child{font:400 12px var(--f-num);color:var(--text-muted)}
+.lg{border:1px solid var(--rule-strong);border-radius:4px;padding:12px;margin-bottom:10px;background:#121211}
+.lg.on{border-color:var(--paper)}
+.crs{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin-top:10px}
+.crs span{display:flex;justify-content:center}
+.cc{border:1px solid var(--rule-strong);border-radius:4px;padding:14px;background:#121211;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center}
+.cg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+</style></head><body><div class="page" id="p"></div>
+<script>
+const V=location.hash.slice(1)||'world';
+const C=[['ESP','Spain',-3.7,40.4,3,48],['ENG','England',-1.5,52.6,3,40],['GER','Germany',10,51,2,26],['FRA','France',2.3,46.6,2,24],['ITA','Italy',12.5,42.8,2,22],['NED','Netherlands',5.3,52.2,1,12],['SWE','Sweden',15,59.5,2,28],['NOR','Norway',9,61,1,10],['DEN','Denmark',10,56,1,8],['POR','Portugal',-8,39.5,1,12],['SUI','Switzerland',8.2,46.8,1,10],['ISL','Iceland',-19,64.8,1,10],['USA','USA',-98,39,2,30],['MEX','Mexico',-102,23.5,1,18],['BRA','Brazil',-50,-12,1,16],['AUS','Australia',134,-26,1,12],['JPN','Japan',138,36,1,12]];
+const sel='ESP';
+const map=(w)=>{let g=WORLD;C.forEach(([c,n,lo,la,l,k])=>{const x=WX(lo),y=WY(la),r=3+Math.sqrt(k)*0.9,on=c==sel;
+ g+=`<circle cx="${x}" cy="${y}" r="${r+5}" fill="${on?'rgba(237,235,230,.18)':'rgba(237,235,230,.06)'}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${on?'#EDEBE6':'#0C0C0C'}" stroke="#EDEBE6" stroke-width="${on?0:1.4}"/>`;
+ if(['ESP','USA','MEX','BRA','AUS','JPN'].includes(c)&&w){const lx=c=='ENG'?x-58:c=='FRA'?x-12:c=='ITA'?x+12:x+r+6, ly=c=='ENG'?y-10:c=='FRA'?y+22:c=='ITA'?y+14:y+4;
+  g+=`<text x="${lx}" y="${ly}" font-family="Space Mono, fbMono, monospace" font-size="${on?13:11.5}" fill="${on?'#EDEBE6':'#8A8A86'}" letter-spacing=".04em">${n.toUpperCase()}</text>`;}});
+ return `<svg viewBox="${w?'0 0 1000 500':'380 70 300 160'}" style="width:100%;height:auto;display:block" role="img" aria-label="World map of covered leagues">${g}</svg>`;};
+const countries=`<div class="pn" style="padding:12px 8px"><div class="pt" style="padding:0 6px"><span class="m">Countries · 34</span><span class="m mu">A–Z</span></div>
+<div style="padding:0 6px 10px"><span class="chips"><span class="chip on">All</span><span class="chip">Europe</span><span class="chip">Americas</span><span class="chip">Asia</span><span class="chip">Oceania</span></span></div>
+<div class="cl">${C.slice().sort((a,b)=>b[5]-a[5]).slice(0,13).map(([c,n,lo,la,l,k])=>`<div class="it ${c==sel?'on':''}">${S.fl(c,18,12)}<span>${n}</span><span>${l} · ${k}</span></div>`).join('')}</div>
+<div class="m mu" style="padding:8px 10px 0">leagues · clubs</div></div>`;
+const LG=[['Liga F','L1',16,74,['BAR','RMA','ATM','RSO','ATH','LEV','MCF','SEV','GRA','TEN','BET','VAL','SPO','EIB','DEP','ESP']],['Primera Federación','L2',16,63,['VAL','OSA','ALA','CAC','ALB','VIL','RAY','ALM','BAR','ZAR','HUE','CEL','PSA','MAL','CDL','SPO']],['Segunda Federación','L3',16,55,[]]];
+let main='';
+if(V=='world'){
+ main=`<div class="cm3">${countries}
+ <div class="pn"><div class="pt"><span class="m">Where we have data</span><span class="row" style="gap:8px"><span class="chips"><span class="chip on">World</span><span class="chip">Europe</span><span class="chip">Americas</span></span><span class="m mu">click a country · scroll to zoom</span></span></div>${map(1)}
+ <div class="row" style="justify-content:space-between;margin-top:8px"><span class="m mu">Circle size = number of clubs · 81 leagues · 1,142 clubs</span><span class="row m mu" style="gap:14px"><span class="row" style="gap:6px"><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="#EDEBE6"/></svg>Selected</span><span class="row" style="gap:6px"><svg width="12" height="12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="#EDEBE6" stroke-width="1.4"/></svg>Covered</span></span></div></div>
+ <div class="pn"><div class="row" style="gap:12px">${S.fl('ESP',40,27)}<div><div class="h" style="font-size:30px">Spain</div><div class="m mu" style="margin-top:4px">3 leagues · 48 clubs · 1,204 players</div></div></div>
+ <div style="margin-top:14px">${LG.map(([n,t,k,o,cr],i)=>`<div class="lg ${i==0?'on':''}"><div class="row" style="justify-content:space-between"><span class="row" style="gap:10px;font-size:15px;font-weight:600">${n} ${S.tt(t)}</span><span class="m mu">${k} clubs · avg <b class="d" style="color:${S.col(o)};font-weight:500">${o}</b></span></div>
+ ${cr.length?`<div class="crs">${cr.map(c=>`<span title="${c}">${S.cr(c,26,30)}</span>`).join('')}</div>`:''}${i==0?'<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" style="background:var(--paper);color:#0C0C0C;border-color:var(--paper)">Open Liga F →</button></div>':''}</div>`).join('')}</div></div></div>`;
+}
+if(V=='league'){
+ const CL=[['BAR','FC Barcelona','T1',81,'€14.2m','A. Bonmatí'],['RMA','Real Madrid','T2',77,'€8.9m','L. Weir'],['ATM','Atlético de Madrid','T2',75,'€6.1m','F. Benítez'],['RSO','Real Sociedad','T3',72,'€3.2m','A. Bühler'],['ATH','Athletic Club','T3',70,'€2.4m','O. Torre'],['LEV','Levante UD','T4',68,'€1.6m','P. Ferrer'],['MCF','Madrid CFF','T4',67,'€1.4m','S. Ouzraoui'],['SEV','Sevilla FC','T5',65,'€1.1m','I. Rocío'],['GRA','Granada CF','T5',63,'€0.8m','M. Sanz'],['TEN','Costa Adeje Tenerife','T5',64,'€0.9m','M. Herrero'],['BET','Real Betis','T6',62,'€0.7m','A. Gil'],['VAL','Valencia CF','T6',61,'€0.6m','C. Navarro']];
+ main=`<div style="display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:start">
+ <div class="col"><div class="pn" style="padding:10px">${map(0)}<div class="m mu" style="margin-top:6px">Mini map · click to jump</div></div>
+ <div class="pn" style="padding:12px 8px"><div class="pt" style="padding:0 6px"><span class="m">Spain</span><span class="m mu">switch</span></div><div class="cl">${LG.map(([n,t,k],i)=>`<div class="it ${i==0?'on':''}"><span>${S.tt(t)}</span><span>${n}</span><span>${k}</span></div>`).join('')}</div>
+ <div class="pt" style="padding:12px 6px 0"><span class="m">Other countries</span></div><div class="cl">${C.slice(1,6).map(([c,n,lo,la,l,k])=>`<div class="it">${S.fl(c,18,12)}<span>${n}</span><span>${k}</span></div>`).join('')}</div></div></div>
+ <div class="col"><div class="pn"><div class="row" style="justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px"><div class="row" style="gap:14px">${S.fl('ESP',40,27)}<div><div class="row" style="gap:10px"><span class="h" style="font-size:30px">Liga F</span>${S.tt('L1')}</div><div class="m mu" style="margin-top:4px">16 clubs · 402 players · avg ovr <span style="color:${S.col(74)}">74</span> · season 26/27</div></div></div>
+ <div class="row" style="gap:8px"><span class="seg"><span class="on">Clubs</span><span>Players</span><span>Moves</span><span>Leaders</span></span><span class="inp" style="height:34px;width:200px;color:var(--text-dim);font-size:14px">Search club…</span></div></div></div>
+ <div class="cg">${CL.map(([c,n,t,o,v,p],i)=>`<div class="cc" style="${i==2?'border-color:var(--paper)':''}">${S.cr(c,40,46)}<div style="min-width:0"><div style="font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</div><div class="row m mu" style="gap:6px;margin-top:5px">${S.tt(t)} ${v}</div><div class="m mu" style="margin-top:5px;text-transform:none;font-family:var(--f-text);font-size:13px">Top: ${p}</div></div><div style="text-align:right"><div class="d" style="font-size:24px;color:${S.col(o)}">${o}</div><div class="m mu">avg ovr</div></div></div>`).join('')}</div>
+ <div class="m mu">Click a club → club page (the breadcrumb and this left column stay, so you never go back to the map)</div></div></div>`;
+}
+const crumb=V=='world'?`<a href="#">🌐︎ World</a><i>›</i><a href="#">Europe</a><i>›</i><a class="on" href="#">${S.fl('ESP',16,11)} Spain</a>`:`<a href="#">🌐︎ World</a><i>›</i><a href="#">Europe</a><i>›</i><a href="#">${S.fl('ESP',16,11)} Spain</a><i>›</i><a class="on" href="#">Liga F ${S.tt('L1')}</a><i>›</i><span class="m mu">choose a club</span>`;
+document.getElementById('p').innerHTML=S.grain()+S.meta(['Clubs & Leagues'],'Clubs')+`
+<div class="row" style="gap:18px;align-items:flex-end;justify-content:space-between"><div class="row" style="gap:18px;align-items:flex-end"><span class="h" style="font-size:40px">Clubs & Leagues</span><span style="font-size:14px;color:var(--text-muted);padding-bottom:4px">Pick a country, a league, a club.</span></div><span class="seg"><span class="on">Explore</span><span>Tiers</span><span>Moves</span></span></div>
+<div class="crumb">${crumb}<span style="margin-left:auto" class="inp" style="height:32px;width:280px;color:var(--text-dim);font-size:14px">Search country, league or club…</span></div>
+${main}`;
+</script></body></html>

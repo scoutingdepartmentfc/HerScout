@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sponda · 11 Builder (Mono)</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Unbounded:wght@300;500;700;900&family=Space+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mono.css"><script src="mono.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;align-items:start}
+.wrap.col{grid-template-columns:minmax(0,1fr) 52px}
+.pitch{position:relative;height:1010px;border:1px solid #2A2A28;border-radius:4px;background:#0F0F0E;overflow:hidden}
+.pitch svg.l{position:absolute;inset:0;width:100%;height:100%}
+.pos{position:absolute;width:228px;background:rgba(19,19,18,.94);border:1px solid #2E2E2C;border-radius:3px;padding:6px 8px 4px}
+.pos .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:2px}
+.pos .hd b{font:700 11px var(--f-mono);letter-spacing:.06em;background:#050505;color:#EDEBE6;padding:3px 7px;border-radius:2px;box-shadow:inset 0 0 0 1px #3A3A38}
+.pos .hd span{font:400 11px var(--f-mono);color:var(--text-dim)}
+.r{display:grid;grid-template-columns:10px 24px minmax(0,1fr) 28px;gap:7px;align-items:center;height:36px;border-top:1px solid #1E1E1C}
+.r:first-of-type{border-top:0}
+.r .n{font:400 11px var(--f-mono);color:var(--text-dim)}
+.r .nm{font:800 18px/1 var(--f-head),fbBS;text-transform:uppercase;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .sub{font:400 11px var(--f-mono);color:var(--text-muted);text-transform:uppercase;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .sc{font:500 17px var(--f-num);text-align:right}
+.r.first .nm{color:#fff}
+.det .r{height:44px}
+.side{position:sticky;top:0}
+.side .sec{padding:12px 0;border-bottom:1px solid var(--rule)}.side .sec:last-child{border-bottom:0}
+.side .lb{font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:8px;display:flex;justify-content:space-between}
+.sg{display:grid;gap:0;border:1px solid var(--rule-strong);border-radius:3px;overflow:hidden}
+.sg span{padding:8px 0;text-align:center;font:400 12px var(--f-mono);color:#BDBDB9;border-right:1px solid var(--rule-strong);border-bottom:1px solid var(--rule-strong)}
+.sg span.on{background:var(--paper);color:#0C0C0C}
+.tg{display:flex;justify-content:space-between;align-items:center;height:30px;font-size:14px}
+.sw{width:32px;height:18px;border-radius:9px;background:var(--rule-strong);position:relative}.sw:after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#8A8A86}
+.sw.on{background:var(--paper)}.sw.on:after{left:16px;background:#0C0C0C}
+.rail{display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 0;border:1px solid var(--rule-strong);border-radius:4px;background:#121211}
+.rail span{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid var(--rule-strong);border-radius:3px;font:700 11px var(--f-mono);color:#BDBDB9}
+.tabs2{display:flex;border-bottom:1px solid var(--rule-strong);margin-bottom:10px}.tabs2 span{flex:1;text-align:center;padding:6px 0;font:400 11px var(--f-mono);text-transform:uppercase;color:var(--text-muted)}.tabs2 span.on{color:var(--text);border-bottom:1px solid var(--paper)}
+</style></head><body><div class="page" id="p"></div>
+<script>
+const V=location.hash.slice(1)||'open';const COL=V=='collapsed';
+const N=['E. Carbonell','C. Gil','A. Tobin','T. Elimbi Gilbert','M. Olislagers','V. Buurman','C. Küver','S. Aunehaugen','L. Doorn','S. Agrez','T. Koga','Mariza','M. Le Tissier','M. Milinković','J. Clark','M. N\'Dongala','J. Sonis','H. Takahashi','A. Martensson','S. Tamarit','D. Egurrola','K. Korošec','A. Şehitler','E. Summanen','L. Oberdorf','K. Piljić','B. Gamede','D. Abiodun','L. Potter','J. Swierot','C. Marcos','L. Wrede','S. Bredgaard','C. Zicai','T. Kapetanellis','S. Gaupset','M. Matsunaga','F. Benítez','C. Pinedo','K. Ascanio','K. Bühl','X. Barrios','A. Marín','D. Agote','E. Sears','P. Tordin','E. Imade','R. Ueki','C. Mateo','G. Sery','L. Pauels','P. Tullis-Joyce','A. Nanclares','K. Atkinson','J. Janning'];
+const CR=['JUV','SAO','CEL','PSG','BHA','CHE','WOL','ROS','HOF','LIV','TOT','UAN','MUN','INT','LIV','PFC','DEN','URA','MAL','VAL','OL','PFC','FCB','TOT','FCB','WOL','FAR','WAS','CHE','OL','RSO','HSV','FIO','WOL','CCM','TOT','NTV','ATM','ATH','SDW','FCB','SEV','RSO','ATH','RAC','POR','FCB','WHU','PFC','FAR','BEN','MUN','ATH','CHI','JEN'];
+const SC=[68,78,71,62,55,74,77,89,78,61,65,70,72,71,73,68,88,0,68,85,80,72,69,62,77,73,81,74,69,83,71,73,69,76,85,76,72,77,75,86,81,62,68,69,69,70,74,61,65,0,70,67,67,60,65];
+const SUB=['Juventus · 22','São Paulo · 22','Celtic · 19','PSG · 21','Brighton · 26','Chelsea · 20','Wolfsburg · 23','Rosenborg · 22','Hoffenheim · 25','Liverpool · 25','Tottenham · 20','Tigres · 25','Man United · 24','Inter · 22','Liverpool · 25','Paris FC · 22','Denver · 32','Urawa','Malmö · 21','Valencia · 21','Lyon · 27','Paris FC · 25','Bayern · 20','Tottenham · 28','Bayern · 24','Wolfsburg · 23','Farum · 27','Washington · 23','Chelsea · 20','Lyon · 20','R. Sociedad · 25','Hamburg · 18','Fiorentina · 24','Wolfsburg · 22','C. Coast · 22','Tottenham · 21','NTV · 20','Atlético · 22','Athletic · 23','San Diego · 18','Bayern · 25','Sevilla · 18','R. Sociedad · 25','Athletic · 20','Louisville · 25','Portland · 22','Bayern · 26','West Ham · 27','Paris FC · 29','Farum','Benfica · 28','Man United · 30','Athletic · 24','Chicago · 30','Jena · 21'];
+const POS=[['LB',0,1,.025],['LCB',5,1,.265],['RCB',10,1,.505],['RB',15,1,.745],['LDM',20,2,.16],['RDM',25,2,.6],['LAM',30,3,.05],['CAM',35,3,.385],['RAM',40,3,.72],['ST',45,4,.385],['GK',50,0,.385]];
+const DET=V=='details';const PH=V=='photo';
+const pitchLines=`<svg class="l" viewBox="0 0 1000 1000" preserveAspectRatio="none"><g fill="none" stroke="#222220" stroke-width="1.5"><rect x="12" y="12" width="976" height="976"/><line x1="500" y1="12" x2="500" y2="988"/><circle cx="500" cy="500" r="120" vector-effect="non-scaling-stroke"/><rect x="12" y="250" width="150" height="500"/><rect x="838" y="250" width="150" height="500"/><rect x="12" y="370" width="55" height="260"/><rect x="933" y="370" width="55" height="260"/></g></svg>`;
+const boxes=POS.map(([p,i0,x,y])=>`<div class="pos ${DET?'det':''}" style="left:calc(14px + ${x} * (100% - 28px - 228px) / 4);top:${y*100}%"><div class="hd"><b>${p}</b><span>↻ +</span></div>${[0,1,2,3,4].map(k=>{const i=i0+k,s=SC[i];return `<div class="r ${k==0?'first':''}"><span class="n">${k+1}</span>${PH?`<span class="av" style="width:24px;height:24px"></span>`:S.cr(CR[i],18,21)}<div style="min-width:0"><div class="nm">${N[i]}</div>${DET?`<div class="sub">${SUB[i]}</div>`:''}</div><span class="sc" style="color:${s?S.col(s):'var(--text-dim)'}">${s||'—'}</span></div>`}).join('')}</div>`).join('');
+const side=COL?`<div class="rail" title="Show panel"><span>⟨</span><span title="System">4·2·3·1</span><span title="View">10</span><span title="Display">◐</span><span title="Save">⤓</span></div>`:`<div class="pn side"><div class="row" style="justify-content:space-between"><span class="h" style="font-size:24px">11 Builder</span><span class="m mu" title="Hide panel">Hide ⟩</span></div>
+<div class="row" style="gap:20px;margin-top:10px"><div><div class="m mu">Avg rating</div><div class="d" style="font-size:24px;color:${S.col(72)}">72.3</div></div><div><div class="m mu">Players</div><div class="d" style="font-size:24px">71</div></div></div>
+<div class="sec"><div class="lb"><span>System</span></div><div class="sg" style="grid-template-columns:repeat(3,1fr)">${['4-3-3','4-4-2','4-2-3-1','3-5-2','3-4-3','5-3-2'].map((s,i)=>`<span class="${s=='4-2-3-1'?'on':''}" style="${i%3==2?'border-right:0':''};${i>2?'border-bottom:0':''}">${s}</span>`).join('')}</div></div>
+<div class="sec"><div class="lb"><span>View</span></div><div class="sg" style="grid-template-columns:1fr 1fr"><span style="border-bottom:0">Nº1 only</span><span class="on" style="border-right:0;border-bottom:0">Top 10</span></div></div>
+<div class="sec"><div class="lb"><span>Display</span><span>saved per view</span></div><div class="tabs2"><span>Nº1 view</span><span class="on">Top 10 view</span></div>
+${[['Crest',!PH],['Details (club · age)',DET],['Photo',PH],['Flag',0],['Stats',0]].map(([t,o])=>`<div class="tg"><span>${t}</span><span class="sw ${o?'on':''}"></span></div>`).join('')}</div>
+<div class="sec"><div class="lb"><span>Show</span></div><span class="chips"><span class="chip on">All</span><span class="chip">Defence</span><span class="chip">Midfield</span><span class="chip">Attack</span></span></div>
+<div class="sec"><div class="lb"><span>Pick by</span></div><span class="sel" style="width:100%;justify-content:space-between;height:34px;padding:0 10px;border:1px solid var(--rule-strong);display:flex;align-items:center;font-size:14px">Overall rating <span class="mu">▾</span></span></div>
+<div class="sec"><div class="lb"><span>My 11 · Fonsi options</span><span>saved 04/12</span></div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" style="background:var(--paper);color:#0C0C0C;border-color:var(--paper)">Save</button><button class="btn">Saved 2</button><button class="btn">New</button><button class="btn">⋯</button></div></div></div>`;
+document.getElementById('p').innerHTML=S.grain()+S.meta(['11 Builder'],'11')+`<div class="wrap ${COL?'col':''}"><div class="pitch">${pitchLines}${boxes}</div>${side}</div>`;
+</script></body></html>

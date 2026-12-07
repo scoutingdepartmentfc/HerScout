@@ -13,8 +13,8 @@ export interface LabView {
 
 export const LAB_VIEWS: LabView[] = [
   { id: "explore", label: "Explore", description: "Plot any metric against any other and spot who stands out.", icon: ScatterChart, ready: true },
-  { id: "rankings", label: "Rankings", description: "Heat table of percentiles vs position. Sort by any column.", icon: ListOrdered, ready: false },
-  { id: "insights", label: "Insights", description: "One-click questions: wonderkids, hidden gems, free next window…", icon: Lightbulb, ready: false },
+  { id: "rankings", label: "Rankings", description: "Heat table of percentiles vs position. Sort by any column.", icon: ListOrdered, ready: true },
+  { id: "insights", label: "Insights", description: "One-click questions: wonderkids, hidden gems, free next window…", icon: Lightbulb, ready: true },
   { id: "compare", label: "Compare", description: "Up to 4 players side by side on a radar and metric by metric.", icon: Hexagon, ready: true },
   { id: "replace", label: "Replace", description: "Find like-for-like replacements for a player.", icon: ArrowLeftRight, ready: false },
   { id: "stepup", label: "Step-up", description: "Will a player succeed at a new club or league?", icon: TrendingUp, ready: false },

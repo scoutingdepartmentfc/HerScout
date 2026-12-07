@@ -10,27 +10,32 @@ export const dynamic = "force-dynamic";
  * the most minutes, with only the requested metrics (radar_data.metricas[key][0]: per 90 or %).
  *
  * GET ?keys=of_xG_p90,of_xA_p90 →
- *   { keys, comps: [{ id, name, country }], rows: [[playerId, compIdx, minutes, grupo, v0, v1, …]] }
+ *   { keys, comps: [{ id, name, country, tier, window }], rows: [[playerId, compIdx, minutes, grupo, clubTier, v0, v1, …]] }
  * Values are null when the metric is missing. Cached in memory per key set for 10 min.
  */
 const KEY_RE = /^[A-Za-z0-9_]{2,60}$/;
 const MAX_KEYS = 16;
 const cache = new Map<string, { at: number; body: any }>();
-let baseCache: { at: number; seasonIds: string[]; comps: Map<string, { name: string; country: string | null }> } | null = null;
+type Comp = { name: string; country: string | null; tier: string | null; window: string | null };
+let baseCache: { at: number; seasonIds: string[]; comps: Map<string, Comp>; teamTier: Map<string, string> } | null = null;
 
 async function base(db: any) {
   if (baseCache && Date.now() - baseCache.at < 10 * 60 * 1000) return baseCache;
-  const [{ data: seasons }, { data: comps }] = await Promise.all([
+  const [{ data: seasons }, compsRes, { data: teams }] = await Promise.all([
     db.from("seasons").select("id, is_active, end_date"),
-    db.from("competitions").select("id, name, country"),
+    db.from("competitions").select("id, name, country, tier, transfer_window"),
+    db.from("teams").select("id, tier").not("tier", "is", null).limit(20000),
   ]);
+  // transfer_window arrives with the v3.8 migration
+  const comps = compsRes.error ? (await db.from("competitions").select("id, name, country, tier")).data : compsRes.data;
   const seasonIds = (seasons || []).filter((s: any) => isCurrentSeason(s)).map((s: any) => s.id);
-  const map = new Map<string, { name: string; country: string | null }>();
+  const map = new Map<string, Comp>();
   for (const c of comps || []) {
     if (INTERNATIONAL_IDS.has(c.id) || INTERNATIONAL_REGIONS.has(c.country || "")) continue;
-    map.set(c.id, { name: c.name, country: c.country || null });
+    map.set(c.id, { name: c.name, country: c.country || null, tier: c.tier || null, window: c.transfer_window || null });
   }
-  baseCache = { at: Date.now(), seasonIds, comps: map };
+  const teamTier = new Map<string, string>((teams || []).map((t: any) => [t.id, t.tier]));
+  baseCache = { at: Date.now(), seasonIds, comps: map, teamTier };
   return baseCache;
 }
 
@@ -46,8 +51,8 @@ export async function GET(req: NextRequest) {
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < 10 * 60 * 1000) return NextResponse.json(hit.body);
 
-  const { seasonIds, comps } = await base(db);
-  const select = ["player_id", "competition_id", "minutes_played", "grupo_demarcacion", ...keys.map((k, i) => `k${i}:radar_data->metricas->${k}`)].join(", ");
+  const { seasonIds, comps, teamTier } = await base(db);
+  const select = ["player_id", "competition_id", "team_id", "minutes_played", "grupo_demarcacion", ...keys.map((k, i) => `k${i}:radar_data->metricas->${k}`)].join(", ");
 
   const best = new Map<string, any>();
   // 8 seasons at a time (there are ~70 active seasons across leagues)
@@ -95,11 +100,11 @@ export async function GET(req: NextRequest) {
       const n = Array.isArray(v) ? Number(v[0]) : null;
       return n != null && Number.isFinite(n) ? Math.round(n * 1000) / 1000 : null;
     });
-    rows.push([r.player_id, ci, Number(r.minutes_played) || 0, r.grupo_demarcacion || "", ...vals]);
+    rows.push([r.player_id, ci, Number(r.minutes_played) || 0, r.grupo_demarcacion || "", teamTier.get(r.team_id) || null, ...vals]);
   }
   const body = {
     keys,
-    comps: compIds.map((id) => ({ id, name: comps.get(id)!.name, country: comps.get(id)!.country })),
+    comps: compIds.map((id) => ({ id, ...comps.get(id)! })),
     rows,
   };
   cache.set(ck, { at: Date.now(), body });

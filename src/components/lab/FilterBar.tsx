@@ -6,7 +6,7 @@ import { Dropdown, HistSlider, MetricPicker, Segmented, Toggle, mono } from "./c
 import { LabPlayer, POSITION_GROUPS, fmtMetric, metricOf } from "./labData";
 import { DEFAULT_DISPLAY, DEFAULT_FILTERS, LabDisplay, MetricFilter, monthsLeft, useLab } from "./labState";
 
-const TIER_LABEL: Record<string, string> = { "1st": "L1", "2nd": "L2" };
+const TIER_LABEL: Record<string, string> = { L1: "L1", L2: "L2", L3: "L3", L4: "L4", L5: "L5" };
 
 function Check2({ on }: { on: boolean }) {
   return (
@@ -34,13 +34,13 @@ export function FilterBar({
   const comps = useMemo(() => {
     const m = new Map<string, { id: string; name: string; country: string | null; tier: string | null; n: number }>();
     for (const p of pool) {
-      const c = m.get(p.compId) || { id: p.compId, name: p.compName, country: p.compCountry, tier: p.leagueTier || null, n: 0 };
+      const c = m.get(p.compId) || { id: p.compId, name: p.compName, country: p.compCountry, tier: p.compTier, n: 0 };
       c.n++;
       m.set(p.compId, c);
     }
     return Array.from(m.values()).sort((a, b) => b.n - a.n);
   }, [pool]);
-  const tiers = useMemo(() => Array.from(new Set(pool.map((p) => p.leagueTier).filter((t): t is string => !!t && !!TIER_LABEL[t]))).sort(), [pool]);
+  const tiers = useMemo(() => Array.from(new Set(pool.map((p) => p.compTier).filter((t): t is string => !!t && !!TIER_LABEL[t]))).sort(), [pool]);
   const ages = useMemo(() => pool.map((p) => p.age).filter((a): a is number => a != null), [pool]);
   const minutes = useMemo(() => pool.map((p) => p.minutes), [pool]);
   const maxMin = useMemo(() => Math.max(900, ...minutes.slice(0, 5000)), [minutes]);

@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { LAB_VIEWS, LabViewId } from "@/components/lab/views";
 import { CompareView } from "@/components/lab/CompareView";
 import { ExploreView } from "@/components/lab/ExploreView";
+import { RankingsView } from "@/components/lab/RankingsView";
+import { InsightsView } from "@/components/lab/InsightsView";
 import { CompareTray } from "@/components/lab/Tray";
 import { LabProvider, useLab } from "@/components/lab/labState";
 
@@ -55,6 +57,8 @@ function LabInner() {
       </div>
 
       {view.id === "explore" && <ExploreView />}
+      {view.id === "rankings" && <RankingsView />}
+      {view.id === "insights" && <InsightsView />}
       {view.id === "compare" && <CompareView />}
       {view.id !== "compare" && <CompareTray />}
     </div>

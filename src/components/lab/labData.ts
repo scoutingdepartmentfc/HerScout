@@ -118,6 +118,12 @@ export interface LabPlayer {
   badgeUrl?: string | null;
   leagueName?: string | null;
   leagueTier?: string | null;
+  /** L1–L5 (Clubs & Leagues → Tiers) */
+  compTier: string | null;
+  /** summer | winter | calendar (v3.8), null = not set */
+  compWindow: string | null;
+  /** T1–T7 of the club she played for */
+  clubTier: string | null;
   compId: string;
   compName: string;
   compCountry: string | null;
@@ -141,7 +147,7 @@ function ageOf(b?: string | null) {
   return Math.floor((Date.now() - d.getTime()) / (365.25 * 864e5));
 }
 
-type Wire = { keys: string[]; comps: { id: string; name: string; country: string | null }[]; rows: any[][] };
+type Wire = { keys: string[]; comps: { id: string; name: string; country: string | null; tier: string | null; window: string | null }[]; rows: any[][] };
 const wireCache = new Map<string, Promise<Wire>>();
 
 function fetchWire(keys: string[]): Promise<Wire> {
@@ -188,7 +194,7 @@ export function useLabData(keys: string[]) {
       if (!p) continue;
       const comp = wire.comps[r[1]];
       const raw: Record<string, number | null> = {};
-      wire.keys.forEach((k, i) => (raw[k] = r[4 + i]));
+      wire.keys.forEach((k, i) => (raw[k] = r[5 + i]));
       const lp: LabPlayer = {
         id: p.id,
         name: (p.matchName as string) || p.name,
@@ -199,6 +205,9 @@ export function useLabData(keys: string[]) {
         badgeUrl: p.badgeUrl,
         leagueName: p.leagueName,
         leagueTier: p.leagueTier,
+        compTier: comp?.tier || null,
+        compWindow: comp?.window || null,
+        clubTier: r[4] || null,
         compId: comp?.id || "",
         compName: comp?.name || p.leagueName || "—",
         compCountry: comp?.country || p.leagueCountry || null,

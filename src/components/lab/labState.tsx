@@ -44,7 +44,7 @@ export function applyFilters(data: LabPlayer[], pcts: Map<string, Record<string,
   for (const p of data) {
     if (f.positions.length && !f.positions.includes(p.grupo)) continue;
     if (f.comps.length && !f.comps.includes(p.compId)) continue;
-    if (f.tiers.length && !f.tiers.includes(p.leagueTier || "")) continue;
+    if (f.tiers.length && !f.tiers.includes(p.compTier || "")) continue;
     if (f.age && (p.age == null || p.age < f.age[0] || p.age > f.age[1])) continue;
     if (p.minutes < f.minMinutes) continue;
     if (f.contractMonths != null) {

@@ -212,7 +212,9 @@ CREATE TABLE IF NOT EXISTS public.moves (
     untagged BOOLEAN NOT NULL DEFAULT false,
     minutes_from INT,
     minutes_to INT,
+    rating_from NUMERIC(4,2),        -- season average match rating at the origin (1–10)
     rating_to NUMERIC(4,2),          -- season average match rating at the destination (1–10)
+    position_group VARCHAR(3) CHECK (position_group IS NULL OR position_group IN ('GK', 'DEF', 'MID', 'FWD')),
     source VARCHAR(10) NOT NULL DEFAULT 'opta' CHECK (source IN ('opta', 'wyscout', 'mixed')),
     type VARCHAR(10) NOT NULL DEFAULT 'unknown' CHECK (type IN ('permanent', 'loan', 'free', 'return', 'unknown')),
     status VARCHAR(12) NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'success', 'fail', 'no_data', 'ignored')),
@@ -226,6 +228,9 @@ CREATE TABLE IF NOT EXISTS public.moves (
 CREATE INDEX IF NOT EXISTS idx_moves_player ON public.moves (player_id);
 CREATE INDEX IF NOT EXISTS idx_moves_season ON public.moves (season_to);
 CREATE INDEX IF NOT EXISTS idx_moves_tiers ON public.moves (from_league_tier, to_league_tier);
+-- Re-run safety if an earlier draft of this table exists
+ALTER TABLE public.moves ADD COLUMN IF NOT EXISTS rating_from NUMERIC(4,2);
+ALTER TABLE public.moves ADD COLUMN IF NOT EXISTS position_group VARCHAR(3);
 
 -- ── 10. RLS: API only (service role) ───────────────────────────────────────────────────────
 ALTER TABLE public.watchlist_statuses ENABLE ROW LEVEL SECURITY;

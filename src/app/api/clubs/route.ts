@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { retagMoves } from "@/lib/movesServer";
 import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 import { requireAdmin } from "@/lib/adminGuard";
 import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
@@ -494,6 +495,7 @@ export async function PATCH(req: NextRequest) {
         .from("league_tier_history")
         .insert({ competition_id: id, old_tier: prev?.tier ?? null, new_tier: tier, changed_by: "Administrator" })
         .then(() => {}, () => {});
+      await retagMoves(db, "league", id, tier).catch(() => null);
     }
     return NextResponse.json({ league: data });
   }
@@ -512,6 +514,7 @@ export async function PATCH(req: NextRequest) {
       .from("club_tier_history")
       .insert({ team_id: id, old_tier: prev?.tier ?? null, new_tier: tier, changed_by: "Administrator" })
       .then(() => {}, () => {});
+    await retagMoves(db, "club", id, tier).catch(() => null);
   }
   return NextResponse.json({ club: data });
 }

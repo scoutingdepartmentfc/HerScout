@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { retagMoves } from "@/lib/movesServer";
 import { requireAdmin } from "@/lib/adminGuard";
 
 const LEAGUE_TIERS = ["L1", "L2", "L3", "L4", "L5"];
@@ -48,6 +49,7 @@ export async function PATCH(req: NextRequest) {
       .from("league_tier_history")
       .insert({ competition_id: competitionId, old_tier: prev?.tier ?? null, new_tier: tier, changed_by: "Administrator" })
       .then(() => {}, () => {});
+    await retagMoves(db, "league", competitionId, tier).catch(() => null);
   }
   return NextResponse.json({ league: data });
 }

@@ -280,7 +280,7 @@ export default function ClubsPage() {
       </div>
 
       {clubsTab === "moves" ? (
-        <MovesView leagues={leagues} clubs={clubs} />
+        <MovesView leagues={leagues} clubs={clubs} isAdmin={isAdmin} />
       ) : (
         <>
 

@@ -146,6 +146,13 @@ jobs:
         if: ${{ !cancelled() && steps.plan.outcome == 'success' && steps.tests.outcome != 'failure' }}
         run: python -m pipeline.demarcacion_manual --pendientes
 
+      # Movimientos automáticos (SPEC v3.8 §6.13): tras cada importación se recalculan desde el historial de
+      # clubes. Idempotente; si falla no tumba el resto (los movimientos son un extra sobre los datos).
+      - name: Movimientos automáticos
+        if: ${{ !cancelled() && steps.plan.outcome == 'success' && steps.plan.outputs.pasos != 'catalogo' }}
+        continue-on-error: true
+        run: python -m pipeline.movimientos
+
       # El listado de jugadoras de la web se guarda ya calculado (Supabase Storage, src/lib/playersSnapshot.ts):
       # con datos nuevos deja de valer. Si están los secretos APP_URL y PLAYERS_WARM_SECRET, además se
       # recalcula ya, para que la primera visita no espere ~15 s.

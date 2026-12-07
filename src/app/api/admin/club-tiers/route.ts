@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { retagMoves } from "@/lib/movesServer";
 import { requireAdmin } from "@/lib/adminGuard";
 
 const TIERS = ["T1", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -41,6 +42,7 @@ export async function PATCH(req: NextRequest) {
       .from("club_tier_history")
       .insert({ team_id: teamId, old_tier: prev?.tier ?? null, new_tier: tier, changed_by: "Administrator" })
       .then(() => {}, () => {});
+    await retagMoves(db, "club", teamId, tier).catch(() => null);
   }
   return NextResponse.json({ team: data });
 }

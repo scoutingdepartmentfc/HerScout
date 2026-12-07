@@ -1,10 +1,22 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { Bandera } from "@/components/scouting/Bandera";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { scoreColor } from "@/lib/scorePalette";
+import { DetectedMovesReview } from "./DetectedMovesReview";
+import {
+  MoveRow,
+  PosFilter,
+  Scope,
+  destinations,
+  filterMoves,
+  pairs,
+  seasonLabel,
+  tierJumps,
+  tierMatrix,
+} from "@/lib/movesStats";
 
 interface LeagueLite {
   id: string;
@@ -23,70 +35,87 @@ interface ClubLite {
   tier: string | null;
 }
 
-type Scope = "all" | "within" | "between";
-type PosFilter = "ALL" | "GK" | "DEF" | "MID" | "FWD";
+interface MovesPayload {
+  moves: MoveRow[];
+  teams: Record<string, { name: string; badgeUrl: string | null; country: string | null }>;
+  leagues: Record<string, { name: string; country: string | null }>;
+  pendingMigration?: boolean;
+}
 
-const LEAGUE_MATRIX = [
-  { from: "L1", cells: [{ pct: 64, n: 42 }, { pct: 55, n: 11 }, { pct: 40, n: 5 }, { pct: 50, n: 2 }, null] },
-  { from: "L2", cells: [{ pct: 71, n: 24 }, { pct: 66, n: 58 }, { pct: 56, n: 9 }, { pct: 50, n: 4 }, null] },
-  { from: "L3", cells: [{ pct: 38, n: 13 }, { pct: 61, n: 28 }, { pct: 68, n: 47 }, { pct: 57, n: 7 }, { pct: 100, n: 2 }] },
-  { from: "L4", cells: [null, { pct: 44, n: 9 }, { pct: 64, n: 22 }, { pct: 71, n: 31 }, { pct: 60, n: 6 }] },
-  { from: "L5", cells: [null, null, { pct: 33, n: 3 }, { pct: 58, n: 12 }, { pct: 72, n: 18 }] },
-];
-
-const CLUB_TIER_MATRIX = [
-  { from: "T1", cells: [{ pct: 72, n: 18 }, { pct: 100, n: 2 }, { pct: 100, n: 1 }, null, null] },
-  { from: "T2", cells: [{ pct: 46, n: 13 }, { pct: 64, n: 11 }, { pct: 71, n: 7 }, { pct: 50, n: 2 }, null] },
-  { from: "T3", cells: [{ pct: 33, n: 6 }, { pct: 58, n: 12 }, { pct: 60, n: 5 }, { pct: 75, n: 4 }, null] },
-  { from: "T4", cells: [{ pct: 50, n: 2 }, { pct: 40, n: 6 }, { pct: 57, n: 7 }, { pct: 67, n: 3 }, { pct: 100, n: 1 }] },
-  { from: "T5", cells: [null, { pct: 0, n: 1 }, { pct: 50, n: 4 }, { pct: 60, n: 5 }, { pct: 67, n: 3 }] },
-];
-
-const TIER_JUMPS = [
-  { label: "Down 2+ tiers", moves: 70, success: 79 },
-  { label: "Down 1 tier", moves: 88, success: 74 },
-  { label: "Same tier", moves: 96, success: 67 },
-  { label: "Up 1 tier", moves: 121, success: 58 },
-  { label: "Up 2+ tiers", moves: 37, success: 35 },
-];
-
-const LEAGUE_PAIRS = [
-  { from: "Liga F", fromCountry: "Spain", fromTier: "L1", to: "NWSL", toCountry: "United States", toTier: "L1", moves: 4, success: 75, ok: 3, total: 4, avgMin: 1310, before: 7.0, after: 6.8 },
-  { from: "WSL", fromCountry: "England", fromTier: "L1", to: "Serie A", toCountry: "Italy", toTier: "L2", moves: 11, success: 73, ok: 8, total: 11, avgMin: 1650, before: 6.8, after: 7.0 },
-  { from: "Damallsvenskan", fromCountry: "Sweden", fromTier: "L2", to: "WSL", toCountry: "England", toTier: "L1", moves: 9, success: 67, ok: 6, total: 9, avgMin: 1420, before: 7.1, after: 6.9 },
-  { from: "Toppserien", fromCountry: "Norway", fromTier: "L3", to: "Damallsvenskan", toCountry: "Sweden", toTier: "L2", moves: 8, success: 63, ok: 5, total: 8, avgMin: 1280, before: 7.0, after: 6.7 },
-  { from: "Serie A", fromCountry: "Italy", fromTier: "L2", to: "Liga F", toCountry: "Spain", toTier: "L1", moves: 7, success: 57, ok: 4, total: 7, avgMin: 1050, before: 6.9, after: 6.6 },
-  { from: "Vrouwen Eredivisie", fromCountry: "Netherlands", fromTier: "L2", to: "Frauen-Bundesliga", toCountry: "Germany", toTier: "L1", moves: 10, success: 50, ok: 5, total: 10, avgMin: 1010, before: 7.0, after: 6.5 },
-  { from: "Première Ligue", fromCountry: "France", fromTier: "L1", to: "WSL", toCountry: "England", toTier: "L1", moves: 6, success: 50, ok: 3, total: 6, avgMin: 990, before: 6.8, after: 6.6 },
-  { from: "Liga BPI", fromCountry: "Portugal", fromTier: "L2", to: "Liga F", toCountry: "Spain", toTier: "L1", moves: 5, success: 40, ok: 2, total: 5, avgMin: 840, before: 6.9, after: 6.4 },
-  { from: "Liga F", fromCountry: "Spain", fromTier: "L1", to: "WSL", toCountry: "England", toTier: "L1", moves: 2, success: 50, ok: 1, total: 2, avgMin: null, before: null, after: null },
-];
-
-const CLUB_PAIRS = [
-  { from: "Real Madrid", fromTier: "T2", to: "Real Sociedad", toTier: "T3", jump: "DOWN 1", moves: 3, success: 100, ok: 3, total: 3, avgMin: 1560, before: 6.6, after: 7.0 },
-  { from: "Levante UD", fromTier: "T4", to: "Real Sociedad", toTier: "T3", jump: "UP 1", moves: 4, success: 75, ok: 3, total: 4, avgMin: 1410, before: 6.7, after: 7.0 },
-  { from: "Atlético de Madrid", fromTier: "T2", to: "FC Barcelona", toTier: "T1", jump: "UP 1", moves: 3, success: 67, ok: 2, total: 3, avgMin: 1020, before: 7.1, after: 6.9 },
-  { from: "Real Sociedad", fromTier: "T3", to: "Real Madrid", toTier: "T2", jump: "UP 1", moves: 5, success: 60, ok: 3, total: 5, avgMin: 1280, before: 6.9, after: 6.8 },
-  { from: "Sevilla FC", fromTier: "T5", to: "Atlético de Madrid", toTier: "T2", jump: "UP 3", moves: 3, success: 33, ok: 1, total: 3, avgMin: 610, before: 6.8, after: 6.4 },
-  { from: "Athletic Club", fromTier: "T3", to: "Real Madrid", toTier: "T2", jump: "UP 1", moves: 2, success: 50, ok: 1, total: 2, avgMin: null, before: null, after: null },
-  { from: "Madrid CFF", fromTier: "T4", to: "FC Barcelona", toTier: "T1", jump: "UP 3", moves: 1, success: 0, ok: 0, total: 1, avgMin: null, before: null, after: null },
-];
-
-const DEST_CLUBS = [
-  { name: "FC Barcelona", tier: "T1", signings: 9, success: 78, before: 7.1, after: 7.0 },
-  { name: "Levante UD", tier: "T4", signings: 4, success: 75, before: 6.6, after: 6.9 },
-  { name: "Real Sociedad", tier: "T3", signings: 6, success: 67, before: 6.8, after: 6.9 },
-  { name: "Atlético de Madrid", tier: "T2", signings: 7, success: 57, before: 6.9, after: 6.7 },
-  { name: "Real Madrid", tier: "T2", signings: 8, success: 50, before: 7.0, after: 6.6 },
-];
-
-export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: ClubLite[] }) {
+export function MovesView({ leagues, clubs, isAdmin = false }: { leagues: LeagueLite[]; clubs: ClubLite[]; isAdmin?: boolean }) {
+  const [panel, setPanel] = useState<"stats" | "review">("stats");
   const [scope, setScope] = useState<Scope>("between");
-  const [selectedLeague, setSelectedLeague] = useState<string>(leagues[0]?.name || "Primera División Femenina");
-  const [seasons, setSeasons] = useState<string[]>(["25/26", "26/27"]);
+  const [selectedLeague, setSelectedLeague] = useState<string | null>(null);
+  const [seasons, setSeasons] = useState<number[]>([]);
   const [pos, setPos] = useState<PosFilter>("ALL");
   const [includeLoans, setIncludeLoans] = useState(false);
   const [search, setSearch] = useState("");
+  const [data, setData] = useState<MovesPayload | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/moves")
+      .then((r) => r.json())
+      .then((j) => {
+        if (!alive) return;
+        if (j.error) setLoadError(j.error);
+        else setData(j);
+      })
+      .catch((e) => alive && setLoadError(String(e)));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const allMoves = useMemo(() => data?.moves || [], [data]);
+  const seasonOptions = useMemo(() => Array.from(new Set(allMoves.map((m) => m.season_to))).sort((a, b) => a - b), [allMoves]);
+  useEffect(() => setSeasons(seasonOptions.slice(-2)), [seasonOptions]);
+
+  // Leagues that have moves inside them (for "Within a league"), busiest first
+  const withinLeagues = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const m of allMoves)
+      if (m.from_competition_id && m.from_competition_id === m.to_competition_id)
+        count.set(m.to_competition_id!, (count.get(m.to_competition_id!) || 0) + 1);
+    return Array.from(count.entries()).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  }, [allMoves]);
+  const leagueId = selectedLeague ?? withinLeagues[0] ?? null;
+  const leagueName = (id: string | null) =>
+    (id && (data?.leagues[id]?.name || leagues.find((l) => l.id === id)?.name)) || "—";
+  const leagueCountry = (id: string | null) =>
+    (id && (data?.leagues[id]?.country || leagues.find((l) => l.id === id)?.country)) || null;
+  const teamName = (id: string | null) => (id && (data?.teams[id]?.name || clubs.find((c) => c.id === id)?.name)) || "—";
+
+  const filtered = useMemo(
+    () => filterMoves(allMoves, { scope, leagueId, seasons, pos, includeLoans, search }),
+    [allMoves, scope, leagueId, seasons, pos, includeLoans, search]
+  );
+  const leagueMatrix = useMemo(() => tierMatrix(filtered, "league"), [filtered]);
+  const clubMatrix = useMemo(() => tierMatrix(filtered, "club"), [filtered]);
+  const jumps = useMemo(() => tierJumps(filtered), [filtered]);
+  const destClubs = useMemo(() => destinations(filtered), [filtered]);
+
+  const filteredLeaguePairs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const rows = pairs(filtered, "league");
+    if (!q) return rows;
+    return rows.filter((p) => leagueName(p.fromId).toLowerCase().includes(q) || leagueName(p.toId).toLowerCase().includes(q));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtered, search, data]);
+
+  const filteredClubPairs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const rows = pairs(filtered, "club");
+    if (!q) return rows;
+    return rows.filter((p) => teamName(p.fromId).toLowerCase().includes(q) || teamName(p.toId).toLowerCase().includes(q));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtered, search, data]);
+
+  const findClub = (id: string | null) => {
+    const c = id ? clubs.find((x) => x.id === id) : undefined;
+    return { id: id || undefined, badgeUrl: c?.badgeUrl ?? (id ? data?.teams[id]?.badgeUrl : null) ?? null };
+  };
 
   const chip = (active: boolean) =>
     `px-3 py-1.5 border font-mono text-[10px] uppercase tracking-[0.1em] transition-colors cursor-pointer ${
@@ -95,25 +124,43 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
         : "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
     }`;
 
-  const toggleSeason = (s: string) =>
+  const toggleSeason = (s: number) =>
     setSeasons((prev) => (prev.includes(s) ? (prev.length > 1 ? prev.filter((x) => x !== s) : prev) : [...prev, s]));
 
-  const filteredLeaguePairs = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return LEAGUE_PAIRS;
-    return LEAGUE_PAIRS.filter((p) => p.from.toLowerCase().includes(q) || p.to.toLowerCase().includes(q));
-  }, [search]);
+  const emptyNote = loadError
+    ? `Could not load moves: ${loadError}`
+    : data?.pendingMigration
+    ? "Moves are not set up yet: the database migration of v3.8 has to be applied."
+    : data && !allMoves.length
+    ? "No moves detected yet. They are created automatically from each player's club history after every data import."
+    : null;
 
-  const filteredClubPairs = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return CLUB_PAIRS;
-    return CLUB_PAIRS.filter((p) => p.from.toLowerCase().includes(q) || p.to.toLowerCase().includes(q));
-  }, [search]);
+  const panelSwitch = isAdmin && (
+    <div className="inline-flex">
+      <button type="button" onClick={() => setPanel("stats")} className={chip(panel === "stats")}>
+        MOVES
+      </button>
+      <button type="button" onClick={() => setPanel("review")} className={chip(panel === "review")}>
+        DETECTED MOVES · REVIEW
+      </button>
+    </div>
+  );
 
-  const findClub = (name: string) => clubs.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (panel === "review") {
+    return (
+      <div className="space-y-4">
+        {panelSwitch}
+        <DetectedMovesReview />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
+      {panelSwitch}
+      {emptyNote && (
+        <div className="pn px-4 py-3 font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">{emptyNote}</div>
+      )}
       {/* Filter Strip */}
       <div className="flex flex-wrap items-end gap-4 pt-1">
         <div className="space-y-1.5">
@@ -135,17 +182,19 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
           <div className="space-y-1.5">
             <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">LEAGUE</div>
             <select
-              value={selectedLeague}
+              value={leagueId ?? ""}
               onChange={(e) => setSelectedLeague(e.target.value)}
               className="border border-[var(--panel-border)] bg-[#0C0C0C] px-3 py-1.5 font-mono text-[10.5px] text-[var(--text)] outline-none focus:border-[var(--text)]"
             >
-              {(leagues.length ? leagues : [{ id: "1", name: "Primera División Femenina", country: "Spain", tier: "L1" }]).map(
-                (l) => (
-                  <option key={l.id} value={l.name}>
-                    {l.name} {l.tier ? `· ${l.tier}` : ""}
+              {!withinLeagues.length && <option value="">No moves within a league yet</option>}
+              {withinLeagues.map((id) => {
+                const tier = leagues.find((l) => l.id === id)?.tier;
+                return (
+                  <option key={id} value={id}>
+                    {leagueName(id)} {tier ? `· ${tier}` : ""}
                   </option>
-                )
-              )}
+                );
+              })}
             </select>
           </div>
         )}
@@ -153,11 +202,12 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
         <div className="space-y-1.5">
           <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">SEASONS</div>
           <div className="inline-flex">
-            {["25/26", "26/27"].map((s) => (
+            {seasonOptions.map((s) => (
               <button key={s} type="button" onClick={() => toggleSeason(s)} className={chip(seasons.includes(s))}>
-                {s}
+                {seasonLabel(s)}
               </button>
             ))}
+            {!seasonOptions.length && <span className={chip(false)}>—</span>}
           </div>
         </div>
 
@@ -199,7 +249,7 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                 {["→ L1", "→ L2", "→ L3", "→ L4", "→ L5"].map((h) => (
                   <div key={h}>{h}</div>
                 ))}
-                {LEAGUE_MATRIX.map((row) => (
+                {leagueMatrix.map((row) => (
                   <React.Fragment key={row.from}>
                     <div className="flex items-center font-mono text-[10px] text-[var(--text-muted)]">{row.from} →</div>
                     {row.cells.map((cell, i) => (
@@ -242,15 +292,15 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                 <span className="text-right">SUCCESS ↓</span>
               </div>
               <div className="divide-y divide-[var(--rule)]">
-                {TIER_JUMPS.map((j) => (
+                {jumps.map((j) => (
                   <div key={j.label} className="grid grid-cols-[1fr_70px_70px] items-center py-2 text-[12.5px]">
                     <span className="text-[var(--text)]">{j.label}</span>
                     <span className="text-right font-mono text-[var(--text-muted)]">{j.moves}</span>
                     <span
                       className="text-right font-mono font-bold"
-                      style={{ color: scoreColor(j.success, 100) }}
+                      style={{ color: j.success == null ? "var(--text-dim)" : scoreColor(j.success, 100) }}
                     >
-                      {j.success}%
+                      {j.success == null ? "—" : `${j.success}%`}
                     </span>
                   </div>
                 ))}
@@ -288,12 +338,12 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--rule)] text-[12.5px]">
-                  {filteredLeaguePairs.map((p, idx) => (
-                    <tr key={idx} className={`hover:bg-[var(--hi)]/50 ${p.moves < 3 ? "opacity-45" : ""}`}>
+                  {filteredLeaguePairs.map((p) => (
+                    <tr key={p.key} className={`hover:bg-[var(--hi)]/50 ${p.moves < 3 ? "opacity-45" : ""}`}>
                       <td className="px-4 py-2.5 whitespace-nowrap">
                         <span className="inline-flex items-center gap-2">
-                          <Bandera country={p.fromCountry} size="xs" />
-                          <span className="text-[var(--text)]">{p.from}</span>
+                          <Bandera country={leagueCountry(p.fromId) || undefined} size="xs" />
+                          <span className="text-[var(--text)]">{leagueName(p.fromId)}</span>
                           <span className="border border-[var(--panel-border)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
                             {p.fromTier}
                           </span>
@@ -301,8 +351,8 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <span className="inline-flex items-center gap-2">
-                          <Bandera country={p.toCountry} size="xs" />
-                          <span className="text-[var(--text)]">{p.to}</span>
+                          <Bandera country={leagueCountry(p.toId) || undefined} size="xs" />
+                          <span className="text-[var(--text)]">{leagueName(p.toId)}</span>
                           <span className="border border-[var(--panel-border)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
                             {p.toTier}
                           </span>
@@ -310,8 +360,8 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-[var(--text)]">{p.moves}</td>
                       <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
-                        <span className="font-bold" style={{ color: scoreColor(p.success, 100) }}>
-                          {p.success}%
+                        <span className="font-bold" style={{ color: p.success == null ? "var(--text-dim)" : scoreColor(p.success, 100) }}>
+                          {p.success == null ? "—" : `${p.success}%`}
                         </span>{" "}
                         <span className="text-[10.5px] text-[var(--text-dim)]">
                           ({p.ok}/{p.total})
@@ -345,14 +395,14 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
             {/* 5x5 Club Tier Matrix */}
             <div className="pn p-4 space-y-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                BY CLUB TIER · {selectedLeague.toUpperCase()}
+                BY CLUB TIER · {leagueName(leagueId).toUpperCase()}
               </div>
               <div className="grid grid-cols-[42px_repeat(5,1fr)] gap-1.5 text-center font-mono text-[9.5px] text-[var(--text-dim)]">
                 <div />
                 {["→ T1", "→ T2", "→ T3", "→ T4", "→ T5"].map((h) => (
                   <div key={h}>{h}</div>
                 ))}
-                {CLUB_TIER_MATRIX.map((row) => (
+                {clubMatrix.map((row) => (
                   <React.Fragment key={row.from}>
                     <div className="flex items-center font-mono text-[10px] text-[var(--text-muted)]">{row.from} →</div>
                     {row.cells.map((cell, i) => (
@@ -387,7 +437,7 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
             {/* By Destination Club */}
             <div className="pn p-4 space-y-2">
               <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] pb-2 border-b border-[var(--rule)]">
-                BY DESTINATION CLUB · SIGNINGS FROM {selectedLeague.toUpperCase()}
+                BY DESTINATION CLUB · SIGNINGS FROM {leagueName(leagueId).toUpperCase()}
               </div>
               <div className="grid grid-cols-[1fr_65px_65px_85px] font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)] py-1">
                 <span>CLUB</span>
@@ -396,13 +446,15 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                 <span className="text-right">BEFORE → AFTER</span>
               </div>
               <div className="divide-y divide-[var(--rule)]">
-                {DEST_CLUBS.map((dc) => {
-                  const found = findClub(dc.name);
+                {!destClubs.length && <p className="py-3 text-[12px] text-[var(--text-dim)]">No signings with these filters.</p>}
+                {destClubs.map((dc) => {
+                  const found = findClub(dc.teamId);
+                  const name = teamName(dc.teamId);
                   return (
-                    <div key={dc.name} className="grid grid-cols-[1fr_65px_65px_85px] items-center py-2 text-[12px]">
+                    <div key={dc.teamId} className="grid grid-cols-[1fr_65px_65px_85px] items-center py-2 text-[12px]">
                       <span className="inline-flex items-center gap-2 min-w-0">
-                        <EscudoEquipo teamId={found?.id} badgeUrl={found?.badgeUrl} name={dc.name} size={18} />
-                        <span className="truncate text-[var(--text)]">{dc.name}</span>
+                        <EscudoEquipo teamId={found.id} badgeUrl={found.badgeUrl} name={name} size={18} />
+                        <span className="truncate text-[var(--text)]">{name}</span>
                         <span className="border border-[var(--panel-border)] px-1 py-0.5 font-mono text-[9px] text-[var(--text-muted)]">
                           {dc.tier}
                         </span>
@@ -410,14 +462,20 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                       <span className="text-right font-mono text-[var(--text-muted)]">{dc.signings}</span>
                       <span
                         className="text-right font-mono font-bold"
-                        style={{ color: scoreColor(dc.success, 100) }}
+                        style={{ color: dc.success == null ? "var(--text-dim)" : scoreColor(dc.success, 100) }}
                       >
-                        {dc.success}%
+                        {dc.success == null ? "—" : `${dc.success}%`}
                       </span>
                       <span className="text-right font-mono text-[11px]">
-                        <span style={{ color: scoreColor(dc.before, 10) }}>{dc.before.toFixed(1)}</span>
-                        <span className="text-[var(--text-dim)] mx-1">→</span>
-                        <span style={{ color: scoreColor(dc.after, 10) }}>{dc.after.toFixed(1)}</span>
+                        {dc.before != null && dc.after != null ? (
+                          <>
+                            <span style={{ color: scoreColor(dc.before, 10) }}>{dc.before.toFixed(1)}</span>
+                            <span className="text-[var(--text-dim)] mx-1">→</span>
+                            <span style={{ color: scoreColor(dc.after, 10) }}>{dc.after.toFixed(1)}</span>
+                          </>
+                        ) : (
+                          <span className="text-[var(--text-dim)]">—</span>
+                        )}
                       </span>
                     </div>
                   );
@@ -430,7 +488,7 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
           <div className="pn overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--rule)]">
               <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                BY CLUB PAIR · {selectedLeague.toUpperCase()}
+                BY CLUB PAIR · {leagueName(leagueId).toUpperCase()}
               </span>
               <div className="relative w-52">
                 <Search className="w-3.5 h-3.5 text-[var(--text-dim)] absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -457,15 +515,15 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--rule)] text-[12.5px]">
-                  {filteredClubPairs.map((p, idx) => {
-                    const cf = findClub(p.from);
-                    const ct = findClub(p.to);
+                  {filteredClubPairs.map((p) => {
+                    const cf = findClub(p.fromId);
+                    const ct = findClub(p.toId);
                     return (
-                      <tr key={idx} className={`hover:bg-[var(--hi)]/50 ${p.moves < 3 ? "opacity-45" : ""}`}>
+                      <tr key={p.key} className={`hover:bg-[var(--hi)]/50 ${p.moves < 3 ? "opacity-45" : ""}`}>
                         <td className="px-4 py-2.5 whitespace-nowrap">
                           <span className="inline-flex items-center gap-2">
-                            <EscudoEquipo teamId={cf?.id} badgeUrl={cf?.badgeUrl} name={p.from} size={18} />
-                            <span className="text-[var(--text)]">{p.from}</span>
+                            <EscudoEquipo teamId={cf.id} badgeUrl={cf.badgeUrl} name={teamName(p.fromId)} size={18} />
+                            <span className="text-[var(--text)]">{teamName(p.fromId)}</span>
                             <span className="border border-[var(--panel-border)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
                               {p.fromTier}
                             </span>
@@ -473,8 +531,8 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap">
                           <span className="inline-flex items-center gap-2">
-                            <EscudoEquipo teamId={ct?.id} badgeUrl={ct?.badgeUrl} name={p.to} size={18} />
-                            <span className="text-[var(--text)]">{p.to}</span>
+                            <EscudoEquipo teamId={ct.id} badgeUrl={ct.badgeUrl} name={teamName(p.toId)} size={18} />
+                            <span className="text-[var(--text)]">{teamName(p.toId)}</span>
                             <span className="border border-[var(--panel-border)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
                               {p.toTier}
                             </span>
@@ -485,8 +543,8 @@ export function MovesView({ leagues, clubs }: { leagues: LeagueLite[]; clubs: Cl
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono text-[var(--text)]">{p.moves}</td>
                         <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
-                          <span className="font-bold" style={{ color: scoreColor(p.success, 100) }}>
-                            {p.success}%
+                          <span className="font-bold" style={{ color: p.success == null ? "var(--text-dim)" : scoreColor(p.success, 100) }}>
+                            {p.success == null ? "—" : `${p.success}%`}
                           </span>{" "}
                           <span className="text-[10.5px] text-[var(--text-dim)]">
                             ({p.ok}/{p.total})

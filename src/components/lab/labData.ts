@@ -68,7 +68,16 @@ export const PLAYER_FIELDS: LabMetric[] = [
   { key: "@value", name: "Market value", short: "Value", group: "Player", field: "value", invert: true },
 ];
 
-export const LAB_METRICS: LabMetric[] = [...PLAYER_FIELDS, ...DERIVED_METRICS, ...buildCatalogue()];
+// Category notes 0–100 stored as radar_data.metricas._cat_<id> = [note0_100, note0_10]
+export const CATEGORY_METRICS: LabMetric[] = [
+  ["_cat_ataque", "Attack"],
+  ["_cat_construccion", "Build-up"],
+  ["_cat_defensa", "Defence"],
+  ["_cat_balon_parado", "Set pieces"],
+  ["_cat_disponibilidad", "Availability"],
+].map(([key, n]) => ({ key, name: `${n} rating`, short: `${n} OVR`, group: "Categories" }));
+
+export const LAB_METRICS: LabMetric[] = [...PLAYER_FIELDS, ...CATEGORY_METRICS, ...DERIVED_METRICS, ...buildCatalogue()];
 export const METRIC_BY_KEY = new Map(LAB_METRICS.map((m) => [m.key, m]));
 export const metricOf = (key: string): LabMetric =>
   METRIC_BY_KEY.get(key) || { key, name: key, short: key, group: "Other" };
@@ -91,6 +100,7 @@ export function fmtMetric(key: string, v: number | null | undefined): string {
   if (m.field === "value") return v >= 1e6 ? `€${(v / 1e6).toFixed(1)}m` : v >= 1e3 ? `€${Math.round(v / 1e3)}k` : `€${v}`;
   if (m.field === "minutes") return `${Math.round(v).toLocaleString("en-GB")}'`;
   if (m.field === "age" || m.field === "ovr") return String(Math.round(v));
+  if (m.group === "Categories") return String(Math.round(v));
   if (m.isPct) return `${v.toFixed(Math.abs(v) >= 10 ? 0 : 1)}%`;
   return Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
 }

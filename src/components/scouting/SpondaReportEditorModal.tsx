@@ -104,10 +104,10 @@ function TagLevelBars({ level, isWeakness = false }: { level: 1 | 2 | 3; isWeakn
   const activeColor = isWeakness
     ? "#D21F12"
     : level === 3
-    ? "#7369F0"
+    ? "var(--s-90)"
     : level === 2
-    ? "#6EE891"
-    : "#55B862";
+    ? "var(--s-80)"
+    : "var(--s-72)";
 
   return (
     <span className="inline-flex items-center gap-[3px] shrink-0">

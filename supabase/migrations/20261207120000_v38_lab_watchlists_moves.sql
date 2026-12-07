@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS public.watchlist_statuses (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID,
     name VARCHAR(60) NOT NULL,
-    color VARCHAR(9) NOT NULL DEFAULT '#8A8A86',
+    color VARCHAR(20) NOT NULL DEFAULT '#8A8A86',  -- hex grey or var(--s-xx) (follows the org's scale)
     sort_order INT NOT NULL DEFAULT 0,
     is_default BOOLEAN NOT NULL DEFAULT false,
     is_discarded BOOLEAN NOT NULL DEFAULT false,
@@ -30,7 +30,7 @@ SELECT NULL, s.name, s.color, s.ord, s.def, s.disc
 FROM (VALUES
     ('Priority',   '#EDEBE6', 0, false, false),
     ('Monitoring', '#8A8A86', 1, true,  false),
-    ('Contacting', '#6EE891', 2, false, false),
+    ('Contacting', 'var(--s-80)', 2, false, false),
     ('Discarded',  '#5A5A57', 3, false, true)
 ) AS s(name, color, ord, def, disc)
 WHERE NOT EXISTS (SELECT 1 FROM public.watchlist_statuses WHERE organization_id IS NULL);

@@ -486,11 +486,11 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
           ))}
         </div>
         <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase pb-1">
-          <span style={{ color: "#7369F0" }}>90–100</span>
-          <span style={{ color: "#6EE891" }}>80–89</span>
-          <span style={{ color: "#55B862" }}>72–79</span>
-          <span style={{ color: "#F4C35C" }}>60–71</span>
-          <span style={{ color: "#FFFFFF" }}>0–59</span>
+          <span style={{ color: "var(--s-90)" }}>90–100</span>
+          <span style={{ color: "var(--s-80)" }}>80–89</span>
+          <span style={{ color: "var(--s-72)" }}>72–79</span>
+          <span style={{ color: "var(--s-60)" }}>60–71</span>
+          <span style={{ color: "var(--s-00)" }}>0–59</span>
         </div>
       </div>
 
@@ -872,7 +872,7 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
                     {items.length > 0 ? (
                       items.map((tag) => {
                         const lvl = tagLevels[tag] || 2;
-                        const lvlColor = lvl >= 3 ? "#7369F0" : lvl === 2 ? "#6EE891" : "#55B862";
+                        const lvlColor = lvl >= 3 ? "var(--s-90)" : lvl === 2 ? "var(--s-80)" : "var(--s-72)";
                         return (
                           <div key={tag} className="flex items-center justify-between gap-1 text-[11px]">
                             <span className="text-[var(--text)] truncate" title={tag}>{tag}</span>

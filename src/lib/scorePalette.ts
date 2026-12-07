@@ -26,22 +26,64 @@ export function tierFromPercentile(p?: number | null): Tier {
 export const tierFromRating = (r?: number | null): Tier =>
   r == null ? "none" : tierFromPercentile(r * 10);
 
+/** Default Mono scale (90+, 80–89, 72–79, 60–71, <60). Organisations can change it in Settings (§5f). */
+export const DEFAULT_SCALE_COLORS = ["#7369F0", "#6EE891", "#55B862", "#F4C35C", "#FFFFFF"] as const;
+/** Reserved for alerts (contracts, cons, weaknesses): never a scale colour. */
+export const RESERVED_RED = ALERT_COLOR;
+
+const SCALE_TIERS: Tier[] = ["s-90", "s-80", "s-72", "s-60", "s-00"];
+const SCALE_CACHE_KEY = "sp_scale_colors";
+
+// Mutable on purpose: applyScaleColors() swaps the values in place so every importer sees the
+// organisation's colours (some components append alpha to these hex strings, so CSS vars alone won't do).
 export const TIER_COLORS: Record<Tier, string> = {
-  "s-90": "#7369F0",
-  "s-80": "#6EE891",
-  "s-72": "#55B862",
-  "s-60": "#F4C35C",
-  "s-00": "#FFFFFF",
+  "s-90": DEFAULT_SCALE_COLORS[0],
+  "s-80": DEFAULT_SCALE_COLORS[1],
+  "s-72": DEFAULT_SCALE_COLORS[2],
+  "s-60": DEFAULT_SCALE_COLORS[3],
+  "s-00": DEFAULT_SCALE_COLORS[4],
   none: "#5A5A57",
 };
 
-export const SCORE_BANDS = [
-  { min: 90, max: 100, label: "90–100", color: "#7369F0", name: "Purple" },
-  { min: 80, max: 89, label: "80–89", color: "#6EE891", name: "Light green" },
-  { min: 72, max: 79, label: "72–79", color: "#55B862", name: "Green" },
-  { min: 60, max: 71, label: "60–71", color: "#F4C35C", name: "Amber" },
-  { min: 0, max: 59, label: "0–59", color: "#FFFFFF", name: "White" },
-] as const;
+export const SCORE_BANDS: { min: number; max: number; label: string; color: string; name: string }[] = [
+  { min: 90, max: 100, label: "90–100", color: DEFAULT_SCALE_COLORS[0], name: "Purple" },
+  { min: 80, max: 89, label: "80–89", color: DEFAULT_SCALE_COLORS[1], name: "Light green" },
+  { min: 72, max: 79, label: "72–79", color: DEFAULT_SCALE_COLORS[2], name: "Green" },
+  { min: 60, max: 71, label: "60–71", color: DEFAULT_SCALE_COLORS[3], name: "Amber" },
+  { min: 0, max: 59, label: "0–59", color: DEFAULT_SCALE_COLORS[4], name: "White" },
+];
+
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+export const isValidScale = (c: unknown): c is string[] =>
+  Array.isArray(c) && c.length === 5 && c.every((x) => typeof x === "string" && HEX_RE.test(x));
+
+export const currentScaleColors = () => SCALE_TIERS.map((t) => TIER_COLORS[t]);
+
+/** Apply an organisation's scale colours: palette values, CSS variables --s-90 … --s-00 and a local cache. */
+export function applyScaleColors(colors: readonly string[] | null | undefined): boolean {
+  const next = isValidScale(colors) ? colors.map((c) => c.toUpperCase()) : [...DEFAULT_SCALE_COLORS];
+  const changed = next.some((c, i) => TIER_COLORS[SCALE_TIERS[i]].toUpperCase() !== c);
+  next.forEach((c, i) => {
+    TIER_COLORS[SCALE_TIERS[i]] = c;
+    SCORE_BANDS[i].color = c;
+  });
+  if (typeof document !== "undefined") {
+    const root = document.documentElement.style;
+    SCALE_TIERS.forEach((t, i) => root.setProperty(`--${t}`, next[i]));
+    try {
+      localStorage.setItem(SCALE_CACHE_KEY, JSON.stringify(next));
+    } catch {}
+  }
+  return changed;
+}
+
+// Browser: start with the last colours seen, so the first render already uses them
+if (typeof window !== "undefined") {
+  try {
+    const cached = JSON.parse(localStorage.getItem(SCALE_CACHE_KEY) || "null");
+    if (isValidScale(cached)) applyScaleColors(cached);
+  } catch {}
+}
 
 export function scoreColor(v: number | null | undefined, scale: 100 | 10 = 100): string {
   if (v == null || !Number.isFinite(Number(v))) return "#5A5A57";

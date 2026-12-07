@@ -245,10 +245,10 @@ export default function ClubsPage() {
 
         <div className="font-mono text-[10px] uppercase tracking-[0.1em] flex items-center gap-2.5">
           <span className="text-[var(--text-dim)]">SCORING</span>
-          <span className="text-[#7369F0]">90–100</span>
-          <span className="text-[#6EE891]">80–89</span>
-          <span className="text-[#55B862]">72–79</span>
-          <span className="text-[#F4C35C]">60–71</span>
+          <span className="text-[var(--s-90)]">90–100</span>
+          <span className="text-[var(--s-80)]">80–89</span>
+          <span className="text-[var(--s-72)]">72–79</span>
+          <span className="text-[var(--s-60)]">60–71</span>
           <span className="text-[var(--text)]">0–59</span>
         </div>
       </div>

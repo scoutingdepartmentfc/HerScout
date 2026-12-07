@@ -20,6 +20,8 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { SuccessBanner } from "@/components/ui/StatusStates";
+import { ScaleColorsEditor } from "@/components/settings/ScaleColorsEditor";
+import { WatchlistStatusesEditor } from "@/components/settings/WatchlistStatusesEditor";
 
 export default function SettingsPage() {
   const { currentClub, setClub, userRole, isPlatformAdmin, clubs } = useThemeContext();
@@ -61,7 +63,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-5xl">
       {/* Header & Entitlements Badge */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
@@ -105,6 +107,10 @@ export default function SettingsPage() {
           </span>
         </div>
       )}
+
+      {/* v3.7 §5f: appearance and watchlist statuses, per organisation */}
+      <ScaleColorsEditor canEdit={isClubAdmin} />
+      <WatchlistStatusesEditor canEdit={isClubAdmin} />
 
       {/* Club Identity & Crest */}
       <Card>

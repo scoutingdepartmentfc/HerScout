@@ -1,11 +1,15 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Navbar } from "./Navbar";
+import { ScaleColorsLoader } from "./ScaleColorsLoader";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // Bumped when the organisation's scale colours change: remounts the page so every number repaints
+  const [paletteKey, setPaletteKey] = useState(0);
+  const repaint = useCallback(() => setPaletteKey((k) => k + 1), []);
   // Full-screen / wide-canvas tools: no restrictive max width
   const fullBleed = pathname?.startsWith("/builder") || pathname?.startsWith("/matches") || pathname?.startsWith("/compare") || pathname?.startsWith("/lab");
   const isPlayerProfile = /^\/players\/[^/]+$/.test(pathname || "");
@@ -33,6 +37,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </filter>
         <rect width="100%" height="100%" filter="url(#sp-grain)" />
       </svg>
+      <ScaleColorsLoader onChange={repaint} />
       <Navbar />
       <main
         className={`flex-1 relative z-10 ${
@@ -44,6 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }`}
       >
         <div
+          key={paletteKey}
           className={
             fullBleed
               ? "relative z-10 min-h-full lg:h-full max-w-[2200px] mx-auto"

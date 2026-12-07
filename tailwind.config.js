@@ -55,12 +55,13 @@ module.exports = {
           500: "#232321",
           400: "#2E2E2C",
         },
+        // Scale colours are editable per organisation (Settings → Appearance): CSS variables set at load
         score: {
-          purple: "#7369F0",
-          mint: "#6EE891",
-          green: "#55B862",
-          amber: "#F4C35C",
-          white: "#FFFFFF",
+          purple: "var(--s-90)",
+          mint: "var(--s-80)",
+          green: "var(--s-72)",
+          amber: "var(--s-60)",
+          white: "var(--s-00)",
         },
       },
       fontFamily: {

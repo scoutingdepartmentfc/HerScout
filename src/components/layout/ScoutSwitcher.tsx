@@ -4,6 +4,62 @@ import React, { useState } from "react";
 import { Check, ChevronDown, Eye, Plus } from "lucide-react";
 import { useCurrentScout } from "@/lib/useCurrentScout";
 
+/** Mobile drawer version: the scout list rendered inline (no popover). */
+export function ScoutPickerInline() {
+  const { scouts, scout, select, create } = useCurrentScout();
+  const [name, setName] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+
+  const add = async () => {
+    if (!name.trim()) return;
+    try {
+      setErr(null);
+      await create(name.trim());
+      setName("");
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-1.5">
+        {scouts.map((s) => {
+          const active = scout?.id === s.id;
+          return (
+            <button
+              key={s.id}
+              onClick={() => select(s.id)}
+              className={`flex min-h-[38px] items-center gap-1.5 border px-3 rounded-[2px] text-[13px] transition-colors ${
+                active
+                  ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-semibold"
+                  : "border-[var(--rule-strong)] bg-[var(--panel)] text-[var(--text-muted)]"
+              }`}
+            >
+              {active && <Check className="w-3.5 h-3.5" />}
+              <span className="max-w-[160px] truncate">{s.name}</span>
+            </button>
+          );
+        })}
+        {!scouts.length && <p className="text-[12px] text-[var(--text-muted)]">No scouts yet — add one below.</p>}
+      </div>
+      <div className="mt-2 flex items-center gap-1.5">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          placeholder="New scout name"
+          className="h-[38px] flex-1 min-w-0 bg-black/40 border border-[var(--rule-strong)] px-3 text-[16px] text-[var(--text)] outline-none focus:border-[var(--text-muted)] rounded-[2px]"
+        />
+        <button onClick={add} className="flex h-[38px] w-[38px] items-center justify-center bg-[var(--paper)] text-[var(--ink)] rounded-[2px]" aria-label="Add scout">
+          <Plus className="w-4 h-4" />
+        </button>
+      </div>
+      {err && <p className="mt-1 text-[11px] text-red-400">{err}</p>}
+    </div>
+  );
+}
+
 /** "Viewing as <scout>" — who is filling in match reports, attendance and stars. */
 export function ScoutSwitcher({ pillClass }: { pillClass: string }) {
   const { scouts, scout, select, create } = useCurrentScout();

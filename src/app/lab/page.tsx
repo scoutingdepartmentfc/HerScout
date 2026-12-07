@@ -4,6 +4,7 @@ import React, { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LAB_VIEWS, LabViewId } from "@/components/lab/views";
 import { CompareView } from "@/components/lab/CompareView";
+import { StepUpView } from "@/components/lab/StepUpView";
 import { ExploreView } from "@/components/lab/ExploreView";
 import { RankingsView } from "@/components/lab/RankingsView";
 import { InsightsView } from "@/components/lab/InsightsView";
@@ -60,6 +61,7 @@ function LabInner() {
       {view.id === "rankings" && <RankingsView />}
       {view.id === "insights" && <InsightsView />}
       {view.id === "compare" && <CompareView />}
+      {view.id === "stepup" && <StepUpView />}
       {view.id !== "compare" && <CompareTray />}
     </div>
   );

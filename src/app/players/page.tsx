@@ -1,5 +1,6 @@
 "use client";
 
+import { AddToWatchlistButton } from "@/components/watchlist/AddToWatchlist";
 import React, { useEffect, useState, useMemo, useDeferredValue, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -20,8 +21,17 @@ import { OptaLogo } from "@/components/scouting/OptaLogo";
 import { guessLeagueCountry, sortLeaguesByCountryAndTier } from "@/lib/leagueCountry";
 import { leagueId, leagueMatches, normLeague, parseLeagueId, playerInLeagues } from "@/lib/leagueId";
 import { LOW_SAMPLE_LABEL, lowSampleLast } from "@/lib/sampleSize";
-import { CompactRows, decodeRows } from "@/lib/compactRows";
-import { idbGet, idbSet } from "@/lib/idbCache";
+import {
+  PlayersResponse as PlayersResponseOf,
+  PlayersWire,
+  bumpPlayersVersion,
+  fromWire,
+  memoryPlayersCache,
+  playersUrl,
+  playersVersion,
+  readPlayersCache,
+  writePlayersCache,
+} from "@/lib/playersList";
 
 // Normaliza nombres de liga: minúsculas, apóstrofos tipográficos → rectos, espacios.
 function dedupeLeagues<T extends { name: string; country?: string | null }>(arr: T[]): T[] {
@@ -375,57 +385,8 @@ function MultiSelectDropdown<T extends { id: string; name: string; badgeUrl?: st
   );
 }
 
-// Client cache of /api/players responses per season: memory (client-side navigation) + IndexedDB (reloads, new
-// tabs and later visits), so revisits render instantly and refresh in the background.
-// The API answers in the compact format (lib/compactRows): ~5x smaller than plain JSON.
-type PlayersResponse = { players: PlayerRow[]; evaluatedPeriod?: string; filters?: any };
-type PlayersWire = { compact?: CompactRows; players?: PlayerRow[]; evaluatedPeriod?: string; filters?: any };
-// Bump the version whenever the response shape changes, so stale cached rows are not shown
-const PLAYERS_CACHE_KEY = "players_data_v5_";
-const PLAYERS_VERSION_KEY = "herscout:players-version";
-const memoryPlayersCache = new Map<string, { v: string; data: PlayersResponse }>();
-
-function fromWire(json: PlayersWire): PlayersResponse {
-  const players = json.compact ? decodeRows<PlayerRow>(json.compact) : json.players || [];
-  return { players, evaluatedPeriod: json.evaluatedPeriod, filters: json.filters };
-}
-
-async function readPlayersCache(season: string): Promise<PlayersResponse | null> {
-  const currentVersion = playersVersion();
-  const mem = memoryPlayersCache.get(season);
-  if (mem && mem.v === currentVersion) return mem.data;
-  const stored = await idbGet<{ v: string; wire: PlayersWire }>(PLAYERS_CACHE_KEY + season);
-  if (!stored || stored.v !== currentVersion) return null;
-  const parsed = fromWire(stored.wire);
-  memoryPlayersCache.set(season, { v: currentVersion, data: parsed });
-  return parsed;
-}
-
-function writePlayersCache(season: string, wire: PlayersWire, decoded: PlayersResponse) {
-  memoryPlayersCache.set(season, { v: playersVersion(), data: decoded });
-  void idbSet(PLAYERS_CACHE_KEY + season, { v: playersVersion(), wire });
-}
-
-/** Changes after a position edit: the next request skips the CDN copy and the cached lists */
-function playersVersion(): string {
-  try {
-    return localStorage.getItem(PLAYERS_VERSION_KEY) || "0";
-  } catch {
-    return "0";
-  }
-}
-
-function bumpPlayersVersion() {
-  memoryPlayersCache.clear();
-  try {
-    localStorage.setItem(PLAYERS_VERSION_KEY, String(Date.now()));
-  } catch {
-    // storage blocked: only the cache bypass is lost
-  }
-}
-
-const playersUrl = (season: string, extra = "") =>
-  `/api/players?season=${encodeURIComponent(season)}&format=compact&v=${encodeURIComponent(playersVersion())}${extra}`;
+// Players list cache shared with Watchlists and The Lab (memory + IndexedDB): see lib/playersList
+type PlayersResponse = PlayersResponseOf<PlayerRow>;
 
 const PAGE_SIZE = 60;
 
@@ -488,7 +449,6 @@ const EDITABLE_POSITIONS = [
   { code: "ST", value: "Delantero", label: "Centre-Forward" },
 ] as const;
 
-  const [savedWatchlist, setSavedWatchlist] = useState<Record<string, boolean>>({});
   const [posEditModal, setPosEditModal] = useState<{
     player: PlayerRow;
     currentPos: string;
@@ -851,10 +811,6 @@ const EDITABLE_POSITIONS = [
     observer.observe(el);
     return () => observer.disconnect();
   }, [hasMore, visiblePlayers.length]);
-
-  const toggleWatchlist = (id: string) => {
-    setSavedWatchlist((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
 
   const handleSort = (colKey: string) => {
     if (sortBy === colKey) {
@@ -1674,17 +1630,11 @@ const EDITABLE_POSITIONS = [
 
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => toggleWatchlist(player.id)}
-                              className={`h-[30px] px-2.5 rounded-[2px] border font-mono text-[11px] uppercase tracking-[0.04em] inline-flex items-center gap-1 transition-colors ${
-                                savedWatchlist[player.id]
-                                  ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
-                                  : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text-dim)]"
-                              }`}
-                            >
-                              {savedWatchlist[player.id] ? "✓ Saved" : "+ Track"}
-                            </button>
+                            <AddToWatchlistButton
+                              playerId={player.id}
+                              playerName={player.name}
+                              dimClass="h-[30px] w-[30px] rounded-[2px]"
+                            />
                             <Link
                               href={`/players/${player.id}`}
                               className="h-[30px] px-3 rounded-[2px] border border-[var(--paper)] bg-[var(--paper)] hover:bg-white text-[var(--ink)] font-mono text-[11px] font-bold uppercase tracking-[0.04em] inline-flex items-center transition-colors"

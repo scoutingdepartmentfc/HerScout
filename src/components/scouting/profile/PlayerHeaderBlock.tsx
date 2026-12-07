@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import {
   Activity,
   Award,
-  Bookmark,
   Compass,
   Crosshair,
   Flame,
@@ -19,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
+import { AddToWatchlistButton } from "@/components/watchlist/AddToWatchlist";
 import { getFlagUrl } from "@/components/scouting/Bandera";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { getPositionBadge } from "@/lib/positions";
@@ -337,19 +337,12 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
             <Plus className="w-3.5 h-3.5" /> Report
           </button>
           <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              disabled={watchlistBusy}
-              onClick={onToggleWatchlist}
-              title={isInWatchlist ? "Remove from watchlist" : "Add to watchlist"}
-              className={`h-[30px] border rounded-[2px] flex items-center justify-center transition-colors ${
-                isInWatchlist
-                  ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]"
-                  : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text-dim)]"
-              }`}
-            >
-              <Bookmark className={`w-3.5 h-3.5 ${isInWatchlist ? "fill-current" : ""}`} />
-            </button>
+            <AddToWatchlistButton
+              playerId={player.id}
+              playerName={player.matchName || player.name}
+              initialIn={isInWatchlist}
+              dimClass="h-[30px] w-full rounded-[2px]"
+            />
             <button
               type="button"
               onClick={onEdit}

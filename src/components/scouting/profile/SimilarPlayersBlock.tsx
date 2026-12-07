@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { AddToWatchlistButton } from "@/components/watchlist/AddToWatchlist";
 import { ExpandableCard } from "./ExpandableCard";
 import { Bandera } from "@/components/scouting/Bandera";
 
@@ -102,7 +103,8 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
                 {formGlyph}
               </td>
 
-              <td className="py-[4px] px-1 text-right">
+              <td className="py-[4px] px-1 text-right whitespace-nowrap">
+                <AddToWatchlistButton playerId={sim.id} playerName={sim.name} dimClass="h-[20px] w-[20px] rounded-[4px] align-middle mr-1" className="[&_svg]:h-3 [&_svg]:w-3" />
                 <Link
                   href={`/lab?view=compare&players=${currentPlayerId},${sim.id}`}
                   title={`Compare with ${sim.name}`}

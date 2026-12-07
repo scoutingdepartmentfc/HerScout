@@ -2,11 +2,11 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { ScoutSwitcher, ScoutPickerInline } from "./ScoutSwitcher";
+import { AlertsBell } from "@/components/watchlist/AlertsBell";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useThemeContext, DEFAULT_THEME, UserRole } from "@/context/ThemeContext";
 import {
-  Bell,
   ChevronDown,
   Shield,
   Check,
@@ -46,7 +46,6 @@ export const Navbar: React.FC = () => {
   const { currentClub, setClub, userRole, setUserRole, isPlatformAdmin, user, clubs, refreshAdminSession } = useThemeContext();
   const [showClubMenu, setShowClubMenu] = useState(false);
   const [showRoleMenu, setShowRoleMenu] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
   const [showMobileNav, setShowMobileNav] = useState(false);
 
   const stripRef = useRef<HTMLDivElement>(null);
@@ -218,24 +217,7 @@ export const Navbar: React.FC = () => {
           </div>
 
           {/* Notifications */}
-          <div className="relative">
-            <button
-              onClick={() => setShowNotifications(!showNotifications)}
-              className={`${pill} w-[36px] justify-center px-0`}
-              aria-label="Notifications"
-            >
-              <Bell className="w-4 h-4" />
-            </button>
-
-            {showNotifications && (
-              <div className="fixed inset-x-3 top-[60px] lg:absolute lg:inset-x-auto lg:top-auto lg:right-0 mt-2 lg:w-80 border border-[var(--rule-strong)] bg-[var(--panel)] shadow-2xl z-50">
-                <div className="px-3 py-2 border-b border-[var(--rule)] font-mono text-[11.5px] font-bold uppercase tracking-[0.04em] text-[var(--text)]">
-                  Notifications & Alerts
-                </div>
-                <p className="p-4 text-center text-[11.5px] text-[var(--text-muted)]">No notifications yet.</p>
-              </div>
-            )}
-          </div>
+          <AlertsBell pillClass={pill} />
 
           {/* Mobile / tablet: open the navigation drawer */}
           <button

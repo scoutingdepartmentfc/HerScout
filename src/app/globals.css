@@ -409,3 +409,33 @@ body {
   .page-title { font-size: 32px; }
   .section-title { font-size: 24px; }
 }
+
+/* The Lab · range sliders over a histogram (two inputs share one track) */
+.sp-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 14px;
+  background: transparent;
+  pointer-events: none;
+}
+.sp-range::-webkit-slider-runnable-track { background: transparent; height: 14px; }
+.sp-range::-moz-range-track { background: transparent; height: 14px; }
+.sp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  pointer-events: auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 2px solid #0c0c0c;
+  cursor: pointer;
+}
+.sp-range::-moz-range-thumb {
+  pointer-events: auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 2px solid #0c0c0c;
+  cursor: pointer;
+}

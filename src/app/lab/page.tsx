@@ -4,10 +4,14 @@ import React, { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LAB_VIEWS, LabViewId } from "@/components/lab/views";
 import { CompareView } from "@/components/lab/CompareView";
+import { ExploreView } from "@/components/lab/ExploreView";
+import { CompareTray } from "@/components/lab/Tray";
+import { LabProvider, useLab } from "@/components/lab/labState";
 
 function LabInner() {
   const router = useRouter();
   const params = useSearchParams();
+  const { tray } = useLab();
   const available = LAB_VIEWS.filter((v) => v.ready);
   const requested = params.get("view") as LabViewId | null;
   const view = available.find((v) => v.id === requested) ?? available[0];
@@ -44,12 +48,15 @@ function LabInner() {
             >
               <Icon className="h-[19px] w-6 opacity-75" strokeWidth={1.75} />
               {v.label}
+              {v.id === "compare" && tray.length > 0 && <span className="font-num text-[12px] font-normal opacity-60">{tray.length}</span>}
             </button>
           );
         })}
       </div>
 
+      {view.id === "explore" && <ExploreView />}
       {view.id === "compare" && <CompareView />}
+      {view.id !== "compare" && <CompareTray />}
     </div>
   );
 }
@@ -57,7 +64,9 @@ function LabInner() {
 export default function LabPage() {
   return (
     <Suspense fallback={null}>
-      <LabInner />
+      <LabProvider>
+        <LabInner />
+      </LabProvider>
     </Suspense>
   );
 }

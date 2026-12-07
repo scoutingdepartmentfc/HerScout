@@ -728,7 +728,7 @@ export default function MatchesPage() {
       <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4 border-b border-[var(--rule)] pb-4">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-[0.02em] text-[var(--text)] leading-none">
+            <h1 className="page-title">
               MATCHES &amp; SCOUTING HUB
             </h1>
             <span className="border border-[var(--panel-border)] px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
@@ -736,7 +736,7 @@ export default function MatchesPage() {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-3 mt-2">
-            <p className="text-[12px] text-[var(--text-muted)]">
+            <p className="page-subtitle">
               Official Opta fixtures schedule, interactive calendar overview and personal scouting agenda.
             </p>
             {isClient && userTimeZone && (

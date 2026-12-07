@@ -7,7 +7,7 @@ import { Navbar } from "./Navbar";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   // Full-screen / wide-canvas tools: no restrictive max width
-  const fullBleed = pathname?.startsWith("/builder") || pathname?.startsWith("/matches") || pathname?.startsWith("/compare");
+  const fullBleed = pathname?.startsWith("/builder") || pathname?.startsWith("/matches") || pathname?.startsWith("/compare") || pathname?.startsWith("/lab");
   const isPlayerProfile = /^\/players\/[^/]+$/.test(pathname || "");
   // Full-width pages that keep normal padding/scroll
   const fullWidth =

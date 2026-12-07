@@ -232,11 +232,11 @@ export default function ClubsPage() {
 
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-[0.02em] text-[var(--text)] leading-none">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+          <h1 className="page-title">
             {clubsTab === "moves" ? "MOVES" : "CLUBS & LEAGUES"}
           </h1>
-          <p className="text-[12px] text-[var(--text-muted)] mt-1.5">
+          <p className="page-subtitle">
             {clubsTab === "moves"
               ? "How moves work, by tier and by league. Faded = fewer than 3 moves. Every % shows its number of moves."
               : "Tag every league (L1–L5) and every club (T1–T7) with one click. Used for match context and recommendations."}

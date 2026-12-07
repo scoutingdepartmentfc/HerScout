@@ -296,7 +296,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
             {/* Actions */}
             <div className="pt-4 mt-4 border-t border-[var(--rule-strong)] flex flex-wrap items-center gap-2 shrink-0">
               <Link
-                href={`/compare?p1=${playerId}${selectedMetric.distribution[0]?.playerId && selectedMetric.distribution[0].playerId !== playerId ? `&p2=${selectedMetric.distribution[0].playerId}` : ""}`}
+                href={`/lab?view=compare&p1=${playerId}${selectedMetric.distribution[0]?.playerId && selectedMetric.distribution[0].playerId !== playerId ? `&p2=${selectedMetric.distribution[0].playerId}` : ""}`}
                 className="h-[34px] px-3.5 border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[11.5px] uppercase tracking-[0.04em] rounded-[2px] inline-flex items-center"
               >
                 Compare top 5 on radar

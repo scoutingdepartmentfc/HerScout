@@ -64,12 +64,9 @@ export default function SettingsPage() {
     <div className="space-y-6 max-w-4xl">
       {/* Header & Entitlements Badge */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-extrabold tracking-tight text-white">Club Workspace & Branding</h1>
-            <Badge variant="default" size="sm">Enterprise Plan</Badge>
-          </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+          <h1 className="page-title">Settings</h1>
+          <p className="page-subtitle">
             Configure tenant branding, colors, members, and isolation policies for <strong className="text-white">{currentClub.name}</strong>.
           </p>
         </div>

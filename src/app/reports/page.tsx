@@ -271,12 +271,9 @@ function ReportsListContent() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-extrabold tracking-tight text-white">Reports & Analysis</h1>
-            <Badge variant="default" size="sm">Workspace Dossiers</Badge>
-          </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+          <h1 className="page-title">Reports &amp; Analysis</h1>
+          <p className="page-subtitle">
             Internal evaluation reports, match observations, and scouting dossiers for <strong className="text-white">{currentClub.name}</strong>.
           </p>
         </div>

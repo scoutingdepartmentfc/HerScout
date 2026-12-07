@@ -30,13 +30,12 @@ export default function AdminPage() {
             <ShieldAlert className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-3xl font-extrabold text-white">Global Administration Console</h1>
-              <Badge variant="default" size="sm">Owner Access</Badge>
-            </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+              <h1 className="page-title">Administration</h1>
+              <p className="page-subtitle">
               Manage subscribed clubs, the leagues each one has, and the leagues the data pipeline downloads.
-            </p>
+              </p>
+            </div>
           </div>
         </div>
         <Button variant="outline" size="sm" leftIcon={<LogOut className="w-3.5 h-3.5" />} onClick={logout}>

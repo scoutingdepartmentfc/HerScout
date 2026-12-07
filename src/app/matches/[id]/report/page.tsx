@@ -290,7 +290,7 @@ export default function MatchReportPage() {
       {/* Main Header Row: MATCH REPORT + Fixture + View Toggle + Match Note + Publish All */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-[0.02em] text-[var(--text)] leading-none">
+          <h1 className="page-title">
             MATCH REPORT
           </h1>
 

@@ -950,17 +950,14 @@ const EDITABLE_POSITIONS = [
       <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-3 border-b border-[var(--rule-strong)] pb-4">
         <div>
           <div className="flex items-center gap-3">
-            <h1
-              className="font-display font-extrabold uppercase tracking-[-0.01em] text-[var(--text)] leading-[0.85]"
-              style={{ fontSize: "clamp(48px, 4.5vw, 72px)" }}
-            >
+            <h1 className="page-title">
               Player Database
             </h1>
             <span className="font-mono text-[11px] uppercase tracking-[0.06em] px-2 py-0.5 border border-[var(--rule-strong)] text-[var(--text-muted)]">
               OPTA · VERIFIED
             </span>
           </div>
-          <p className="text-[13px] text-[var(--text-muted)] mt-2">
+          <p className="page-subtitle mt-2">
             Searchable registry of professional women&apos;s football profiles ranked by advanced performance ratings.
           </p>
         </div>

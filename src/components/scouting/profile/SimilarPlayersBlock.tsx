@@ -104,7 +104,7 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
 
               <td className="py-[4px] px-1 text-right">
                 <Link
-                  href={`/compare?players=${currentPlayerId},${sim.id}`}
+                  href={`/lab?view=compare&players=${currentPlayerId},${sim.id}`}
                   title={`Compare with ${sim.name}`}
                   className="inline-block text-[10.5px] font-semibold text-[#5b8cff] border border-[#3b6ff555] hover:bg-[#3b6ff5]/20 rounded-[4px] px-1.5 py-[1px] transition-colors"
                 >

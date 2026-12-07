@@ -116,7 +116,8 @@ const PRESETS: { id: string; label: string; metrics: string[] }[] = [
   },
 ];
 
-export default function PlayerComparisonPage() {
+/** The Lab · Compare view (the former Comparison page). */
+export function CompareView() {
   const [allPlayers, setAllPlayers] = useState<any[]>([]);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState(true);
 
@@ -434,24 +435,8 @@ export default function PlayerComparisonPage() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2  bg-gradient-to-tr from-primary/20 to-emerald-500/20 border border-primary/30 text-primary">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                Player Comparison
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                Multi-player radar visualization across calibrated Opta performance metrics
-              </p>
-            </div>
-          </div>
-        </div>
-
+      {/* View controls */}
+      <div className="flex flex-col md:flex-row md:items-center justify-end gap-4">
         {/* Action Controls */}
         <div className="flex items-center gap-2">
           <Button

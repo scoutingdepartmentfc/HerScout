@@ -326,8 +326,8 @@ export const Navbar: React.FC = () => {
 
             <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-6">
               {/* Navigation */}
-              <div className="pt-4 pb-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-dim)]">Navigate</div>
-              <div className="flex flex-col gap-1">
+              <div className="pt-4 pb-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">Navigate</div>
+              <div className="grid grid-cols-2 gap-2">
                 {navigation.map((item) => {
                   const active = isActive(item.href);
                   const Icon = item.icon;
@@ -336,15 +336,16 @@ export const Navbar: React.FC = () => {
                       key={item.href}
                       href={item.href}
                       onClick={() => setShowMobileNav(false)}
-                      className={`flex h-[48px] items-center gap-3 border px-3 rounded-[2px] font-display text-[19px] font-extrabold uppercase tracking-[0.04em] leading-none transition-colors ${
+                      className={`flex flex-col justify-between p-3 border min-h-[72px] transition-colors ${
                         active
                           ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]"
-                          : "border-transparent text-[var(--text-muted)] active:bg-[var(--hi)] active:text-[var(--text)]"
+                          : "border-[var(--panel-border)] bg-[#131312] text-[var(--text)] active:bg-[var(--hi)]"
                       }`}
                     >
-                      <Icon className="h-[18px] w-[18px] shrink-0" />
-                      <span className="flex-1 truncate">{item.name}</span>
-                      <ChevronRight className={`h-4 w-4 shrink-0 ${active ? "" : "text-[var(--text-dim)]"}`} />
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="font-display text-[15px] font-extrabold uppercase tracking-[0.03em] leading-tight mt-2">
+                        {item.name}
+                      </span>
                     </Link>
                   );
                 })}

@@ -330,6 +330,14 @@ function BuilderContent() {
   const [showFiltersMobile, setShowFiltersMobile] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [view, setView] = useState<ViewMode>("starters");
+  const [rightOpen, setRightOpen] = useState(true);
+  const [displayOpts, setDisplayOpts] = useState({
+    crest: true,
+    details: false,
+    photo: false,
+    flag: false,
+    stats: false,
+  });
   const [zone, setZone] = useState<ZoneId>("all");
   const [display, setDisplay] = useState<Required<CardDisplayOptions>>(DEFAULT_CARD_DISPLAY);
   const router = useRouter();
@@ -1227,10 +1235,34 @@ function BuilderContent() {
       </section>
 
       {/* Columna derecha: sistema, vista, qué parte del 11 se ve, criterio y 11 guardados */}
-      <aside className="shrink-0 lg:w-[245px] lg:h-[calc(100vh-140px)] lg:min-h-0 lg:overflow-y-auto flex flex-col gap-2.5 bg-[#131312] border border-[var(--panel-border)] p-3">
-        <div className="flex items-center gap-2">
-          <Trophy className="w-5 h-5 text-emerald-400" />
-          <h1 className="text-lg font-extrabold tracking-tight leading-none whitespace-nowrap">11 BUILDER</h1>
+      {!rightOpen ? (
+        <aside className="hidden lg:flex shrink-0 w-11 h-[calc(100vh-140px)] flex-col items-center gap-3 bg-[#131312] border border-[var(--panel-border)] py-3">
+          <button
+            type="button"
+            onClick={() => setRightOpen(true)}
+            title="Show 11 Builder panel"
+            className="w-7 h-7 border border-[var(--panel-border)] flex items-center justify-center font-mono text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text)] cursor-pointer"
+          >
+            ‹
+          </button>
+          <span className="border border-[var(--panel-border)] px-1 py-0.5 font-mono text-[8.5px] text-[var(--text-muted)]">
+            {formation}
+          </span>
+          <span className="border border-[var(--panel-border)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--text-muted)]">
+            {view === "lists" ? "10" : "1"}
+          </span>
+        </aside>
+      ) : (
+      <aside className="shrink-0 lg:w-[255px] lg:h-[calc(100vh-140px)] lg:min-h-0 lg:overflow-y-auto flex flex-col gap-2.5 bg-[#131312] border border-[var(--panel-border)] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-display text-2xl font-extrabold uppercase tracking-[0.02em] leading-none whitespace-nowrap">11 BUILDER</h1>
+          <button
+            type="button"
+            onClick={() => setRightOpen(false)}
+            className="hidden lg:inline-flex font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+          >
+            HIDE ›
+          </button>
           <button
             onClick={() => setShowFiltersMobile(true)}
             className="lg:hidden ml-auto h-8 px-2.5 rounded-lg border border-white/10 bg-black/20 text-[11px] font-bold flex items-center gap-1.5"
@@ -1399,9 +1431,47 @@ function BuilderContent() {
         </ColumnSection>
 
         <div className="pt-2 border-t border-[var(--rule)]">
+          <div className="flex items-center justify-between font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)] mb-2">
+            <span>DISPLAY</span>
+            <span>SAVED PER VIEW</span>
+          </div>
+          <div className="space-y-1.5">
+            {(
+              [
+                ["crest", "Crest"],
+                ["details", "Details (club · age)"],
+                ["photo", "Photo"],
+                ["flag", "Flag"],
+                ["stats", "Stats"],
+              ] as const
+            ).map(([k, label]) => {
+              const on = displayOpts[k];
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setDisplayOpts((prev) => ({ ...prev, [k]: !prev[k] }))}
+                  className="w-full flex items-center justify-between text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text)] py-0.5 cursor-pointer"
+                >
+                  <span>{label}</span>
+                  <span
+                    className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                      on ? "bg-[var(--paper)] justify-end" : "bg-[var(--track)] justify-start"
+                    }`}
+                  >
+                    <span className={`w-3 h-3 rounded-full ${on ? "bg-[var(--ink)]" : "bg-[var(--text-muted)]"}`} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-[var(--rule)]">
           {filtersPanel}
         </div>
       </aside>
+      )}
 
       {pendingHref && (
         <Modal onClose={() => setPendingHref(null)} className="max-w-sm p-5">

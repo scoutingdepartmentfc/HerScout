@@ -10,6 +10,7 @@ import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { getFlagUrl } from "@/components/scouting/Bandera";
 import { TierSelector } from "@/components/clubs/TierSelector";
 import { MovesView } from "@/components/clubs/MovesView";
+import { ClubsExploreView } from "@/components/clubs/ClubsExploreView";
 import { CLUB_TIERS, LEAGUE_TIERS } from "@/lib/clubTiers";
 import { scoreColor } from "@/lib/scorePalette";
 import { bumpClubsVersion, clubsUrl, readClubsCache, writeClubsCache } from "@/lib/clubsCache";
@@ -58,7 +59,7 @@ export default function ClubsPage() {
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
   const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null);
-  const [clubsTab, setClubsTab] = useState<"leagues_clubs" | "moves">("leagues_clubs");
+  const [clubsTab, setClubsTab] = useState<"explore" | "leagues_clubs" | "moves">("explore");
   const [tierChip, setTierChip] = useState<TierFilterChip>("ALL");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: ClubSortKey; dir: "asc" | "desc" }>({ key: "opta", dir: "desc" });
@@ -253,8 +254,19 @@ export default function ClubsPage() {
         </div>
       </div>
 
-      {/* Sub-tabs: LEAGUES & CLUBS | MOVES */}
+      {/* Sub-tabs: EXPLORE | TIERS | MOVES */}
       <div className="flex items-center gap-6 border-b border-[var(--rule)]">
+        <button
+          type="button"
+          onClick={() => setClubsTab("explore")}
+          className={`pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.12em] border-b-2 -mb-px transition-colors cursor-pointer ${
+            clubsTab === "explore"
+              ? "border-[var(--text)] text-[var(--text)] font-bold"
+              : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+          }`}
+        >
+          EXPLORE
+        </button>
         <button
           type="button"
           onClick={() => setClubsTab("leagues_clubs")}
@@ -264,7 +276,7 @@ export default function ClubsPage() {
               : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
           }`}
         >
-          LEAGUES &amp; CLUBS
+          TIERS
         </button>
         <button
           type="button"
@@ -279,7 +291,9 @@ export default function ClubsPage() {
         </button>
       </div>
 
-      {clubsTab === "moves" ? (
+      {clubsTab === "explore" ? (
+        <ClubsExploreView leagues={leagues} clubs={clubs} />
+      ) : clubsTab === "moves" ? (
         <MovesView leagues={leagues} clubs={clubs} isAdmin={isAdmin} />
       ) : (
         <>

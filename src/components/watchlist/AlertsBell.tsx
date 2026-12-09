@@ -10,6 +10,9 @@ interface BellData {
   unread: number;
   alerts: { id: string; text: string; read: boolean; createdAt: string; playerId: string; playerName: string; listName: string }[];
   nextMatches: { matchId: string; date: string; home: string; away: string; players: { id: string; name: string }[] }[];
+  /** The Hub › Must-watch: the scout's own notifications and assigned matches */
+  notifications?: { id: string; text: string; link: string | null; read: boolean; createdAt: string }[];
+  agenda?: { matchId: string; date: string; home: string; away: string; mode: string }[];
 }
 
 /** Header bell: watchlist alerts + next matches of watched players (SPEC v3.7 §5e). */
@@ -68,6 +71,35 @@ export function AlertsBell({ pillClass }: { pillClass: string }) {
               )}
             </div>
             <div className="max-h-[60vh] overflow-y-auto">
+              {!!data?.agenda?.length && (
+                <div className="border-b border-[var(--rule)] px-3 py-2">
+                  <div className="pb-1 font-mono text-[10.5px] uppercase tracking-[0.05em] text-[var(--text-dim)]">Your agenda · assigned matches</div>
+                  {data.agenda.map((m) => (
+                    <Link key={m.matchId} href="/hub" onClick={() => setOpen(false)} className="flex items-baseline justify-between gap-2 py-1.5 hover:opacity-80">
+                      <span className="text-[12.5px] text-[var(--text)]">
+                        {m.home} – {m.away}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+                        {new Date(m.date).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })} · {m.mode}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              {data?.notifications?.map((n) => (
+                <Link
+                  key={n.id}
+                  href={n.link || "/hub"}
+                  onClick={() => setOpen(false)}
+                  className={`block border-b border-[var(--rule)] px-3 py-2 hover:bg-[var(--hi)] ${n.read ? "opacity-60" : ""}`}
+                >
+                  <div className="flex items-center gap-2 text-[12.5px] text-[var(--text)]">
+                    {!n.read && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text)]" />}
+                    {n.text}
+                  </div>
+                  <div className="text-[11.5px] text-[var(--text-muted)]">{relTime(n.createdAt)}</div>
+                </Link>
+              ))}
               {!!data?.nextMatches.length && (
                 <div className="border-b border-[var(--rule)] px-3 py-2">
                   <div className="pb-1 font-mono text-[10.5px] uppercase tracking-[0.05em] text-[var(--text-dim)]">Next 7 days · watched players</div>
@@ -99,7 +131,7 @@ export function AlertsBell({ pillClass }: { pillClass: string }) {
                   </div>
                 </Link>
               ))}
-              {!data?.alerts.length && !data?.nextMatches.length && (
+              {!data?.alerts.length && !data?.nextMatches.length && !data?.notifications?.length && !data?.agenda?.length && (
                 <p className="p-4 text-center text-[11.5px] text-[var(--text-muted)]">No notifications yet.</p>
               )}
             </div>

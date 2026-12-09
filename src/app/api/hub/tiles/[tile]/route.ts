@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hubScope } from "@/lib/hub/server";
+import { mustWatchTile } from "@/lib/hub/mustwatch";
 import { activityTile, contractsTile, movesTile, reportsTile, spottedTile, standingsTile, totwTile } from "@/lib/hub/tiles";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,8 @@ export async function GET(req: NextRequest, { params }: { params: { tile: string
 async function build(tile: string, s: ReturnType<typeof hubScope>, url: URL) {
   try {
     switch (tile) {
+      case "mustwatch":
+        return NextResponse.json(await mustWatchTile(s));
       case "contracts":
         return NextResponse.json(await contractsTile(s));
       case "reports":

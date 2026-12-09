@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { byOrg, orgOf, scoutOf } from "@/lib/orgScope";
+import { scoutInbox } from "@/lib/hub/mustwatch";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +26,15 @@ async function visibleItems(db: any, req: NextRequest) {
 export async function GET(req: NextRequest) {
   const db = supabaseAdmin as any;
   if (!db) return NextResponse.json({ alerts: [], unread: 0, nextMatches: [] });
+  // The Hub: the scout's own notifications (match assignments) and agenda go in the same bell
+  const inbox = await scoutInbox(db, orgOf(req), scoutOf(req)).catch(() => ({ notifications: [], agenda: [], unread: 0 }));
+  const res = await watchlistPart(db, req);
+  return NextResponse.json({ ...res, unread: res.unread + inbox.unread, notifications: inbox.notifications, agenda: inbox.agenda });
+}
+
+async function watchlistPart(db: any, req: NextRequest) {
   const vis = await visibleItems(db, req);
-  if (!vis || !vis.items.length) return NextResponse.json({ alerts: [], unread: 0, nextMatches: [] });
+  if (!vis || !vis.items.length) return { alerts: [] as any[], unread: 0, nextMatches: [] as any[] };
   const itemIds = vis.items.map((i: any) => i.id).slice(0, 1000);
   const { data: ev } = await db
     .from("watchlist_events")
@@ -71,7 +79,7 @@ export async function GET(req: NextRequest) {
   }
 
   const { count } = await db.from("watchlist_events").select("id", { count: "exact", head: true }).eq("type", "alert").is("read_at", null).in("item_id", itemIds);
-  return NextResponse.json({
+  return {
     unread: count || 0,
     alerts: (ev || []).map((e: any) => {
       const it: any = itemBy.get(e.item_id);
@@ -88,11 +96,13 @@ export async function GET(req: NextRequest) {
       };
     }),
     nextMatches,
-  });
+  };
 }
 
 export async function POST(req: NextRequest) {
   const db = supabaseAdmin as any;
+  const scoutId = scoutOf(req);
+  if (scoutId) await db.from("notifications").update({ read_at: new Date().toISOString() }).eq("scout_id", scoutId).is("read_at", null).then(() => {}, () => {});
   const vis = await visibleItems(db, req);
   if (!vis?.items.length) return NextResponse.json({ ok: true });
   const ids = vis.items.map((i: any) => i.id);

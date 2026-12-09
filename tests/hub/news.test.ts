@@ -1,0 +1,83 @@
+// Run: node --test tests/hub/*.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildAliasIndex,
+  canonicalUrl,
+  classifyTopic,
+  isWomenText,
+  matchEntities,
+  parseFeed,
+  robotsAllows,
+  scrapeListing,
+  shortSummary,
+  stripByline,
+  titleKey,
+} from "../../src/lib/hub/newsLogic.ts";
+
+test("RSS and Atom items; summary never longer than ~300 chars", () => {
+  const long = "Frase uno muy larga. ".repeat(40);
+  const rss = `<rss><channel><language>es</language><item><title><![CDATA[Pina decide el derbi]]></title><link>https://x.com/a?utm_source=rss</link>
+    <description>&lt;p&gt;${long}&lt;/p&gt;</description><pubDate>Tue, 08 Dec 2026 20:00:00 +0100</pubDate><media:content url="https://x.com/i.jpg"/></item></channel></rss>`;
+  const [it] = parseFeed(rss);
+  assert.equal(it.title, "Pina decide el derbi");
+  assert.equal(it.imageUrl, "https://x.com/i.jpg");
+  assert.equal(it.publishedAt, "2026-12-08T19:00:00.000Z");
+  assert.ok(it.summary!.length <= 301);
+  assert.ok(!it.summary!.includes("<p>"));
+  const atom = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Hemp signs</title><link href="https://y.com/b"/><published>2026-12-08T10:00:00Z</published><summary>Short</summary></entry></feed>`;
+  assert.equal(parseFeed(atom)[0].url, "https://y.com/b");
+  assert.equal(shortSummary(null), null);
+});
+
+test("dedup keys: canonical URL and near-identical titles", () => {
+  assert.equal(canonicalUrl("http://www.Marca.com/a/b/?utm_source=x&id=3#top"), "https://marca.com/a/b?id=3");
+  assert.equal(titleKey("Claudia Pina decide el derbi catalán!"), titleKey("CLAUDIA PINA decide el derbi catalan"));
+});
+
+test("topics in English and Spanish; title counts more than summary", () => {
+  assert.equal(classifyTopic("El Levante renueva a Paula Ferrer hasta 2029"), "contracts");
+  assert.equal(classifyTopic("Chelsea complete Nyström signing from Hammarby"), "transfers");
+  assert.equal(classifyTopic("Fiamma sufre una lesión ósea"), "injuries");
+  assert.equal(classifyTopic("Moreau called up for France ahead of February window"), "national");
+  assert.equal(classifyTopic("Kansas City sign Hershfelt through 2030", "She is back from a knee injury"), "contracts");
+  assert.equal(classifyTopic("Liga F mantiene su proyecto estratégico"), "other");
+  assert.equal(isWomenText("Arsenal Women beat Chelsea"), true);
+  assert.equal(isWomenText("Pochettino after Man Utd draw"), false);
+});
+
+test("entity tagging: own club name wins, longer names consume shorter ones, club implies league", () => {
+  const idx = buildAliasIndex([
+    { type: "club", id: "rm", alias: "Real Madrid", clubId: "ligaF", exact: true },
+    { type: "club", id: "rm2", alias: "Real Madrid", clubId: "segunda" },
+    { type: "club", id: "rm2", alias: "Real Madrid II", clubId: "segunda", exact: true },
+    { type: "player", id: "pina", alias: "Claudia Pina", clubId: "fcb" },
+    { type: "player", id: "pina", alias: "Pina", clubId: "fcb" },
+    { type: "club", id: "fcb", alias: "Barça", clubId: "ligaF" },
+    { type: "club", id: "x", alias: "City" }, // too generic: ignored
+  ]);
+  const t1 = matchEntities("Goleada del Real Madrid en el derbi", idx);
+  assert.deepEqual(t1.filter((t) => t.type === "club").map((t) => t.id), ["rm"]);
+  assert.ok(t1.some((t) => t.type === "league" && t.id === "ligaF"));
+  const t2 = matchEntities("Real Madrid II gana", idx);
+  assert.deepEqual(t2.filter((t) => t.type === "club").map((t) => t.id), ["rm2"]);
+  const t3 = matchEntities("Pina marca y el Barça gana", idx);
+  assert.equal(t3.find((t) => t.id === "pina")!.confidence, 0.75); // surname + her club
+  const t4 = matchEntities("Pina habla del Mundial", idx);
+  assert.ok(t4.find((t) => t.id === "pina")!.confidence < 0.6); // surname alone: not used for filtering
+  assert.equal(stripByline("Women’s World Cup draw: ideal group? | Sam Lewis"), "Women’s World Cup draw: ideal group?");
+});
+
+test("polite scraping: robots.txt and listing headlines only", () => {
+  assert.equal(robotsAllows("User-agent: *\nDisallow: /assets/", "/news"), true);
+  assert.equal(robotsAllows("User-agent: *\nDisallow: /", "/news"), false);
+  assert.equal(robotsAllows("User-agent: SpondaNewsBot\nAllow: /news\nUser-agent: *\nDisallow: /", "/news"), true);
+  assert.equal(robotsAllows("User-agent: *\nDisallow: /news\nAllow: /news/public", "/news/public/a"), true);
+  const html = `<html><a href="/noticia/liga-f-vuelve"><img src="/i.jpg"><h3>Liga F vuelve para las dos últimas jornadas</h3></a>
+    <a href="/noticias">Noticias</a><a href="https://other.com/noticia/x">Otro sitio con un titular largo</a>`;
+  const items = scrapeListing(html, "https://ligaf.es/noticias", "/noticia/");
+  assert.equal(items.length, 1);
+  assert.equal(items[0].url, "https://ligaf.es/noticia/liga-f-vuelve");
+  assert.equal(items[0].title, "Liga F vuelve para las dos últimas jornadas");
+  assert.equal(items[0].imageUrl, "https://ligaf.es/i.jpg");
+});

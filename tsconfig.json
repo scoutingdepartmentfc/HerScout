@@ -38,6 +38,7 @@
     "node_modules",
     "supabase/functions",
     "tests/matchReport",
-    "tests/lab"
+    "tests/lab",
+    "tests/hub"
   ]
 }

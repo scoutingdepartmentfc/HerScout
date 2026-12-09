@@ -61,9 +61,8 @@ export function canonicalUrl(raw: string): string {
     u.hostname = u.hostname.toLowerCase().replace(/^www\./, "");
     u.hash = "";
     for (const k of Array.from(u.searchParams.keys())) if (/^(utm_|fbclid|gclid|cmpid|ns_|at_|ito|xtor|mc_)/i.test(k)) u.searchParams.delete(k);
-    let s = u.toString();
-    if (s.endsWith("/") && u.pathname !== "/") s = s.slice(0, -1);
-    return s;
+    if (u.pathname.length > 1 && u.pathname.endsWith("/")) u.pathname = u.pathname.replace(/\/+$/, "");
+    return u.toString();
   } catch {
     return raw.trim();
   }

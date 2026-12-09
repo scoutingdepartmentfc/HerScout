@@ -212,13 +212,16 @@
 
 /* customise */
 .ebar { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #3A3A38; background: #151514; padding: 10px 14px; border-radius: 2px; flex-wrap: wrap; }
-.editing { outline: 1px dashed #5A5A57; outline-offset: 3px; cursor: grab; }
+.editing { outline: 1px dashed #5A5A57; outline-offset: 3px; cursor: grab; padding-bottom: 50px; }
+.editing.img { padding-bottom: 0; }
+.editing .in { padding-bottom: 50px; }
 .dragOver { outline: 1px solid var(--text); }
-.grip { position: absolute; z-index: 5; top: 10px; left: 50%; transform: translateX(-50%); font: 700 12px var(--f-mono); color: var(--text-muted); letter-spacing: 2px; }
+.grip { position: absolute; z-index: 5; top: 2px; left: 50%; transform: translateX(-50%); font: 700 12px var(--f-mono); color: var(--text-muted); letter-spacing: 2px; }
 .paper .grip { color: #777; }
 .eh { position: absolute; z-index: 6; right: 10px; bottom: 10px; display: flex; gap: 6px; }
 .eh button { font: 400 11px var(--f-mono); text-transform: uppercase; padding: 4px 8px; border: 1px solid #5A5A57; background: #0C0C0C; color: var(--text); border-radius: 2px; }
 .eh button.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+.paper .eh button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .off { opacity: 0.35; }
 .off .eh { opacity: 1; }
 .add { border: 1px dashed #5A5A57; border-radius: 3px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: var(--text-muted); font: 400 12px var(--f-mono); text-transform: uppercase; min-height: 150px; padding: 16px; text-align: center; }

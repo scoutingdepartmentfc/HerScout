@@ -89,6 +89,45 @@ function MultiFilter({ label, all, options, value, onChange }: { label: string; 
   );
 }
 
+const ZONES: string[] = (() => {
+  try {
+    return (Intl as any).supportedValuesOf("timeZone") as string[];
+  } catch {
+    return ["Europe/Madrid", "Europe/London", "Europe/Paris", "Europe/Berlin", "Europe/Stockholm", "America/New_York", "America/Los_Angeles", "Australia/Sydney"];
+  }
+})();
+
+/** Customise bar: the current scout's timezone (brief at 07:30, "today") and base city (Assign popover). */
+function ProfileFields({ profile, onSave }: { profile: { timezone: string; baseCity: string | null }; onSave: (p: { timezone?: string; baseCity?: string }) => void }) {
+  const [city, setCity] = useState(profile.baseCity || "");
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <label className={`${s.mono} ${s.muted}`} htmlFor="hub-tz">
+        Timezone
+      </label>
+      <select id="hub-tz" className={`${s.btn} max-w-[200px]`} value={profile.timezone} onChange={(e) => onSave({ timezone: e.target.value })}>
+        {(ZONES.includes(profile.timezone) ? ZONES : [profile.timezone, ...ZONES]).map((z) => (
+          <option key={z} value={z}>
+            {z.replace(/_/g, " ")}
+          </option>
+        ))}
+      </select>
+      <label className={`${s.mono} ${s.muted}`} htmlFor="hub-city">
+        Base city
+      </label>
+      <input
+        id="hub-city"
+        className={`${s.btn} w-[140px] normal-case`}
+        value={city}
+        placeholder="e.g. Madrid"
+        onChange={(e) => setCity(e.target.value)}
+        onBlur={() => city !== (profile.baseCity || "") && onSave({ baseCity: city })}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      />
+    </span>
+  );
+}
+
 function Grid() {
   const { layout, editing, expanded } = useHub();
   const visible = layout.filter((t) => editing || !t.hidden);
@@ -103,6 +142,13 @@ function Grid() {
           </div>
         );
       })}
+      {/* §8: slot for the tiles that will come later */}
+      {editing && (
+        <div style={{ gridColumn: "span 4" }} className={s.add} title="More tiles are coming soon" aria-disabled>
+          <b aria-hidden>+</b>
+          Add tile · Upcoming · Scout tasks · Alerts · Notes
+        </div>
+      )}
     </div>
   );
 }
@@ -176,6 +222,15 @@ export default function HubPage() {
         {editing && (
           <div className={s.ebar}>
             <span className={s.mono}>Customise · drag tiles to reorder, resize or hide them</span>
+            {scoutId && ctx?.profile && (
+              <ProfileFields
+                profile={ctx.profile}
+                onSave={async (patch) => {
+                  await call("/api/hub/profile", { method: "PUT", body: patch }).catch(() => {});
+                  setCtx((c) => (c && c.profile ? { ...c, profile: { ...c.profile, ...patch } } : c));
+                }}
+              />
+            )}
             <span className="flex gap-2">
               <button type="button" className={s.btn} onClick={() => persistLayout(DEFAULT_LAYOUT.map((t) => ({ ...t })))}>
                 Reset

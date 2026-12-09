@@ -7,6 +7,7 @@ import { DEFAULT_LAYOUT, mergeLayout, moveTile, TILE_SPANS, TileKey, TileLayout 
 import { Dropdown, HubContextData, HubFilters, HubProvider, hubStyles as s, Tile, useHub } from "@/components/hub/HubContext";
 import { MustWatchTile } from "@/components/hub/MustWatchTile";
 import { FormTicker } from "@/components/hub/FormTicker";
+import { MorningBrief } from "@/components/hub/MorningBrief";
 import { NewsTile } from "@/components/hub/NewsTile";
 import { HighlightsTile } from "@/components/hub/HighlightsTile";
 import { ActivityTile, ContractsTile, MovesTile, ReportsTile, SpottedTile, StandingsTile, TotwTile } from "@/components/hub/StaticTiles";
@@ -186,6 +187,7 @@ export default function HubPage() {
           </div>
         )}
 
+        {!editing && <MorningBrief />}
         {!editing && <FormTicker />}
 
         <Grid />

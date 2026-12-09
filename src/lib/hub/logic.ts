@@ -470,3 +470,56 @@ export function localDayRange(tz: string, at: Date = new Date()): { start: strin
   const start = new Date(localDate.getTime() - offset * 60000);
   return { start: start.toISOString(), end: new Date(start.getTime() + 864e5).toISOString() };
 }
+
+// ───────────────────────────── Morning brief (§3) ─────────────────────────────
+
+export type BriefKind = "injury" | "move" | "renewal" | "rating" | "status" | "contract" | "today";
+/** Text with player names (bold + linked in the UI). */
+export type BriefPart = string | { playerId: string; name: string };
+export interface BriefItem {
+  kind: BriefKind;
+  at: string;
+  playerId?: string;
+  rating?: number;
+  parts: BriefPart[];
+}
+
+export const BRIEF_HOUR = 7 * 60 + 30; // 07:30 local
+const KIND_ORDER: BriefKind[] = ["injury", "move", "renewal", "rating", "status", "contract", "today"];
+const groupOf = (k: BriefKind) => (k === "contract" ? 2 : k === "today" ? 3 : 1);
+
+/**
+ * Up to `max` items: 1) watchlist events (injury, move, renewal, rating ≥ 8, colleague's status change),
+ * 2) contracts entering the ≤ 12 m window, 3) today's priority targets. One item per player.
+ */
+export function rankBrief(items: BriefItem[], max = 4): BriefItem[] {
+  const sorted = [...items].sort(
+    (a, b) =>
+      groupOf(a.kind) - groupOf(b.kind) ||
+      KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) ||
+      (b.rating ?? 0) - (a.rating ?? 0) ||
+      String(b.at).localeCompare(String(a.at)),
+  );
+  const seen = new Set<string>();
+  const out: BriefItem[] = [];
+  for (const it of sorted) {
+    if (it.playerId) {
+      if (seen.has(it.playerId)) continue;
+      seen.add(it.playerId);
+    }
+    out.push(it);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export function briefText(items: BriefItem[]): string {
+  return items.map((it) => it.parts.map((p) => (typeof p === "string" ? p : p.name)).join("")).join(" / ");
+}
+
+/** Which brief the user sees now: today's from 07:30 local, before that yesterday's. */
+export function briefDate(tz: string, at: Date = new Date()): { date: string; due: boolean } {
+  const { date, minutes } = localParts(tz, at);
+  if (minutes >= BRIEF_HOUR) return { date, due: true };
+  return { date: localParts(tz, new Date(at.getTime() - 864e5)).date, due: false };
+}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { ingestNews } from "@/lib/hub/newsServer";
 import { ingestVideos } from "@/lib/hub/videoServer";
+import { briefJob } from "@/lib/hub/brief";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,6 +15,7 @@ export const maxDuration = 60;
 const JOBS: Record<string, (db: any) => Promise<unknown>> = {
   news: (db) => ingestNews(db),
   videos: (db) => ingestVideos(db),
+  brief: (db) => briefJob(db),
 };
 
 export async function POST(req: NextRequest, { params }: { params: { job: string } }) {

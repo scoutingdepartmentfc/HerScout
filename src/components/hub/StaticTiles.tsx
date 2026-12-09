@@ -200,9 +200,12 @@ export function TotwTile() {
             const [x, y] = PITCH[p.role] || [50, 50];
             return (
               <Link key={p.role} href={playerHref(p.playerId)} className={s.pl} style={{ left: `${x}%`, top: `${y}%` }} title={`${p.role} · ${p.name}`}>
-                <b>
-                  <Rating v={p.rating} />
-                </b>
+                <div className={s.plTop}>
+                  <Crest url={p.badgeUrl} code={p.clubCode || ""} size={15} />
+                  <b>
+                    <Rating v={p.rating} />
+                  </b>
+                </div>
                 <span>{p.name}</span>
               </Link>
             );

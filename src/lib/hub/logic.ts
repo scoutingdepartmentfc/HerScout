@@ -303,6 +303,7 @@ export const round1 = (x: number) => Math.round(x * 10) / 10;
 export interface TotwCandidate {
   playerId: string;
   name: string;
+  teamId?: string | null;
   group: string; // Porteros, Centrales, Laterales, Medios, Mediapuntas, Extremos, Delanteros
   position: string; // demarcación ("Lateral Izquierdo"…)
   rating: number;

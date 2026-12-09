@@ -262,25 +262,46 @@ export async function totwTile(s: HubScope) {
     scores.push(...(data || []));
   }
   const minutes = new Map<string, number>();
+  const matchTeams = new Map<string, string>();
   for (let i = 0; i < lastMatches.length; i += 100) {
-    const { data } = await s.db.from("player_match_stats").select("player_id, match_id, minutes_played").in("match_id", lastMatches.slice(i, i + 100)).limit(5000);
-    for (const x of (data || []) as any[]) minutes.set(`${x.match_id}|${x.player_id}`, Number(x.minutes_played) || 0);
+    const { data } = await s.db.from("player_match_stats").select("player_id, match_id, team_id, minutes_played").in("match_id", lastMatches.slice(i, i + 100)).limit(5000);
+    for (const x of (data || []) as any[]) {
+      minutes.set(`${x.match_id}|${x.player_id}`, Number(x.minutes_played) || 0);
+      if (x.team_id) matchTeams.set(`${x.match_id}|${x.player_id}`, x.team_id);
+    }
   }
-  const players = await playersById(s.db, scores.map((r) => r.player_id), "id, name, match_name, last_name, photo_url");
+  const players = await playersById(s.db, scores.map((r) => r.player_id), "id, name, match_name, last_name, current_team_id, fm_team_name, fm_team_badge_url");
   const cands: TotwCandidate[] = scores.map((r) => ({
     playerId: r.player_id,
     name: players.get(r.player_id)?.last_name || displayName(players.get(r.player_id)),
+    teamId: matchTeams.get(`${r.match_id}|${r.player_id}`) || players.get(r.player_id)?.current_team_id || null,
     group: r.grupo_demarcacion || "",
     position: r.demarcacion || "",
     rating: Number(r.score_general),
     minutes: minutes.get(`${r.match_id}|${r.player_id}`) ?? 90,
   }));
   const xi = teamOfTheWeek(cands);
+  const xiTeams = await teamsById(
+    s.db,
+    xi.map((p) => p.teamId || players.get(p.playerId)?.current_team_id)
+  );
   const single = mds.size === 1 ? Array.from(mds)[0] : "";
   return {
     matchday: single || null,
     label: s.leagues?.length === 1 ? leagues[0].code : "ALL LEAGUES",
-    players: xi.map((p) => ({ role: p.role, playerId: p.playerId, name: p.name, rating: Math.round(p.rating * 10) / 10 })),
+    players: xi.map((p) => {
+      const pl = players.get(p.playerId);
+      const t = xiTeams.get(p.teamId || pl?.current_team_id);
+      const badgeUrl = pl?.fm_team_badge_url || t?.badge_url || null;
+      return {
+        role: p.role,
+        playerId: p.playerId,
+        name: p.name,
+        badgeUrl,
+        clubCode: clubCode(teamLabel(t) || pl?.fm_team_name || ""),
+        rating: Math.round(p.rating * 10) / 10,
+      };
+    }),
   };
 }
 

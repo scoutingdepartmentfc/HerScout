@@ -1,0 +1,513 @@
+import { byOrg } from "@/lib/orgScope";
+import { getPositionBadge } from "@/lib/positions";
+import {
+  HubScope,
+  isMissingTable,
+  myLeagues,
+  playersById,
+  scopedLeagues,
+  seasonResults,
+  teamLabel,
+  teamsById,
+  visibleWatchlists,
+  watchTargets,
+} from "@/lib/hub/server";
+import {
+  computeStandings,
+  FormRow,
+  inBestFormRun,
+  inContractWindow,
+  leagueCode,
+  monthYear,
+  teamOfTheWeek,
+  TotwCandidate,
+} from "@/lib/hub/logic";
+
+/**
+ * The Hub tiles built from existing data (SPEC_HUB §2). Each returns its own JSON so tiles load independently.
+ */
+
+const DAY = 864e5;
+const posCode = (p: any) => {
+  const code = getPositionBadge(p?.primary_position || p?.tm_position_main).code;
+  return code === "—" ? "" : code;
+};
+const displayName = (p: any) => p?.match_name || p?.name || "—";
+
+/** Is a player (via her current club) in the scoped leagues? true when no league filter is set. */
+async function leagueFilterFor(s: HubScope) {
+  if (!s.leagues) return null;
+  const ids = new Set((await scopedLeagues(s)).map((l) => l.id));
+  return (team: any) => !!team && ids.has(team.competition_id);
+}
+
+// ───────────────────────────── Contracts ─────────────────────────────
+
+export async function contractsTile(s: HubScope) {
+  const targets = await watchTargets(s);
+  const ids = Array.from(new Set(targets.map((t) => t.playerId)));
+  if (!ids.length) return { expiring: [], renewed: [], expiringCount: 0, renewedCount: 0 };
+  const players = await playersById(s.db, ids);
+  const teams = await teamsById(s.db, Array.from(players.values()).map((p) => p.current_team_id));
+  const inLeague = await leagueFilterFor(s);
+  const pool = Array.from(players.values()).filter((p) => !inLeague || inLeague(teams.get(p.current_team_id)));
+  const row = (p: any, extra: any) => ({
+    playerId: p.id,
+    name: displayName(p),
+    photoUrl: p.photo_url || null,
+    club: teamLabel(teams.get(p.current_team_id)),
+    position: posCode(p),
+    ...extra,
+  });
+  const expiring = pool
+    .filter((p) => inContractWindow(p.contract_expires, 12))
+    .sort((a, b) => String(a.contract_expires).localeCompare(String(b.contract_expires)))
+    .map((p) => row(p, { date: monthYear(p.contract_expires), kind: "expiring" }));
+
+  let renewed: any[] = [];
+  const { data: changes, error } = await s.db
+    .from("contract_changes")
+    .select("player_id, old_date, new_date, detected_at")
+    .in("player_id", pool.map((p) => p.id).slice(0, 1000))
+    .gte("detected_at", new Date(Date.now() - 7 * DAY).toISOString())
+    .order("detected_at", { ascending: false });
+  if (!error) {
+    const seen = new Set<string>();
+    for (const c of (changes || []) as any[]) {
+      if (seen.has(c.player_id) || !c.new_date || (c.old_date && c.new_date <= c.old_date)) continue;
+      seen.add(c.player_id);
+      renewed.push(row(players.get(c.player_id), { date: monthYear(c.new_date), kind: "renewed" }));
+    }
+  }
+  const n = s.full ? 40 : 5;
+  const shownRenewed = renewed.slice(0, s.full ? 20 : Math.min(renewed.length, 2));
+  return {
+    expiring: expiring.slice(0, Math.max(0, n - shownRenewed.length)),
+    renewed: shownRenewed,
+    expiringCount: expiring.length,
+    renewedCount: renewed.length,
+    pendingMigration: !!error && isMissingTable(error),
+  };
+}
+
+// ───────────────────────────── New reports ─────────────────────────────
+
+export async function reportsTile(s: HubScope) {
+  let q = s.db
+    .from("scouting_reports")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(s.full ? 30 : 60);
+  if (s.orgId) q = q.eq("organization_id", s.orgId);
+  const { data, error } = await q;
+  if (error) return { reports: [], weekCount: 0, unread: 0 };
+  let rows = (data || []) as any[];
+  const players = await playersById(s.db, rows.map((r) => r.player_id));
+  const teams = await teamsById(s.db, Array.from(players.values()).map((p) => p.current_team_id));
+  const inLeague = await leagueFilterFor(s);
+  if (inLeague) rows = rows.filter((r) => inLeague(teams.get(players.get(r.player_id)?.current_team_id)));
+  if (s.watchlists) {
+    const ids = new Set((await watchTargets(s)).map((t) => t.playerId));
+    rows = rows.filter((r) => ids.has(r.player_id));
+  }
+  const weekAgo = new Date(Date.now() - 7 * DAY).toISOString();
+  const week = rows.filter((r) => r.created_at >= weekAgo);
+  const { data: reads } = await s.db
+    .from("report_reads")
+    .select("report_id")
+    .eq("user_key", s.userKey)
+    .in("report_id", rows.map((r) => r.id).slice(0, 300));
+  const read = new Set(((reads || []) as any[]).map((r) => r.report_id));
+  const mine = (r: any) => s.scoutId && r.scout_id === s.scoutId;
+  return {
+    weekCount: week.length,
+    unread: week.filter((r) => !read.has(r.id) && !mine(r)).length,
+    reports: rows.slice(0, s.full ? 30 : 5).map((r) => {
+      const p = players.get(r.player_id);
+      return {
+        id: r.id,
+        playerId: r.player_id,
+        name: r.player_name || displayName(p),
+        photoUrl: p?.photo_url || null,
+        club: r.player_club || teamLabel(teams.get(p?.current_team_id)),
+        position: posCode({ primary_position: r.primary_position || p?.primary_position }),
+        scout: r.scout_name || "",
+        createdAt: r.created_at,
+        rating: r.rating != null ? Number(r.rating) : null,
+        unread: !read.has(r.id) && !mine(r),
+      };
+    }),
+  };
+}
+
+/** Mark a report as read by the current user. */
+export async function markReportRead(s: HubScope, reportId: string) {
+  await s.db.from("report_reads").upsert({ user_key: s.userKey, report_id: reportId, read_at: new Date().toISOString() });
+}
+
+// ───────────────────────────── Standings ─────────────────────────────
+
+export async function standingsTable(s: HubScope, leagueId: string) {
+  const rows = await seasonResults(s.db, leagueId);
+  const table = computeStandings(rows.map((m) => ({ homeId: m.home_team_id, awayId: m.away_team_id, homeScore: m.home_score, awayScore: m.away_score })));
+  return table;
+}
+
+export async function standingsTile(s: HubScope, leagueParam: string | null) {
+  const leagues = await scopedLeagues(s);
+  const all = await myLeagues(s.db, s.orgId);
+  const league = all.find((l) => l.id === leagueParam) || leagues[0] || all[0];
+  if (!league) return { leagues: all, league: null, rows: [] };
+  const table = await standingsTable(s, league.id);
+  const teams = await teamsById(s.db, table.map((r) => r.teamId));
+  return {
+    leagues: all,
+    league,
+    rows: table.slice(0, s.full ? 30 : 6).map((r, i) => {
+      const t = teams.get(r.teamId);
+      return { pos: i + 1, teamId: r.teamId, name: teamLabel(t), badgeUrl: t?.badge_url || null, played: r.played, gd: r.gd, pts: r.pts };
+    }),
+  };
+}
+
+// ───────────────────────────── Match scores (TOTW, ticker, spotted) ─────────────────────────────
+
+export interface ScoreRow extends FormRow {
+  matchId: string;
+  group: string;
+  position: string;
+}
+
+const scoresCache = new Map<string, { at: number; rows: ScoreRow[] }>();
+
+/** Per-match ratings (1–10) of the leagues in the last `days`, with minutes and matchday. Cached 30 min. */
+export async function recentScores(db: any, leagueIds: string[], days = 75): Promise<ScoreRow[]> {
+  const key = `${[...leagueIds].sort().join(",")}|${days}`;
+  const hit = scoresCache.get(key);
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return hit.rows;
+  if (!leagueIds.length) return [];
+  const since = new Date(Date.now() - days * DAY).toISOString();
+  const raw: any[] = [];
+  for (let off = 0; off < 40000; off += 1000) {
+    const { data, error } = await db
+      .from("player_match_scores")
+      .select("player_id, match_id, score_general, match_date, competition_id, demarcacion, grupo_demarcacion")
+      .in("competition_id", leagueIds)
+      .gte("match_date", since)
+      .order("match_date", { ascending: false })
+      .order("id")
+      .range(off, off + 999);
+    if (error || !data?.length) break;
+    raw.push(...data);
+    if (data.length < 1000) break;
+  }
+  const matchIds = Array.from(new Set(raw.map((r) => r.match_id)));
+  const week = new Map<string, string>();
+  const minutes = new Map<string, number>();
+  for (let i = 0; i < matchIds.length; i += 100) {
+    const chunk = matchIds.slice(i, i + 100);
+    const [m, st] = await Promise.all([
+      db.from("matches").select("id, week").in("id", chunk),
+      db.from("player_match_stats").select("player_id, match_id, minutes_played").in("match_id", chunk).limit(5000),
+    ]);
+    for (const x of (m.data || []) as any[]) if (x.week) week.set(x.id, String(x.week));
+    for (const x of (st.data || []) as any[]) minutes.set(`${x.match_id}|${x.player_id}`, Number(x.minutes_played) || 0);
+  }
+  const rows: ScoreRow[] = raw.map((r) => ({
+    playerId: r.player_id,
+    matchId: r.match_id,
+    competitionId: r.competition_id,
+    matchday: week.get(r.match_id) || String(r.match_date).slice(0, 10),
+    date: r.match_date,
+    rating: Number(r.score_general),
+    minutes: minutes.get(`${r.match_id}|${r.player_id}`) ?? 90,
+    group: r.grupo_demarcacion || "",
+    position: r.demarcacion || "",
+  }));
+  scoresCache.set(key, { at: Date.now(), rows });
+  return rows;
+}
+
+// ───────────────────────────── Team of the week ─────────────────────────────
+
+export async function totwTile(s: HubScope) {
+  const leagues = await scopedLeagues(s);
+  if (!leagues.length) return { players: [], matchday: null, label: "" };
+  // Last played matchday of each league
+  const lastMatches: string[] = [];
+  const mds = new Set<string>();
+  for (const l of leagues) {
+    const res = await seasonResults(s.db, l.id);
+    if (!res.length) continue;
+    const latest = res.reduce((a, b) => (String(b.match_date) > String(a.match_date) ? b : a));
+    if (Date.now() - new Date(latest.match_date).getTime() > 21 * DAY) continue; // league on a break
+    const wk = latest.week ? String(latest.week) : null;
+    const ids = wk ? res.filter((m) => String(m.week) === wk) : res.filter((m) => String(m.match_date).slice(0, 10) === String(latest.match_date).slice(0, 10));
+    lastMatches.push(...ids.map((m) => m.id));
+    mds.add(wk || "");
+  }
+  if (!lastMatches.length) return { players: [], matchday: null, label: s.leagues?.length === 1 ? leagues[0].code : "ALL LEAGUES" };
+  const scores: any[] = [];
+  for (let i = 0; i < lastMatches.length; i += 100) {
+    const { data } = await s.db
+      .from("player_match_scores")
+      .select("player_id, match_id, score_general, demarcacion, grupo_demarcacion")
+      .in("match_id", lastMatches.slice(i, i + 100))
+      .limit(5000);
+    scores.push(...(data || []));
+  }
+  const minutes = new Map<string, number>();
+  for (let i = 0; i < lastMatches.length; i += 100) {
+    const { data } = await s.db.from("player_match_stats").select("player_id, match_id, minutes_played").in("match_id", lastMatches.slice(i, i + 100)).limit(5000);
+    for (const x of (data || []) as any[]) minutes.set(`${x.match_id}|${x.player_id}`, Number(x.minutes_played) || 0);
+  }
+  const players = await playersById(s.db, scores.map((r) => r.player_id), "id, name, match_name, last_name, photo_url");
+  const cands: TotwCandidate[] = scores.map((r) => ({
+    playerId: r.player_id,
+    name: players.get(r.player_id)?.last_name || displayName(players.get(r.player_id)),
+    group: r.grupo_demarcacion || "",
+    position: r.demarcacion || "",
+    rating: Number(r.score_general),
+    minutes: minutes.get(`${r.match_id}|${r.player_id}`) ?? 90,
+  }));
+  const xi = teamOfTheWeek(cands);
+  const single = mds.size === 1 ? Array.from(mds)[0] : "";
+  return {
+    matchday: single || null,
+    label: s.leagues?.length === 1 ? leagues[0].code : "ALL LEAGUES",
+    players: xi.map((p) => ({ role: p.role, playerId: p.playerId, name: p.name, rating: Math.round(p.rating * 10) / 10 })),
+  };
+}
+
+// ───────────────────────────── Sponda spotted ─────────────────────────────
+
+/** End of the next transfer window: summer → 30 Jun, winter/calendar → 31 Dec (or 31 Jan when in the window). */
+function nextWindowEnd(kind: string | null, now = new Date()): Date {
+  const y = now.getFullYear();
+  if (kind === "winter" || kind === "calendar") {
+    const end = new Date(y, 11, 31);
+    return now <= end ? end : new Date(y + 1, 11, 31);
+  }
+  const jun = new Date(y, 5, 30);
+  return now <= jun ? jun : new Date(y + 1, 5, 30);
+}
+
+export async function spottedTile(s: HubScope) {
+  const leagues = await scopedLeagues(s);
+  const leagueIds = leagues.map((l) => l.id);
+  const { data: teamRows } = leagueIds.length ? await s.db.from("teams").select("id, competition_id").in("competition_id", leagueIds) : { data: [] };
+  const teamIds = ((teamRows || []) as any[]).map((t) => t.id);
+  const cards: any[] = [];
+
+  // 1. Crossed 80 this week (weekly snapshots of the season rating)
+  const monday = (d: Date) => {
+    const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
+    return x.toISOString().slice(0, 10);
+  };
+  const thisWeek = monday(new Date());
+  const lastWeek = monday(new Date(Date.now() - 7 * DAY));
+  const { data: snaps, error: snapErr } = await s.db
+    .from("rating_snapshots")
+    .select("player_id, week, rating")
+    .in("week", [thisWeek, lastWeek])
+    .gte("rating", 70)
+    .limit(10000);
+  if (!snapErr && snaps?.length) {
+    const by = new Map<string, { now?: number; prev?: number }>();
+    for (const r of snaps as any[]) {
+      const e = by.get(r.player_id) || {};
+      if (r.week === thisWeek) e.now = Number(r.rating);
+      else e.prev = Number(r.rating);
+      by.set(r.player_id, e);
+    }
+    let crossed = Array.from(by.entries()).filter(([, e]) => (e.now ?? 0) >= 80 && e.prev != null && e.prev < 80).map(([id]) => id);
+    if (crossed.length) {
+      const ps = await playersById(s.db, crossed, "id, name, photo_url, current_team_id");
+      if (teamIds.length) crossed = crossed.filter((id) => teamIds.includes(ps.get(id)?.current_team_id));
+      if (crossed.length)
+        cards.push({ key: "crossed80", value: crossed.length, label: `player${crossed.length === 1 ? "" : "s"} crossed 80 this week`, highlight: true, faces: crossed.slice(0, 4).map((id) => ({ id, photoUrl: ps.get(id)?.photo_url || null })) });
+    }
+  }
+
+  // 2. Best form run of the season (rolling 3-game average at its best right now), among my watchlist players
+  const watched = new Set((await watchTargets(s)).map((t) => t.playerId));
+  if (leagueIds.length && watched.size) {
+    const rows = await recentScores(s.db, leagueIds);
+    const per = new Map<string, ScoreRow[]>();
+    for (const r of rows) if (r.minutes >= 45 && watched.has(r.playerId)) per.set(r.playerId, [...(per.get(r.playerId) || []), r]);
+    const best = Array.from(per.entries())
+      .filter(([, rs]) => inBestFormRun(rs.sort((a, b) => a.date.localeCompare(b.date)).map((r) => r.rating)))
+      .map(([id]) => id);
+    if (best.length) {
+      const ps = await playersById(s.db, best.slice(0, 4), "id, photo_url");
+      cards.push({ key: "bestform", value: best.length, label: "in their best form run of the season", faces: best.slice(0, 4).map((id) => ({ id, photoUrl: ps.get(id)?.photo_url || null })) });
+    }
+  }
+
+  // 3. Free agents next window (contract ends before the end of the next window)
+  if (teamIds.length) {
+    const { data: comps } = await s.db.from("competitions").select("id, transfer_window").in("id", leagueIds);
+    const kinds = ((comps || []) as any[]).map((c) => c.transfer_window);
+    const end = nextWindowEnd(kinds.filter(Boolean).length && kinds.every((k) => k === kinds[0]) ? kinds[0] : "summer");
+    const today = new Date().toISOString().slice(0, 10);
+    let count = 0;
+    const faces: any[] = [];
+    for (let i = 0; i < teamIds.length; i += 200) {
+      const { data, count: c } = await s.db
+        .from("players")
+        .select("id, photo_url", { count: "exact" })
+        .in("current_team_id", teamIds.slice(i, i + 200))
+        .gte("contract_expires", today)
+        .lte("contract_expires", end.toISOString().slice(0, 10))
+        .limit(4);
+      count += c || 0;
+      for (const p of (data || []) as any[]) if (faces.length < 4) faces.push({ id: p.id, photoUrl: p.photo_url || null });
+    }
+    if (count) cards.push({ key: "freeagents", value: count, label: "free agents next window", faces });
+  }
+
+  // Saved Insight shortcuts (The Lab)
+  const { data: sc } = await byOrg(s.db.from("insight_shortcuts").select("id, name, hidden, sort_order"), s.orgId).eq("hidden", false).order("sort_order").limit(8);
+  return { cards: cards.slice(0, 3), shortcuts: ((sc || []) as any[]).map((x) => ({ id: x.id, name: x.name })) };
+}
+
+// ───────────────────────────── Watchlist activity ─────────────────────────────
+
+export async function activityTile(s: HubScope) {
+  const targets = await watchTargets(s);
+  if (!targets.length) return { events: [] };
+  const itemIds = targets.map((t) => t.itemId);
+  const lists = new Map((await visibleWatchlists(s)).map((l) => [l.id, l.name]));
+  const byItem = new Map(targets.map((t) => [t.itemId, t]));
+  const limit = s.full ? 30 : 4;
+  const evs: any[] = [];
+  for (let i = 0; i < Math.min(itemIds.length, 2000); i += 300) {
+    const { data } = await s.db
+      .from("watchlist_events")
+      .select("id, item_id, type, payload, scout_id, created_at")
+      .in("item_id", itemIds.slice(i, i + 300))
+      .neq("type", "note")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    evs.push(...(data || []));
+  }
+  const playerIds = Array.from(new Set(targets.map((t) => t.playerId)));
+  const { data: moves } = await s.db
+    .from("moves")
+    .select("id, player_id, to_team_id, to_club_tier, created_at")
+    .in("player_id", playerIds.slice(0, 1000))
+    .neq("status", "ignored")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  const players = await playersById(s.db, playerIds, "id, name, match_name, current_team_id");
+  const inLeague = await leagueFilterFor(s);
+  const teams = await teamsById(s.db, [
+    ...Array.from(players.values()).map((p) => p.current_team_id),
+    ...((moves || []) as any[]).map((m) => m.to_team_id),
+  ]);
+  const okPlayer = (pid: string) => !inLeague || inLeague(teams.get(players.get(pid)?.current_team_id));
+
+  // Opponents of rating alerts ("rated 8.4 vs Malmö")
+  const ratingMatchIds = evs.map((e) => String(e.payload?.key || "")).filter((k) => k.startsWith("rating:")).map((k) => k.slice(7));
+  const { data: rm } = ratingMatchIds.length
+    ? await s.db.from("matches").select("id, home_team_id, away_team_id").in("id", ratingMatchIds)
+    : { data: [] };
+  const mt = await teamsById(s.db, ((rm || []) as any[]).flatMap((m) => [m.home_team_id, m.away_team_id]));
+  const mBy = new Map(((rm || []) as any[]).map((m) => [m.id, m]));
+  const { data: statuses } = await byOrg(s.db.from("watchlist_statuses").select("id, name"), s.orgId);
+  const stName = new Map(((statuses || []) as any[]).map((x) => [x.id, x.name]));
+  const { data: scoutRows } = await byOrg(s.db.from("scouts").select("id, name"), s.orgId);
+  const scoutName = new Map(((scoutRows || []) as any[]).map((x) => [x.id, x.name]));
+
+  const out: any[] = [];
+  for (const e of evs) {
+    const t = byItem.get(e.item_id);
+    if (!t || !okPlayer(t.playerId)) continue;
+    const p = players.get(t.playerId);
+    const base = { id: e.id, playerId: t.playerId, name: displayName(p), at: e.created_at, scout: e.scout_id ? scoutName.get(e.scout_id) || null : null };
+    const pl = e.payload || {};
+    if (e.type === "alert") {
+      if (pl.kind === "match_rating") {
+        const m: any = mBy.get(String(pl.key).slice(7));
+        const own = p?.current_team_id;
+        const opp = m ? teamLabel(mt.get(m.home_team_id === own ? m.away_team_id : m.home_team_id)) : null;
+        const val = Number(String(pl.text).match(/[\d.]+/)?.[0]);
+        out.push({ ...base, icon: "rating", text: opp ? `rated ${val.toFixed(1)} vs ${opp}` : `rated ${val.toFixed(1)}`, rating: Number.isFinite(val) ? val : null });
+      } else if (pl.kind === "injury") {
+        out.push({ ...base, icon: "injury", text: `injured · ${String(pl.text || "").replace(/^Injury:\s*/i, "").toLowerCase()}`, tag: "OUT", alert: true });
+      } else if (pl.kind === "contract") {
+        out.push({ ...base, icon: "contract", text: String(pl.text || "contract window").replace(/^Contract/, "contract"), alert: true });
+      } else if (pl.kind === "new_report") {
+        out.push({ ...base, icon: "report", text: "has a new scouting report" });
+      }
+    } else if (e.type === "status") {
+      out.push({ ...base, icon: "status", text: `moved to ${stName.get(pl.to) || "a new status"}` });
+    } else if (e.type === "added") {
+      out.push({ ...base, icon: "added", text: `added to ${stName.get(pl.statusId) || lists.get(t.watchlistId) || "a watchlist"}` });
+    }
+  }
+  for (const m of (moves || []) as any[]) {
+    if (!okPlayer(m.player_id)) continue;
+    out.push({
+      id: `move-${m.id}`,
+      playerId: m.player_id,
+      name: displayName(players.get(m.player_id)),
+      at: m.created_at,
+      icon: "move",
+      text: `moved to ${teamLabel(teams.get(m.to_team_id))}`,
+      tier: m.to_club_tier || null,
+    });
+  }
+  out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { events: out.slice(0, limit) };
+}
+
+// ───────────────────────────── Moves ─────────────────────────────
+
+export async function movesTile(s: HubScope) {
+  const since = new Date(Date.now() - 7 * DAY).toISOString();
+  let q = s.db
+    .from("moves")
+    .select("id, player_id, from_team_id, to_team_id, from_competition_id, to_competition_id, from_club_tier, to_club_tier, type, created_at")
+    .neq("status", "ignored")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  const { data, error } = await q;
+  if (error) return { moves: [], count: 0 };
+  let rows = (data || []) as any[];
+  if (s.leagues) {
+    const ids = new Set((await scopedLeagues(s)).map((l) => l.id));
+    rows = rows.filter((m) => ids.has(m.to_competition_id) || ids.has(m.from_competition_id));
+  } else {
+    const ids = new Set((await myLeagues(s.db, s.orgId)).map((l) => l.id));
+    if (ids.size) rows = rows.filter((m) => ids.has(m.to_competition_id) || ids.has(m.from_competition_id));
+  }
+  if (s.watchlists) {
+    const w = new Set((await watchTargets(s)).map((t) => t.playerId));
+    rows = rows.filter((m) => w.has(m.player_id));
+  }
+  // Biggest step up first (T3 → T1 before T2 → T1)
+  const tn = (t: string | null) => (t ? Number(t.replace(/\D/g, "")) || 9 : 9);
+  rows.sort((a, b) => tn(b.from_club_tier) - tn(b.to_club_tier) - (tn(a.from_club_tier) - tn(a.to_club_tier)) || String(b.created_at).localeCompare(String(a.created_at)));
+  const shown = rows.slice(0, s.full ? 40 : 3);
+  const players = await playersById(s.db, shown.map((m) => m.player_id), "id, name, match_name, photo_url");
+  const teams = await teamsById(s.db, shown.flatMap((m) => [m.from_team_id, m.to_team_id]));
+  return {
+    count: rows.length,
+    moves: shown.map((m) => ({
+      id: m.id,
+      playerId: m.player_id,
+      name: displayName(players.get(m.player_id)),
+      photoUrl: players.get(m.player_id)?.photo_url || null,
+      from: teamLabel(teams.get(m.from_team_id)),
+      to: teamLabel(teams.get(m.to_team_id)),
+      fromTier: m.from_club_tier || null,
+      toTier: m.to_club_tier || null,
+    })),
+  };
+}
+
+export { leagueCode };

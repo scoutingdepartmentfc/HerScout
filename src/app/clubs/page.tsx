@@ -60,6 +60,10 @@ export default function ClubsPage() {
 
   const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null);
   const [clubsTab, setClubsTab] = useState<"explore" | "leagues_clubs" | "moves">("explore");
+  // The Hub › Moves "→" opens /clubs?tab=moves
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "moves") setClubsTab("moves");
+  }, []);
   const [tierChip, setTierChip] = useState<TierFilterChip>("ALL");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: ClubSortKey; dir: "asc" | "desc" }>({ key: "opta", dir: "desc" });

@@ -377,6 +377,35 @@ function BuilderContent() {
     if (ui.display) setDisplay({ ...DEFAULT_CARD_DISPLAY, ...ui.display });
     teamLoaded.current = true;
   }, []);
+  // The Hub › Team of the week: /builder?xi=GK:id,LB:id,… loads that XI in 4-3-3 (asks before replacing an unsaved 11)
+  const xiApplied = useRef(false);
+  useEffect(() => {
+    if (xiApplied.current || !allPlayers.length) return;
+    const raw = new URLSearchParams(window.location.search).get("xi");
+    if (!raw) return;
+    xiApplied.current = true;
+    const byId = new Map(allPlayers.map((p: any) => [String(p.id), p]));
+    const allowed = new Set(FORMATIONS["4-3-3"].flat());
+    const team: MyTeam = {};
+    for (const part of raw.split(",")) {
+      const [role, id] = part.split(":");
+      const p = byId.get(id);
+      if (role && p && allowed.has(role)) team[role] = [toTeamPlayer(p)];
+    }
+    router.replace("/builder", { scroll: false });
+    if (!Object.keys(team).length) return;
+    const current = readStore<MyTeam>(TEAM_STORAGE_KEY, {});
+    if (Object.values(current).some((l) => l?.length) && !window.confirm("Replace the 11 you are building with the Team of the week?")) return;
+    skipDirtyRef.current = true;
+    setFormation("4-3-3");
+    setMyTeam(team);
+    setNotes({});
+    setColors({});
+    setTeamNote("");
+    setCurrentSaveId(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allPlayers]);
+
   useEffect(() => {
     if (teamLoaded.current) {
       const prev = readStore<Record<string, any>>(UI_STORAGE_KEY, {});

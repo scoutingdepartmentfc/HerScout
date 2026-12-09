@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hubScope } from "@/lib/hub/server";
 import { mustWatchTile } from "@/lib/hub/mustwatch";
-import { activityTile, contractsTile, movesTile, reportsTile, spottedTile, standingsTile, totwTile } from "@/lib/hub/tiles";
+import { activityTile, contractsTile, movesTile, reportsTile, spottedTile, standingsTile, tickerData, totwTile } from "@/lib/hub/tiles";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 // Short server cache per tile × user × filters (heavy tiles longer); ?v= (client refresh counter) busts it
 const memo = new Map<string, { at: number; body: any }>();
-const TTL: Record<string, number> = { totw: 10 * 60e3, spotted: 10 * 60e3, standings: 5 * 60e3 };
+const TTL: Record<string, number> = { totw: 10 * 60e3, spotted: 10 * 60e3, standings: 5 * 60e3, ticker: 15 * 60e3, mustwatch: 30e3 };
 
 /** One endpoint per tile so each loads on its own (skeleton, then content). ?lg=&wl= global filters, ?full=1 expanded. */
 export async function GET(req: NextRequest, { params }: { params: { tile: string } }) {
@@ -33,6 +33,8 @@ async function build(tile: string, s: ReturnType<typeof hubScope>, url: URL) {
         return NextResponse.json(await mustWatchTile(s));
       case "contracts":
         return NextResponse.json(await contractsTile(s));
+      case "ticker":
+        return NextResponse.json(await tickerData(s));
       case "reports":
         return NextResponse.json(await reportsTile(s));
       case "standings":

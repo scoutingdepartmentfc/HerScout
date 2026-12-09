@@ -6,6 +6,7 @@ import { useScopedFetch } from "@/lib/useScopedFetch";
 import { DEFAULT_LAYOUT, mergeLayout, moveTile, TILE_SPANS, TileKey, TileLayout } from "@/lib/hub/logic";
 import { Dropdown, HubContextData, HubFilters, HubProvider, hubStyles as s, Tile, useHub } from "@/components/hub/HubContext";
 import { MustWatchTile } from "@/components/hub/MustWatchTile";
+import { FormTicker } from "@/components/hub/FormTicker";
 import { ActivityTile, ContractsTile, MovesTile, ReportsTile, SpottedTile, StandingsTile, TotwTile } from "@/components/hub/StaticTiles";
 
 /**
@@ -180,6 +181,8 @@ export default function HubPage() {
             </span>
           </div>
         )}
+
+        {!editing && <FormTicker />}
 
         <Grid />
       </div>

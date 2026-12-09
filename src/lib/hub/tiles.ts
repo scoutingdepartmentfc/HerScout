@@ -13,8 +13,13 @@ import {
   watchTargets,
 } from "@/lib/hub/server";
 import {
+  clubCode,
   computeStandings,
+  formDeltas,
   FormRow,
+  interleave,
+  shortName,
+  topMovers,
   inBestFormRun,
   inContractWindow,
   leagueCode,
@@ -511,3 +516,25 @@ export async function movesTile(s: HubScope) {
 }
 
 export { leagueCode };
+
+// ───────────────────────────── Form ticker (§4) ─────────────────────────────
+
+/** Top 10 risers and fallers (last 3 matchdays vs the 3 before) in my leagues, or my watchlists when filtered. */
+export async function tickerData(s: HubScope) {
+  const leagues = await scopedLeagues(s);
+  if (!leagues.length) return { items: [] };
+  let rows: FormRow[] = await recentScores(s.db, leagues.map((l) => l.id));
+  if (s.watchlists) {
+    const w = new Set((await watchTargets(s)).map((t) => t.playerId));
+    rows = rows.filter((r) => w.has(r.playerId));
+  }
+  const { risers, fallers } = topMovers(formDeltas(rows), 10);
+  const ids = [...risers, ...fallers].map((d) => d.playerId);
+  const players = await playersById(s.db, ids, "id, name, match_name, current_team_id");
+  const teams = await teamsById(s.db, Array.from(players.values()).map((p) => p.current_team_id));
+  const item = (d: any) => {
+    const p = players.get(d.playerId);
+    return { playerId: d.playerId, name: shortName(displayName(p)), club: clubCode(teamLabel(teams.get(p?.current_team_id))), rating: d.recent, delta: d.delta };
+  };
+  return { items: interleave(risers.map(item), fallers.map(item)) };
+}

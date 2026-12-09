@@ -8,6 +8,7 @@ import { Dropdown, HubContextData, HubFilters, HubProvider, hubStyles as s, Tile
 import { MustWatchTile } from "@/components/hub/MustWatchTile";
 import { FormTicker } from "@/components/hub/FormTicker";
 import { NewsTile } from "@/components/hub/NewsTile";
+import { HighlightsTile } from "@/components/hub/HighlightsTile";
 import { ActivityTile, ContractsTile, MovesTile, ReportsTile, SpottedTile, StandingsTile, TotwTile } from "@/components/hub/StaticTiles";
 
 /**
@@ -18,6 +19,7 @@ import { ActivityTile, ContractsTile, MovesTile, ReportsTile, SpottedTile, Stand
 const TILES: Partial<Record<TileKey, React.ComponentType>> = {
   mustwatch: MustWatchTile,
   news: NewsTile,
+  highlights: HighlightsTile,
   contracts: ContractsTile,
   reports: ReportsTile,
   standings: StandingsTile,

@@ -392,7 +392,7 @@ function NewsOverlay({ prefs, save, onClose }: { prefs: NewsPrefs; save: (p: Par
   );
 }
 
-function Switch({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+export function Switch({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={label} className={`${s.sw} ${on ? "" : s.swOff}`} onClick={onClick} />;
 }
 
@@ -440,7 +440,7 @@ function Article({ it, onSave }: { it: NewsItem; onSave: () => void }) {
   );
 }
 
-function AddTeam({ onPick }: { onPick: (t: { id: string; name: string }) => void }) {
+export function AddTeam({ onPick }: { onPick: (t: { id: string; name: string }) => void }) {
   const { call } = useHub();
   const [q, setQ] = useState("");
   const [res, setRes] = useState<{ id: string; name: string }[]>([]);

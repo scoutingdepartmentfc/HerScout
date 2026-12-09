@@ -12,6 +12,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const repaint = useCallback(() => setPaletteKey((k) => k + 1), []);
   // Full-screen / wide-canvas tools: no restrictive max width
   const fullBleed = pathname?.startsWith("/builder") || pathname?.startsWith("/matches") || pathname?.startsWith("/compare") || pathname?.startsWith("/lab");
+  // The Hub uses the whole screen width
+  const isHub = pathname?.startsWith("/hub");
   const isPlayerProfile = /^\/players\/[^/]+$/.test(pathname || "");
   // Full-width pages that keep normal padding/scroll
   const fullWidth =
@@ -55,7 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ? "relative z-10 min-h-full lg:h-full max-w-[2200px] mx-auto"
               : isPlayerProfile
               ? "relative z-10 min-h-full flex flex-col max-w-[2200px] mx-auto"
-              : `relative z-10 ${fullWidth ? "max-w-[2200px]" : "max-w-7xl"} mx-auto space-y-5`
+              : `relative z-10 ${isHub ? "w-full" : fullWidth ? "max-w-[2200px]" : "max-w-7xl"} mx-auto space-y-5`
           }
         >
           {children}

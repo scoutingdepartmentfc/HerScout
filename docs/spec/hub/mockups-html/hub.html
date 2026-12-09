@@ -1,0 +1,270 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sponda · The Hub (Mono)</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Unbounded:wght@300;500;700;900&family=Space+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mono.css"><script src="mono.js"></script>
+<style>
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.top .h{font-size:40px}
+.hub{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.t{position:relative;background:var(--panel);border:1px solid var(--panel-border);border-radius:3px;padding:16px 18px;min-width:0;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;transition:border-color .15s}
+.t:hover,.t.hv{border-color:#5A5A57}
+.t .th{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.t .tt{font:800 26px/1 var(--f-head);text-transform:uppercase;letter-spacing:.01em}
+.t .tt small{font:400 11px var(--f-mono);letter-spacing:.05em;color:var(--text-muted);margin-left:10px;vertical-align:4px}
+.t .ic{display:flex;gap:6px}
+.t .ic span{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--rule-strong);font-size:12px;color:var(--text-muted);border-radius:2px;background:rgba(0,0,0,.3)}
+.t .ft{margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding-top:10px}
+.lnk{font:400 11.5px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted)}
+.dots{display:flex;gap:6px}.dots i{width:7px;height:7px;border-radius:50%;background:#3A3A38}.dots i.on{background:var(--text)}
+.c4{grid-column:span 4}.c3{grid-column:span 3}.c5{grid-column:span 5}.c6{grid-column:span 6}.c8{grid-column:span 8}
+.r1{height:356px}.r2{height:372px}.r3{height:270px}
+/* paper tile = the highlighted one (FIFA "selected" tile) */
+.t.paper{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.t.paper .ic span{border-color:#BDBBB6;color:#555;background:transparent}
+.t.paper .lnk,.t.paper .mu{color:#666}
+.vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:6px 0 4px}
+.vs .tm{display:flex;flex-direction:column;align-items:center;gap:8px;font:600 15px var(--f-text);text-transform:uppercase;letter-spacing:.02em}
+.vs .k{font:800 46px/1 var(--f-head)}
+.big .cr{width:46px;height:54px;font-size:11px}
+.today li{list-style:none;display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;height:36px;border-top:1px solid #D2D0CB;font-size:13.5px}
+.today li .m{color:#555}
+.eye{font:700 11px var(--f-mono);padding:2px 6px;background:var(--ink);color:var(--paper);border-radius:2px}
+/* image tiles */
+.img{padding:0;background:#0A0A0A}
+.img .bgi{position:absolute;inset:0;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.1)}
+.img .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.55) 0,rgba(0,0,0,0) 28%,rgba(0,0,0,.2) 55%,rgba(0,0,0,.92) 100%)}
+.img .in{position:relative;z-index:2;display:flex;flex-direction:column;height:100%;padding:16px 18px}
+.img .hl{margin-top:auto;font:600 23px/1.2 var(--f-text);max-width:92%}
+.img .src{display:flex;gap:10px;align-items:center;margin-top:10px}
+.pill{font:700 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;padding:3px 7px;background:var(--paper);color:var(--ink);border-radius:2px}
+.pill.o{background:rgba(0,0,0,.5);color:var(--text);box-shadow:inset 0 0 0 1px #5A5A57}
+.sil{position:absolute;z-index:1;bottom:0;pointer-events:none}
+.play{width:78px;height:78px;border:2px solid var(--text);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:34px auto 0;background:rgba(0,0,0,.35)}
+.play i{width:0;height:0;border-left:24px solid var(--text);border-top:15px solid transparent;border-bottom:15px solid transparent;margin-left:6px}
+.dur{font:700 11px var(--f-mono);background:rgba(0,0,0,.7);padding:3px 6px}
+/* lists */
+.ls{display:flex;flex-direction:column}
+.ls .it{display:grid;align-items:center;gap:10px;height:50px;border-top:1px solid var(--rule)}
+.ls .it:first-child{border-top:0}
+.nm{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb{font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av{width:34px;height:34px}
+.sc2{font:500 20px var(--f-num)}
+.ok{font:400 11px var(--f-mono);text-transform:uppercase;color:var(--text-muted);border:1px solid var(--rule-strong);padding:2px 6px;border-radius:2px;white-space:nowrap}
+/* standings */
+.st{width:100%;border-collapse:collapse}
+.st th{font:400 11px var(--f-mono);text-transform:uppercase;color:var(--text-dim);text-align:right;padding:0 6px 6px;font-weight:400}
+.st th:nth-child(2){text-align:left}
+.st td{height:38px;border-top:1px solid var(--rule);padding:0 6px;font-size:14px}
+.st td.n{text-align:right;font:400 13.5px var(--f-num);color:var(--text-muted)}
+.st td.p{text-align:right;font:500 14px var(--f-num)}
+.st td:first-child{width:22px;color:var(--text-muted);font:400 13px var(--f-mono)}
+.st tr.me td{background:#1A1A19}
+.st .cr{width:18px;height:21px;font-size:6px;margin-right:8px;vertical-align:middle}
+.tabs{display:flex;gap:4px;margin-bottom:10px}
+/* team of the week */
+.pitch{position:relative;flex:1;border:1px solid #2A2A28;background:radial-gradient(ellipse at 50% 50%,#191918,#111110);border-radius:2px}
+.pitch:before{content:'';position:absolute;left:0;right:0;top:50%;border-top:1px solid #2A2A28}
+.pitch:after{content:none;position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border:1px solid #2A2A28;border-radius:50%}
+.pl{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;z-index:2;width:80px}
+.pl b{font:500 15px/1 var(--f-num);width:38px;height:26px;display:flex;align-items:center;justify-content:center;background:#050505;box-shadow:inset 0 0 0 1px #3A3A38}
+.pl span{font:600 11.5px var(--f-text);white-space:nowrap;text-transform:uppercase;letter-spacing:.02em}
+/* insights */
+.kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kp>div{border:1px solid var(--rule-strong);padding:12px 14px;border-radius:2px}
+.kp .n{font:500 40px/1 var(--f-num)}
+.kp .l{font-size:13px;color:#BDBDB9;margin-top:8px;line-height:1.3}
+.kp .fc{display:flex;margin-top:10px}.kp .fc .av{width:24px;height:24px;margin-right:-6px;box-shadow:0 0 0 2px var(--panel)}
+.sct{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+/* activity */
+.ev{display:grid;grid-template-columns:54px 34px minmax(0,1fr) auto;gap:10px;align-items:center;height:46px;border-top:1px solid var(--rule)}
+.ev:first-child{border-top:0}
+.ev .tm{font:400 11px var(--f-mono);color:var(--text-dim);text-transform:uppercase}
+.ev .tx{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ev .tx b{font-weight:600}
+.ico{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid var(--rule-strong);font-size:14px;color:var(--text-muted);border-radius:50%}
+/* overlay (expanded tile) */
+.dim-ov{position:fixed!important;inset:0;background:rgba(0,0,0,.66);z-index:20}
+.xp{position:fixed!important;z-index:21;top:70px;left:50%;transform:translateX(-50%);width:1240px;max-height:calc(100vh - 110px);background:#111110;border:1px solid #3A3A38;border-radius:3px;padding:24px 28px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+.xp .tt{font:800 40px/1 var(--f-head);text-transform:uppercase}
+.nw{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:26px;min-height:0}
+.na{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;padding:14px 0;border-top:1px solid var(--rule)}
+.na .ph{height:112px;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.1);position:relative;border-radius:2px}
+.na h4{font:600 18px/1.25 var(--f-text);margin:6px 0 6px}
+.na p{font-size:13.5px;color:#A9A9A5;line-height:1.45}
+.tg{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.ptag{display:inline-flex;align-items:center;gap:6px;font:400 11px var(--f-mono);text-transform:uppercase;border:1px solid var(--rule-strong);padding:3px 7px 3px 3px;border-radius:12px}
+.ptag .av{width:18px;height:18px}
+.side .sec{font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin:4px 0 8px}
+.srow{display:flex;justify-content:space-between;align-items:center;height:38px;border-top:1px solid var(--rule);font-size:13.5px}
+.sw{width:30px;height:16px;border-radius:8px;background:var(--paper);position:relative}.sw:after{content:'';position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#0C0C0C}
+.sw.off{background:#2E2E2C}.sw.off:after{right:auto;left:2px;background:#5A5A57}
+/* customise */
+.edit .t{outline:1px dashed #5A5A57;outline-offset:3px}
+.edit .t .grip{position:absolute;z-index:5;top:10px;left:50%;transform:translateX(-50%);font:700 12px var(--f-mono);color:var(--text-muted);letter-spacing:2px}
+.edit .t.paper .grip{color:#777}
+.edit .t .eh{position:absolute;z-index:5;right:10px;bottom:10px;display:flex;gap:6px}
+.edit .t .eh span{font:400 11px var(--f-mono);text-transform:uppercase;padding:4px 8px;border:1px solid #5A5A57;background:#0C0C0C;color:var(--text);border-radius:2px}
+.edit .t.off{opacity:.35}
+.add{border:1px dashed #5A5A57;border-radius:3px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--text-muted);font:400 12px var(--f-mono);text-transform:uppercase}
+.add b{font:300 40px/1 var(--f-num);color:var(--text)}
+.ebar{display:flex;align-items:center;justify-content:space-between;border:1px solid #3A3A38;background:#151514;padding:10px 14px;border-radius:2px}
+
+/* morning brief */
+.brief{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:24px;align-items:center;border:1px solid var(--panel-border);background:linear-gradient(90deg,#171716,#111110);border-radius:3px;padding:16px 20px}
+.brief .bt{font:800 24px/1 var(--f-head);text-transform:uppercase}
+.brief .bt small{display:block;font:400 11px var(--f-mono);letter-spacing:.05em;color:var(--text-muted);margin-top:6px}
+.brief p{font-size:15.5px;line-height:1.55;color:#CFCFCB}.brief p b{color:var(--text);font-weight:600}
+.brief .sep{color:#3A3A38;margin:0 8px}
+.lis{display:flex;align-items:center;gap:10px;height:42px;padding:0 16px 0 6px;border:1px solid #5A5A57;border-radius:21px;font:400 12px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.lis i{width:30px;height:30px;border-radius:50%;background:var(--paper);display:flex;align-items:center;justify-content:center}
+.lis i:after{content:'';border-left:9px solid #0C0C0C;border-top:6px solid transparent;border-bottom:6px solid transparent;margin-left:2px}
+.wave{display:inline-flex;gap:2px;align-items:center;height:16px}.wave b{width:2px;background:#8A8A86}
+/* ticker */
+.tk{display:flex;align-items:center;height:42px;border-top:1px solid var(--rule-strong);border-bottom:1px solid var(--rule-strong);overflow:hidden}
+.tk .lb{flex:none;position:relative;z-index:2;background:var(--bg);font:700 11px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;padding:0 16px 0 0;border-right:1px solid var(--rule-strong);height:100%;display:flex;align-items:center;gap:8px}
+.tk .lb i{width:7px;height:7px;border-radius:50%;background:var(--text);animation:bl 1.6s infinite}@keyframes bl{50%{opacity:.2}}
+.tk .rl{display:flex;gap:0;padding-left:14px;white-space:nowrap;animation:tk 60s linear infinite;mask-image:linear-gradient(90deg,transparent,#000 3%,#000 95%,transparent)}
+@keyframes tk{to{transform:translateX(-50%)}}@media (prefers-reduced-motion:reduce){.tk .rl{animation:none}}
+.tk .x{display:inline-flex;align-items:center;gap:8px;padding:0 20px;border-right:1px solid var(--rule);font-size:13.5px}
+.tk .x .nmx{font:600 12.5px var(--f-text);text-transform:uppercase;letter-spacing:.02em}
+.tk .x .cl{font:400 11px var(--f-mono);color:var(--text-dim);text-transform:uppercase}
+.tk .x .v{font:500 14px var(--f-num)}
+.tk .x .up{font:700 12px var(--f-mono);color:var(--text)}.tk .x .dn{font:700 12px var(--f-mono);color:var(--text-muted)}
+/* must-watch */
+.mw li{grid-template-columns:22px 46px minmax(0,1fr) auto auto!important}
+.mw .rk{font:700 12px var(--f-mono);color:#888}
+.asg{font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.04em;padding:4px 8px;border:1px solid #9C9A95;border-radius:2px;white-space:nowrap}
+.asg.done{display:inline-flex;align-items:center;gap:6px;border-color:transparent;background:#DAD8D3;padding:3px 8px 3px 3px}
+.ini{width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--paper);font:700 9px/20px var(--f-mono);text-align:center}
+.pop{position:absolute!important;z-index:30;width:330px;background:#111110;border:1px solid #5A5A57;border-radius:3px;padding:14px 16px;box-shadow:0 20px 50px rgba(0,0,0,.6);color:var(--text)}
+.pop .sec{font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin-bottom:6px}
+.pop .sr{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;height:48px;border-top:1px solid var(--rule)}
+.pop .sr.on{background:#1A1A19;margin:0 -16px;padding:0 16px}
+.pop .ini{width:30px;height:30px;line-height:30px;font-size:11px;background:var(--paper);color:var(--ink)}
+.t .ic span.flt{width:auto;padding:0 9px;font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.04em;color:var(--text)}
+.fr{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.fr .lbx{font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);width:64px}
+.chip .x{opacity:.6;margin-left:2px}
+.vg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 16px;align-content:start}
+.vc .ph{position:relative;height:150px;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.1);border-radius:2px}
+.pl2{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:46px;height:46px;border:2px solid #EDEBE6;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}.pl2 i{border-left:14px solid #EDEBE6;border-top:9px solid transparent;border-bottom:9px solid transparent;margin-left:4px}
+.vt{font:600 16px/1.25 var(--f-text);margin-top:4px}
+</style></head><body><div class="page" id="p"></div>
+<script>
+const V=location.hash.slice(1)||'hub';
+const av=(c='')=>`<span class="av ${c}"></span>`;
+const sil=(h,x,flip)=>`<svg class="sil" style="${x};height:${h}px" viewBox="0 0 200 260" ${flip?'transform="scale(-1,1)"':''}><defs><linearGradient id="sg${h}" x1="0" x2="1"><stop offset="0" stop-color="#2a2a28"/><stop offset=".7" stop-color="#0d0d0d"/><stop offset="1" stop-color="#050505"/></linearGradient></defs><path fill="url(#sg${h})" d="M100 18c22 0 36 17 36 40 0 18-8 32-19 38v10c26 6 52 14 64 30 10 14 13 60 15 124H4c2-64 5-110 15-124 12-16 38-24 64-30V96C72 90 64 76 64 58c0-23 14-40 36-40z"/><path d="M100 18c22 0 36 17 36 40" stroke="#bdbdb9" stroke-opacity=".35" stroke-width="2" fill="none"/></svg>`;
+const ic=(x='')=>`<div class="ic">${x}<span title="Expand">⤢</span><span title="Open">→</span></div>`;
+
+function tiles(){
+// TODAY → must-watch
+const today=`<div class="t paper c4 r1" data-k="today"><div class="th"><span class="tt">Must-watch today<small style="color:#666">SUN 06 DEC</small></span>${ic()}</div>
+<div class="m mu" style="text-align:center">#1 · Liga F · MD13 · 18:00 · Estadi Johan Cruyff</div>
+<div class="vs big" style="margin:4px 0 2px"><div class="tm">${S.cr('FCB',40,47)}Barcelona</div><div class="k" style="font-size:40px">VS</div><div class="tm">${S.cr('RMA',40,47)}Real Madrid</div></div>
+<div style="display:flex;justify-content:center;gap:8px;margin:0 0 10px"><span class="eye">◉ 5 targets · 2 priority</span><span class="asg done"><span class="ini">JP</span>J. Pérez · Live</span></div>
+<ul class="today mw">
+<li><span class="rk">2</span><span class="m">19:00</span><span>Lyon – PSG <span class="m" style="color:#888">· D1A</span></span><span class="eye">◉ 3</span><span class="asg">Assign ▾</span></li>
+<li><span class="rk">3</span><span class="m">16:00</span><span>Häcken – Malmö <span class="m" style="color:#888">· DAM</span></span><span class="eye">◉ 2</span><span class="asg done"><span class="ini">MS</span>Video</span></li>
+<li><span class="rk">4</span><span class="m">20:30</span><span>Chelsea – Arsenal <span class="m" style="color:#888">· WSL</span></span><span class="eye">◉ 1</span><span class="asg">Assign ▾</span></li></ul>
+<div class="ft"><span class="lnk">Ranked by targets + match level · Calendar →</span></div></div>`;
+// NEWS
+const news=`<div class="t img c4 r1" data-k="news"><div class="bgi" style="background-image:url(bg_stadium.jpg)"></div>${sil(300,'right:-10px')}<div class="shade"></div><div class="in">
+<div class="th"><span class="tt">News</span>${ic('<span class="flt">My leagues ▾</span>')}</div>
+<div class="hl">Häcken open talks to extend N. Tekin until 2030</div>
+<div class="src"><span class="pill">Fotbollskanalen</span><span class="m mu">2 h ago</span><span class="ptag" style="margin-left:auto">${av()}N. Tekin</span></div>
+<div class="ft"><span class="lnk">12 new today</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div></div></div></div>`;
+// VIDEO
+const video=`<div class="t img c4 r1" data-k="video"><div class="bgi" style="background-image:url(bg_stadium_land.jpg)"></div>${sil(250,'left:30px')}${sil(210,'left:170px;opacity:.8')}<div class="shade"></div><div class="in">
+<div class="th"><span class="tt">Highlights</span>${ic('<span class="flt">Liga F ▾</span>')}</div>
+<div class="play"><i></i></div>
+<div class="hl" style="font-size:20px">Liga F · MD12 · Real Madrid 2–2 Atlético</div>
+<div class="src"><span class="pill o">▶ YouTube · Liga F</span><span class="dur">6:12</span></div>
+<div class="ft"><span class="lnk">8 new videos</span><div class="dots"><i class="on"></i><i></i><i></i><i></i></div></div></div></div>`;
+// CONTRACTS
+const C=[['L. Vilhjálms','Rosengård · CAM','06/2027',1],['Fiamma Benítez','Atlético · CAM','06/2027',1],['A. de Graaf','PSV · RW','06/2027',1],['M. Kühne','Leverkusen · CM','12/2027',1],['N. Tekin','Häcken · CAM','→ 06/2030',0]];
+const con=`<div class="t c3 r2" data-k="contracts"><div class="th"><span class="tt">Contracts</span>${ic()}</div>
+<div class="m mu" style="margin:-4px 0 8px"><span class="alert">7 expire ≤ 12 m</span> · 1 renewed</div>
+<div class="ls">${C.map(([n,c,d,e])=>`<div class="it" style="grid-template-columns:34px minmax(0,1fr) auto">${av()}<div style="min-width:0"><div class="nm">${n}</div><div class="sb">${c}</div></div>${e?`<span class="m alert" style="font-size:12.5px">${d}</span>`:`<span class="ok">Renewed ${d.slice(2)}</span>`}</div>`).join('')}</div>
+<div class="ft"><span class="lnk">All contracts →</span></div></div>`;
+// REPORTS
+const R=[['C. Endler','Lyon · GK','J. Pérez · 1 h',88,4],['B. Glionna','Inter · LW','M. Sanz · 5 h',77,3.5],['P. Ferrer','Levante · CAM','Fonsi · yesterday',70,3],['K. Lindqvist','Malmö · CB','J. Pérez · yesterday',63,2.5],['A. Okafor','Madrid CFF · ST','M. Sanz · 2 d',81,4]];
+const rep=`<div class="t c3 r2" data-k="reports"><div class="th"><span class="tt">New reports</span>${ic()}</div>
+<div class="m mu" style="margin:-4px 0 8px">9 this week · 3 unread</div>
+<div class="ls">${R.map(([n,c,s,v,st])=>`<div class="it" style="grid-template-columns:34px minmax(0,1fr) auto">${av()}<div style="min-width:0"><div class="nm">${n}</div><div class="sb">${c} · ${s}</div></div><span class="sc2" style="color:${S.col(v)}">${v}</span></div>`).join('')}</div>
+<div class="ft"><span class="lnk">Reports & Analysis →</span></div></div>`;
+// STANDINGS
+const T=[['1','FCB','Barcelona',13,37],['2','RMA','Real Madrid',13,31],['3','ATM','Atlético',13,27],['4','RSO','Real Sociedad',13,24],['5','LEV','Levante',13,21],['6','MCF','Madrid CFF',13,20]];
+const sta=`<div class="t c3 r2" data-k="standings"><div class="th"><span class="tt">Standings</span>${ic()}</div>
+<div class="tabs"><span class="chip on">Liga F</span><span class="chip">WSL</span><span class="chip">D1A</span><span class="chip">+</span></div>
+<table class="st"><tr><th></th><th>Club</th><th>PLD</th><th>PTS</th></tr>${T.map(r=>`<tr class="${r[2]=='Levante'?'me':''}"><td>${r[0]}</td><td>${S.cr(r[1])}${r[2]}</td><td class="n">${r[3]}</td><td class="p">${r[4]}</td></tr>`).join('')}</table>
+<div class="ft"><span class="lnk">Full table →</span><div class="dots"><i class="on"></i><i></i><i></i></div></div></div>`;
+// TEAM OF THE WEEK  (4-3-3)
+const X=[[50,90,'Endler',8.9],[14,70,'Batlle',7.6],[38,74,'Paredes',8.1],[62,74,'Lindqvist',7.4],[86,70,'Kühne',7.9],[24,48,'Bonmatí',9.2],[50,52,'Tekin',8.4],[76,48,'Benítez',8.0],[16,22,'de Graaf',7.8],[50,16,'Okafor',8.6],[84,22,'Glionna',7.5]];
+const tow=`<div class="t c3 r2" data-k="tow"><div class="th"><span class="tt">Team of the week</span>${ic()}</div>
+<div class="m mu" style="margin:-4px 0 8px">MD13 · All leagues · 1–10</div>
+<div class="pitch">${X.map(([x,y,n,r])=>`<div class="pl" style="left:${x}%;top:${y}%"><b style="color:${S.col(r,1)}">${r.toFixed(1)}</b><span>${n}</span></div>`).join('')}</div>
+<div class="ft"><span class="lnk">Open in 11 Builder →</span></div></div>`;
+// INSIGHTS
+const ins=`<div class="t c5 r3" data-k="insights"><div class="th"><span class="tt">Sponda spotted</span>${ic()}</div>
+<div class="kp"><div><div class="n" style="color:var(--s-80)">3</div><div class="l">players crossed 80 this week</div><div class="fc">${av()+av()+av()}</div></div>
+<div><div class="n">12</div><div class="l">in their best form run of the season</div><div class="fc">${av()+av()+av()+av()}</div></div>
+<div><div class="n">21</div><div class="l">free agents next window</div><div class="fc">${av()+av()+av()+av()}</div></div></div>
+<div class="sct"><span class="chip">Wonderkids 24</span><span class="chip">Best GK 12</span><span class="chip">Emerging 18</span><span class="chip">Hidden gems 15</span><span class="chip" style="margin-left:auto">The Lab →</span></div></div>`;
+// WATCHLIST ACTIVITY
+const E=[['2 h','★','<b>N. Tekin</b> rated 8.4 vs Malmö',`<span class="sc2" style="font-size:15px;color:${S.col(8.4,1)}">8.4</span>`],['5 h','✚','<b>K. Lindqvist</b> injured · knee','<span class="m alert">Out</span>'],['Yesterday','⇄','<b>M. Kühne</b> moved to Wolfsburg','<span class="tier t1">T1</span>'],['Yesterday','◉','<b>P. Ferrer</b> added to Priority','<span class="ok">Fonsi</span>']];
+const act=`<div class="t c4 r3" data-k="activity"><div class="th"><span class="tt">Watchlist activity</span>${ic()}</div>
+<div class="ls">${E.map(([t,i,x,r])=>`<div class="ev"><span class="tm">${t}</span><span class="ico">${i}</span><span class="tx">${x}</span>${r}</div>`).join('')}</div>
+<div class="ft"><span class="lnk">Watchlists →</span></div></div>`;
+// MOVES
+const M=[['A. Nyström','Hammarby','Chelsea','T3','T1'],['I. Moreau','Fleury','Lyon','T3','T1'],['S. Rinaldi','Sassuolo','Roma','T3','T2']];
+const mov=`<div class="t c3 r3" data-k="moves"><div class="th"><span class="tt">Moves</span>${ic()}</div>
+<div class="m mu" style="margin:-4px 0 6px">Detected this week · 6</div>
+<div class="ls">${M.map(([n,a,b,x,y])=>`<div class="it" style="grid-template-columns:34px minmax(0,1fr) auto;height:48px">${av()}<div style="min-width:0"><div class="nm">${n}</div><div class="sb">${a} → ${b}</div></div><span style="display:flex;gap:4px;align-items:center">${S.tt(x)}<span class="dim">→</span>${S.tt(y)}</span></div>`).join('')}</div></div>`;
+return {today,news,video,con,rep,sta,tow,ins,act,mov};
+}
+const t=tiles();
+const TOP=`<div class="top"><div><div class="h">The Hub</div><div class="m mu" style="margin-top:10px">Sunday 06 Dec 2026 · Good morning, Fonsi</div></div>
+<div class="row"><span class="chip">All leagues ▾</span><span class="chip">All watchlists ▾</span><span class="btn">⚙︎ Customise</span></div></div>`;
+const grid=`<div class="hub">${t.today}${t.news}${t.video}${t.con}${t.rep}${t.sta}${t.tow}${t.ins}${t.act}${t.mov}</div>`;
+const TK=[['N. Tekin','HAC',8.4,'▲ 0.6'],['A. Okafor','MCF',8.6,'▲ 0.5'],['C. Endler','OL',8.9,'▲ 0.3'],['B. Glionna','INT',7.5,'▼ 0.4'],['I. Moreau','OL',7.9,'▲ 0.7'],['K. Lindqvist','MFF',6.9,'▼ 0.5'],['P. Ferrer','LEV',7.3,'▲ 0.4'],['A. de Graaf','PSV',7.8,'▲ 0.2'],['M. Kühne','WOB',7.0,'▼ 0.3']];
+const tkr=`<div class="tk"><span class="lb"><i></i>Form · last 3 MD</span><div class="rl">${[...TK,...TK].map(([n,c,v,d])=>`<span class="x"><span class="nmx">${n}</span><span class="cl">${c}</span><span class="v" style="color:${S.col(v,1)}">${v.toFixed(1)}</span><span class="${d[0]=='▲'?'up':'dn'}">${d}</span></span>`).join('')}</div></div>`;
+const brief=`<div class="brief"><div class="bt">Morning brief<small>07:30 · since yesterday</small></div>
+<p><b>Tekin</b> rated 8.4 vs Malmö, her best of the season<span class="sep">/</span><b>Lindqvist</b> out for six weeks, knee<span class="sep">/</span><b>Kühne</b> signed for Wolfsburg (T1)<span class="sep">/</span>5 of your priority targets play today, 2 still unassigned.</p>
+<div class="row"><span class="lis"><i></i>Listen · 1:05 <span class="wave">${[6,12,8,15,10,5,13,9,6].map(h=>`<b style="height:${h}px"></b>`).join('')}</span></span><span class="btn" title="Hide for today">✕</span></div></div>`;
+let html=S.meta(['The Hub'],'Hub')+S.grain()+TOP+brief+tkr+grid;
+if(V=='assign'){html+=`<div class="pop" id="pp"><div class="sec">Assign · Lyon – PSG · 19:00</div>${[['JP','J. Pérez','Busy · Barcelona – Real Madrid',0],['MS','M. Sanz','1 match today · video',1],['FO','Fonsi','Free',0],['LG','L. García','Free · lives in Lyon',0]].map(([i,n,t,o])=>`<div class="sr ${o?'on':''}"><span class="ini">${i}</span><div><div class="nm">${n}</div><div class="sb">${t}</div></div>${o?'<span class="asg" style="border-color:var(--paper)">✓</span>':''}</div>`).join('')}
+<div class="row" style="margin-top:12px"><span class="chip on">Video</span><span class="chip">Live</span><span class="btn pri" style="margin-left:auto">Assign</span></div></div>`;}
+
+if(V=='news'){
+ const A=[['bg_stadium.jpg','Fotbollskanalen','2 h','Transfers','Häcken open talks to extend N. Tekin until 2030','The club wants to tie down its midfielder before the summer window; three Liga F clubs have asked about her.',['N. Tekin']],
+ ['bg_stadium_land.jpg','Relevo','4 h','Transfers','El Levante renueva a Paula Ferrer hasta 2029','La centrocampista, una de las jóvenes con más minutos de Liga F, amplía su contrato dos temporadas más.',['P. Ferrer']],
+ ['bg_stadium_land3.jpg','L\'Équipe · FR → EN','6 h','National teams','Moreau called up for France ahead of February window','First senior call-up for the Lyon winger, who joined from Fleury this week.',['I. Moreau']],
+ ['bg_beams.jpg','The Athletic','Yesterday','Transfers','Chelsea complete Nyström signing from Hammarby','Fee reported around €350k; the Swede signs until 2029.',['A. Nyström']]];
+ html+=`<div class="dim-ov"></div><div class="xp"><div class="top" style="align-items:center"><div class="tt">News</div><div class="row"><span class="chip">Search</span><span class="btn">✕ Close</span></div></div>
+<div class="fr"><span class="lbx">Leagues</span><span class="chip on">All my leagues</span><span class="chip">Liga F</span><span class="chip">WSL</span><span class="chip">D1A</span><span class="chip">Damallsvenskan</span><span class="chip">Serie A</span><span class="chip">NWSL</span>
+<span class="lbx" style="margin-left:18px;width:auto">Teams</span><span class="chip on">Häcken <span class="x">✕</span></span><span class="chip on">Lyon <span class="x">✕</span></span><span class="chip">+ Add team</span></div>
+<div class="row"><span class="chip on">All 12</span><span class="chip">My watchlists 7</span><span class="chip">Transfers 4</span><span class="chip">Contracts 2</span><span class="chip">Injuries 2</span><span class="chip">National teams 3</span><span class="m mu" style="margin-left:auto">Today ▾</span></div>
+<div class="nw"><div>${A.map(([img,s,tm,c,h,p,pl])=>`<div class="na"><div class="ph" style="background-image:url(${img})"></div><div><div class="row"><span class="pill">${s}</span><span class="m mu">${tm} · ${c}</span><span class="m mu" style="margin-left:auto">Open source ↗</span></div><h4>${h}</h4><p>${p}</p><div class="tg">${pl.map(n=>`<span class="ptag">${av()}${n}</span>`).join('')}<span class="ptag" style="padding-left:7px">☆ Save</span></div></div></div>`).join('')}</div>
+<div class="side"><div class="sec">Sources</div>${[['Relevo',1],['The Athletic',1],['L\'Équipe',1],['Fotbollskanalen',1],['She Kicks',1],['Marca',0]].map(([n,o])=>`<div class="srow"><span>${n}</span><span class="sw ${o?'':'off'}"></span></div>`).join('')}
+<div class="btn" style="margin-top:12px;width:100%;justify-content:center">+ Add source (RSS / URL)</div>
+<div class="sec" style="margin-top:22px">Languages</div><div class="srow"><span>Keep original</span><span class="row" style="gap:4px"><span class="chip on">EN</span><span class="chip on">ES</span><span class="chip">+</span></span></div><div class="srow"><span>Translate the rest to</span><span class="chip">EN ▾</span></div>
+<div class="sec" style="margin-top:22px">Show only</div>
+<div class="srow"><span>Players in my watchlists</span><span class="sw off"></span></div><div class="srow"><span>Women's football only</span><span class="sw"></span></div></div></div></div>`;
+}
+
+if(V=='video'){
+ const VD=[['bg_stadium_land.jpg','Liga F · MD13','Barcelona 3–1 Real Madrid','Liga F','8:04','2 h'],['bg_stadium.jpg','WSL · MD10','Chelsea 2–0 Arsenal','Barclays WSL','6:40','5 h'],['bg_beams.jpg','D1A · MD11','Lyon 4–0 Fleury','Arkema Première Ligue','5:12','Yesterday'],['bg_stadium_land3.jpg','Liga F · MD13','Levante 1–1 Madrid CFF','DAZN España','3:58','Yesterday'],['bg_stadium.jpg','DAM · MD25','Häcken 2–1 Malmö','OBOS Damallsvenskan','4:21','2 d'],['bg_stadium_land.jpg','WSL · MD10','Man City 3–2 Man Utd','Sky Sports','7:15','2 d']];
+ const CH=[['Liga F',[['Liga F (official)',1],['DAZN España',1]]],['WSL',[['Barclays WSL',1],['Sky Sports Football',0]]],['D1A',[['Arkema Première Ligue',1],['CANAL+ Sport',1]]],['Damallsvenskan',[['OBOS Damallsvenskan',1]]]];
+ html+=`<div class="dim-ov"></div><div class="xp"><div class="top" style="align-items:center"><div class="tt">Highlights</div><div class="row"><span class="chip">Search</span><span class="btn">✕ Close</span></div></div>
+<div class="fr"><span class="lbx">Leagues</span><span class="chip on">All my leagues</span><span class="chip">Liga F</span><span class="chip">WSL</span><span class="chip">D1A</span><span class="chip">Damallsvenskan</span><span class="chip">Serie A</span><span class="chip">NWSL</span>
+<span class="lbx" style="margin-left:18px;width:auto">Teams</span><span class="chip">+ Add team</span><span class="m mu" style="margin-left:auto">Highlights only ▾</span></div>
+<div class="nw"><div class="vg">${VD.map(([img,c,t,ch,d,tm])=>`<div class="vc"><div class="ph" style="background-image:url(${img})"><span class="pl2"><i></i></span><span class="dur" style="position:absolute;right:8px;bottom:8px">${d}</span></div><div class="m mu" style="margin-top:10px">${c} · ${tm}</div><div class="vt">${t}</div><div class="m" style="color:#BDBDB9;margin-top:4px">▶ ${ch}</div></div>`).join('')}</div>
+<div class="side"><div class="sec">Channels · in order of preference</div>${CH.map(([l,cs])=>`<div class="m" style="margin:12px 0 4px;color:var(--text)">${l}</div>${cs.map(([n,o],i)=>`<div class="srow"><span><span class="dim" style="margin-right:8px">${i+1}</span>${n}</span><span class="row" style="gap:8px"><span class="dim">↑↓</span><span class="sw ${o?'':'off'}"></span></span></div>`).join('')}`).join('')}
+<div class="btn" style="margin-top:12px;width:100%;justify-content:center">+ Add channel (YouTube URL)</div>
+<div class="m mu" style="margin-top:10px;line-height:1.5;text-transform:none;letter-spacing:0;font-size:11.5px">Same match on two channels → only the first one is shown.</div></div></div></div>`;}
+if(V=='edit'){
+ html=S.meta(['The Hub'],'Hub')+S.grain()+TOP+`<div class="ebar"><span class="m">Customise · drag tiles to reorder, resize or hide them</span><div class="row"><span class="btn">Reset</span><span class="btn pri">Done</span></div></div>`
+ +`<div class="hub edit">${[t.today,t.news,t.video,t.con,t.rep,t.sta,t.tow,t.ins,t.act.replace('class="t c4','class="t off c4').replace('class="t ','class="t '),t.mov].map(x=>x.replace(/(<div class="t[^>]*>)/,'$1<span class="grip">⠿⠿</span><div class="eh"><span>S</span><span>M</span><span>L</span><span>Hide</span></div>')).join('').replace(/(class="t off[\s\S]*?)<span>Hide<\/span>/,'$1<span style="background:#EDEBE6;color:#0C0C0C">Show</span>')}</div>`
+ +`<div class="hub"><div class="add c3" style="height:120px"><b>+</b>Add tile · Upcoming · Scout tasks · Alerts · Notes</div></div>`;
+}
+document.getElementById('p').innerHTML=html;
+if(V=='assign'){const b=document.querySelectorAll('.mw .asg:not(.done)')[0].getBoundingClientRect();const pp=document.getElementById('pp');pp.style.left=(b.right+scrollX-330)+'px';pp.style.top=(b.bottom+scrollY+8)+'px';}
+</script></body></html>

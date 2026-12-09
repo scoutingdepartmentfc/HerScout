@@ -1,0 +1,69 @@
+// Sponda · Mono helpers for the mockups (scale colour, flags, crests, header, legend)
+const S = {
+  col(v, ten) { if (v == null) return 'var(--text-dim)'; const p = ten ? v * 10 : v;
+    return p >= 90 ? 'var(--s-90)' : p >= 80 ? 'var(--s-80)' : p >= 72 ? 'var(--s-72)' : p >= 60 ? 'var(--s-60)' : 'var(--s-00)'; },
+  FL: {
+    ESP: 'linear-gradient(#AA151B 0 25%,#F1BF00 25% 75%,#AA151B 75%)',
+    NED: 'linear-gradient(#AE1C28 0 33.3%,#fff 33.3% 66.6%,#21468B 66.6%)',
+    NOR: 'linear-gradient(90deg,rgba(0,0,0,0) 0 27%,#fff 27% 33%,#00205B 33% 42%,#fff 42% 48%,rgba(0,0,0,0) 48%),linear-gradient(rgba(0,0,0,0) 0 33%,#fff 33% 40%,#00205B 40% 60%,#fff 60% 67%,rgba(0,0,0,0) 67%),#BA0C2F',
+    SWE: 'linear-gradient(90deg,rgba(0,0,0,0) 0 30%,#FECC00 30% 42%,rgba(0,0,0,0) 42%),linear-gradient(rgba(0,0,0,0) 0 40%,#FECC00 40% 60%,rgba(0,0,0,0) 60%),#006AA7',
+    DEN: 'linear-gradient(90deg,rgba(0,0,0,0) 0 30%,#fff 30% 42%,rgba(0,0,0,0) 42%),linear-gradient(rgba(0,0,0,0) 0 40%,#fff 40% 60%,rgba(0,0,0,0) 60%),#C8102E',
+    ENG: 'linear-gradient(#CE1124,#CE1124) center/100% 18% no-repeat,linear-gradient(#CE1124,#CE1124) center/12% 100% no-repeat,#fff',
+    GER: 'linear-gradient(#000 0 33.3%,#DD0000 33.3% 66.6%,#FFCE00 66.6%)',
+    FRA: 'linear-gradient(90deg,#002395 0 33.3%,#fff 33.3% 66.6%,#ED2939 66.6%)',
+    ITA: 'linear-gradient(90deg,#009246 0 33.3%,#fff 33.3% 66.6%,#CE2B37 66.6%)',
+    USA: 'linear-gradient(#3C3B6E,#3C3B6E) 0 0/42% 54% no-repeat,repeating-linear-gradient(#B22234 0 7.7%,#fff 7.7% 15.4%)',
+    SUI: 'linear-gradient(#fff,#fff) center/50% 18% no-repeat,linear-gradient(#fff,#fff) center/14% 60% no-repeat,#DA291C',
+    POL: 'linear-gradient(#fff 0 50%,#DC143C 50%)',
+    POR: 'linear-gradient(90deg,#006600 0 40%,#FF0000 40%)',
+    ISL: 'linear-gradient(90deg,rgba(0,0,0,0) 0 28%,#DC1E35 28% 36%,rgba(0,0,0,0) 36%),linear-gradient(rgba(0,0,0,0) 0 42%,#DC1E35 42% 58%,rgba(0,0,0,0) 58%),linear-gradient(90deg,rgba(0,0,0,0) 0 24%,#fff 24% 40%,rgba(0,0,0,0) 40%),linear-gradient(rgba(0,0,0,0) 0 36%,#fff 36% 64%,rgba(0,0,0,0) 64%),#02529C',
+    CHI: 'linear-gradient(#0039A6,#0039A6) 0 0/34% 50% no-repeat,linear-gradient(#fff 0 50%,#D52B1E 50%)',
+    MAR: 'radial-gradient(circle,#006233 0 14%,#C1272D 16%)',
+    NGA: 'linear-gradient(90deg,#008751 0 33.3%,#fff 33.3% 66.6%,#008751 66.6%)',
+    MEX: 'linear-gradient(90deg,#006847 0 33.3%,#fff 33.3% 66.6%,#CE1126 66.6%)',
+    BRA: 'radial-gradient(circle,#002776 0 22%,transparent 23%),linear-gradient(135deg,transparent 30%,#FEDF00 30% 70%,transparent 70%) center/100% 100%,linear-gradient(45deg,transparent 30%,#FEDF00 30% 70%,transparent 70%),#009C3B',
+    AUS: 'linear-gradient(#fff,#fff) 0 0/40% 50% no-repeat,radial-gradient(circle at 75% 60%,#fff 0 6%,transparent 7%),#012169',
+    JPN: 'radial-gradient(circle,#BC002D 0 26%,#fff 28%)',
+  },
+  fl(c, w = 18, h = 12) { return `<span class="fl" style="width:${w}px;height:${h}px;background:${S.FL[c]}"></span>`; },
+  cr(t, w = 22, h = 26) { return `<span class="cr" style="width:${w}px;height:${h}px">${t}</span>`; },
+  NAV: ['Hub', 'Players', 'Clubs', 'Compare', '11', 'Reports', 'Matches', 'Watchlist', 'Settings', 'Admin'],
+  NAVF: [['The Hub','Hub'],['Player Database','Players'],['Clubs','Clubs'],['The Lab','Lab'],['11 Builder','11'],['Reports & Analysis','Reports'],['Matches','Matches'],['Watchlist','Watchlist'],['Settings','Settings'],['Administration','Admin']],
+  // App header: brand row + nav on the smoke band. cells[0] = page name (shown by the active nav item, not repeated);
+  // cells[1..] = optional context line (leave out on the player profile: source/update go in the tab bar).
+  meta(cells, active) {
+    const ctx = (cells || []).slice(1).filter(Boolean);
+    return `<div class="hero">
+<div class="fx" style="background:radial-gradient(55% 95% at 32% 115%,rgba(230,230,225,.13),transparent 62%),radial-gradient(38% 80% at 82% -10%,rgba(255,255,255,.10),transparent 70%)"></div>
+<svg class="fx drift" preserveAspectRatio="none" aria-hidden="true" style="mix-blend-mode:screen;opacity:.55"><filter id="smk" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0028 .011" numOctaves="5" seed="7"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.25 -.62"/></filter><rect width="100%" height="100%" filter="url(#smk)"/></svg>
+<div class="fx" style="background:linear-gradient(180deg,transparent 62%,rgba(12,12,12,.9))"></div>
+<div class="brandrow"><span class="logo">S</span><div><div style="display:flex;align-items:center;gap:10px"><span class="brand">Sponda</span><span class="pro">Pro</span></div><div class="sub">Sponda Elite Intelligence <i>|</i> Chief scout</div></div>
+<div class="acct"><span class="sel"><b class="sq"></b>Sponda ▾</span><span class="sel">◉ Fonsi ▾</span><span class="sel">Chief scout ▾</span><span class="sel ic" title="Notifications">🔔︎</span><span class="me">AD</span><div class="who"><b>Administrator</b><span>scoutingdepartmentfc@gmail.com</span></div><span class="sel ic" title="Log out">⇥</span></div></div>
+<div class="topnav"><nav class="nav">${S.NAVF.map(([n, k]) => `<a href="#" class="${k === active ? 'on' : ''}">${n}</a>`).join('')}</nav></div>
+${ctx.length ? `<div class="ctx">${ctx.map(c => `<span>${c}</span>`).join('')}</div>` : ''}</div>`;
+  },
+  fixHero() {
+    document.querySelectorAll('.hero').forEach(h => {
+      const p = h.parentElement, cs = getComputedStyle(p);
+      h.style.margin = `-${cs.paddingTop} -${cs.paddingRight} 0 -${cs.paddingLeft}`;
+      h.style.paddingLeft = cs.paddingLeft; h.style.paddingRight = cs.paddingRight;
+      let n = h.nextElementSibling; while (n && n.classList.contains('grain')) n = n.nextElementSibling;
+      while (n && (n.classList.contains('idh') || n.classList.contains('inhero'))) { const nx = n.nextElementSibling; h.appendChild(n); n = nx; }
+    });
+  },
+  tt(code) { return `<span class="tier ${String(code).toLowerCase()}">${code}</span>`; },
+  // tag level bars: level 3 = 90+ colour, 2 = 80–89, 1 = 72–79; weaknesses in red
+  lvc(n, weak) { return weak ? '#D21F12' : ['', 'var(--s-72)', 'var(--s-80)', 'var(--s-90)'][n]; },
+  legend(label = 'Scoring') {
+    return `<div class="legend"><span class="m mu">${label}</span>${[['90–100', 's-90'], ['80–89', 's-80'], ['72–79', 's-72'], ['60–71', 's-60'], ['0–59', 's-00']]
+      .map(([t, v]) => `<span class="m" style="color:var(--${v});font-weight:700">${t}</span>`).join('')}</div>`;
+  },
+  stars(v, size = 19) { let s = ''; for (let i = 1; i <= 5; i++) s += v >= i ? '★' : v >= i - .5 ? '<span style="position:relative;display:inline-block"><span class="o">★</span><span style="position:absolute;left:0;top:0;width:50%;overflow:hidden">★</span></span>' : '<span class="o">★</span>';
+    return `<span class="stars" style="font-size:${size}px">${s}</span>`; },
+  blocks(x, c) { c = c || S.col(x, 1); return `<span class="blocks">${Array.from({ length: 10 }, (_, i) => `<i style="${i < x ? 'background:' + c : ''}"></i>`).join('')}</span>`; },
+  form(a) { return `<span class="frm">${a.map(r => `<i style="height:${Math.max(4, (r - 5) * 5.5)}px;background:${S.col(r, 1)}"></i>`).join('')}</span>`; },
+  grain() { return `<svg class="grain" aria-hidden="true"><filter id="nz"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#nz)"/></svg>`; },
+  foot(a) { return `<div class="foot">${a.map((t, i) => `<span class="m ${i && i < 3 ? 'mu' : ''}" style="${i == 3 ? 'text-align:right' : ''}">${t}</span>`).join('')}</div>`; },
+};
+
+document.addEventListener('DOMContentLoaded',()=>S.fixHero());

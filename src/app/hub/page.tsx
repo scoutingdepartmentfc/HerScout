@@ -7,6 +7,7 @@ import { DEFAULT_LAYOUT, mergeLayout, moveTile, TILE_SPANS, TileKey, TileLayout 
 import { Dropdown, HubContextData, HubFilters, HubProvider, hubStyles as s, Tile, useHub } from "@/components/hub/HubContext";
 import { MustWatchTile } from "@/components/hub/MustWatchTile";
 import { FormTicker } from "@/components/hub/FormTicker";
+import { NewsTile } from "@/components/hub/NewsTile";
 import { ActivityTile, ContractsTile, MovesTile, ReportsTile, SpottedTile, StandingsTile, TotwTile } from "@/components/hub/StaticTiles";
 
 /**
@@ -16,6 +17,7 @@ import { ActivityTile, ContractsTile, MovesTile, ReportsTile, SpottedTile, Stand
 
 const TILES: Partial<Record<TileKey, React.ComponentType>> = {
   mustwatch: MustWatchTile,
+  news: NewsTile,
   contracts: ContractsTile,
   reports: ReportsTile,
   standings: StandingsTile,

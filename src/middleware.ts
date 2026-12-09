@@ -4,10 +4,12 @@ import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 // The whole app requires a session; only the login page and the login endpoint are public
 // /api/players/warm checks its own secret (called by the daily pipeline)
 const PUBLIC_PATHS = ["/login", "/api/admin/login", "/api/players/warm"];
+// The Hub jobs (pg_cron → pg_net) check their own secret (HUB_CRON_SECRET)
+const PUBLIC_PREFIXES = ["/api/hub/jobs/"];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (PUBLIC_PATHS.includes(pathname)) return NextResponse.next();
+  if (PUBLIC_PATHS.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return NextResponse.next();
   if (await isValidAdminToken(req.cookies.get(ADMIN_COOKIE)?.value)) return NextResponse.next();
 
   if (pathname.startsWith("/api/")) {

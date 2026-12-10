@@ -6,7 +6,7 @@ import { computeRatingTrend, PlayerTrend } from "@/lib/ratingTrend";
 import { NO_CLUB_DATA, preferOptaClub } from "@/lib/playerClub";
 import { isLowSample, lowSampleLast } from "@/lib/sampleSize";
 import { leagueId, playerInLeagues } from "@/lib/leagueId";
-import { isCurrentSeason } from "@/lib/currentSeason";
+import { isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
 import { ratingRow } from "@/lib/internationalCompetitions";
 import { getLeagueSubPriority } from "@/lib/leagueCountry";
 import { fetchSeasonStatsRows, perfilSelect } from "@/lib/seasonStatsRows";
@@ -476,14 +476,7 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
       // OVR (v3.9): her domestic league's row of the current season (same as the profile), not an average with
       // the Champions League or national-team games. No rated row this season → her latest rated season.
       const rated = (rows: any[]) => rows.filter((r: any) => Number(r.ovr_league) > 0);
-      let scoreRow = ratingRow(rated(recentRows));
-      if (!scoreRow) {
-        const allRated = rated(playerRows).sort((a: any, b: any) =>
-          String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || ""))
-        );
-        const lastName = allRated[0]?.seasons?.name;
-        scoreRow = ratingRow(allRated.filter((r: any) => r.seasons?.name === lastName));
-      }
+      const scoreRow: any = ratingRow(rated(recentRows)) ?? seasonRatingRow(rated(playerRows));
       const latestNotaGlobal = scoreRow?.ovr_league != null ? Number(scoreRow.ovr_league) : null;
       const latestNotaWorld = scoreRow?.ovr_world != null ? Number(scoreRow.ovr_world) : null;
       const getScopeRating = (k: string) => (scoreRow?.[k] != null && Number.isFinite(Number(scoreRow[k])) ? Number(scoreRow[k]) : null);
@@ -575,7 +568,8 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         notaDisponibilidad: getScopeRating("nota_disponibilidad"),
         notaFisico,
         hasRatings: true,
-        lowSample: isLowSample(totalMins, totalMatches),
+        // the rating's own row decides (97′ in her league = low sample, whatever she played elsewhere)
+        lowSample: scoreRow ? isLowSample(Number(scoreRow.minutes_played) || 0, Number(scoreRow.matches_played) || 0) : isLowSample(totalMins, totalMatches),
       });
     });
   }

@@ -1,3 +1,4 @@
+import { ratingRow, type RatingRowLike } from "./internationalCompetitions";
 /**
  * "Current season" of a player across every competition she plays (domestic league, cups, international club
  * cups, national teams), whatever each one calls it ("2026", "2026/2027").
@@ -60,4 +61,17 @@ export function competitionWeighted(rows: any[], key: string): number | null {
     wSum += w;
   }
   return wSum > 0 ? sum / wSum : null;
+}
+
+/**
+ * v3.9: the row a player's rating comes from, the same everywhere: the current season's rows (else her latest
+ * season), and among them her domestic league (ratingRow). `rated` = her rated rows, with seasons and competitions.
+ */
+export function seasonRatingRow<T extends RatingRowLike & { seasons?: (SeasonInfo & { name?: string | null; start_date?: string | null }) | null }>(
+  rated: T[]
+): T | null {
+  const current = rated.filter((r) => isCurrentSeason(r.seasons));
+  if (current.length) return ratingRow(current);
+  const sorted = [...rated].sort((a, b) => String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")));
+  return ratingRow(sorted.filter((r) => r.seasons?.name === sorted[0]?.seasons?.name));
 }

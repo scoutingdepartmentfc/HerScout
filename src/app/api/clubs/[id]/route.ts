@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { ratingRow } from "@/lib/internationalCompetitions";
+import { isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
 import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 import { getPositionGroup, normalizeClubKey } from "@/lib/clubTiers";
 import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
@@ -119,7 +119,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       squadIds.length
         ? fetchSeasonStatsRows(
             db,
-            "player_id, competition_id, demarcacion, nota_global:ovr_league, ovr_world, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date), competitions(name, country)",
+            "player_id, competition_id, demarcacion, nota_global:ovr_league, ovr_world, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date, is_active, end_date), competitions(name, country)",
             (q) => q.in("player_id", squadIds)
           )
         : [],
@@ -174,11 +174,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       let mp = 0;
       let min = 0;
       let gls = 0;
+      // Same scope as Player Database: every competition of the current season (else her latest season)
+      const currentRows = rows.filter((r) => isCurrentSeason(r.seasons));
       const latestSeasonName = rows[0]?.seasons?.name || null;
+      const inScope = (r: any) => (currentRows.length ? currentRows.includes(r) : !latestSeasonName || r.seasons?.name === latestSeasonName);
       for (const r of rows) {
         const pos = r.demarcacion || p.primary_position;
         if (pos) minsByPos.set(pos, (minsByPos.get(pos) || 0) + (Number(r.minutes_played) || 0));
-        if (!latestSeasonName || r.seasons?.name === latestSeasonName) {
+        if (inScope(r)) {
           mp += Number(r.matches_played) || 0;
           const m = Number(r.minutes_played) || 0;
           min += m;
@@ -195,7 +198,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       }
       const posRow = rows.find((r) => (r.demarcacion || p.primary_position) === bestPos && r.radar_data?.perfil) || rows[0];
       // v3.9: rating = her domestic league row of the latest season (as the profile and Player Database)
-      const scoreRow = ratingRow(rows.filter((r) => (!latestSeasonName || r.seasons?.name === latestSeasonName) && Number(r.nota_global) > 0));
+      const scoreRow = seasonRatingRow(rows.filter((r) => Number(r.nota_global) > 0));
       const ovr = scoreRow ? Math.round(Number(scoreRow.nota_global)) : null;
       const ovrWorld = scoreRow && Number(scoreRow.ovr_world) > 0 ? Math.round(Number(scoreRow.ovr_world)) : null;
       const age = p.birth_date
@@ -233,7 +236,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         notaGlobal: ovr,
         notaWorld: ovrWorld,
         ovrWorld,
-        lowSample: ovr != null && isLowSample(min, mp),
+        lowSample: ovr != null && isLowSample(Number(scoreRow?.minutes_played) || 0, Number(scoreRow?.matches_played) || 0),
         recentSeason: latestSeasonName,
         recentMatches: mp || null,
         recentMinutes: min || null,
@@ -304,7 +307,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
             .in("id", recIds),
           fetchSeasonStatsRows(
             db,
-            "player_id, competition_id, demarcacion, nota_global:ovr_league, ovr_world, minutes_played, radar_data, seasons(name, start_date), competitions(name, country)",
+            "player_id, competition_id, demarcacion, nota_global:ovr_league, ovr_world, minutes_played, radar_data, seasons(name, start_date, is_active, end_date), competitions(name, country)",
             (q) => q.in("player_id", recIds).gt("ovr_league", 0)
           ),
         ]);
@@ -323,9 +326,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         for (const r of recSeasonRows || []) recRowsByPlayer.set(r.player_id, [...(recRowsByPlayer.get(r.player_id) || []), r]);
         const recStatMap = new Map<string, { ovr: number | null; perfil: string | null }>();
         for (const [pid, rs] of Array.from(recRowsByPlayer.entries())) {
-          rs.sort((a, b) => String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")));
-          const lastName = rs[0]?.seasons?.name;
-          const best = ratingRow(rs.filter((r) => r.seasons?.name === lastName)) || rs[0];
+          const best = seasonRatingRow(rs) || rs[0];
           recStatMap.set(pid, {
             ovr: best?.nota_global != null ? Math.round(Number(best.nota_global)) : null,
             perfil: best?.radar_data?.perfil || null,

@@ -23,6 +23,7 @@ import { StrengthsWeaknessesBlock } from "@/components/scouting/profile/Strength
 import { ScoutingHistoryBlock } from "@/components/scouting/profile/ScoutingHistoryBlock";
 import { FitToScreenCanvas, FitMode } from "@/components/scouting/profile/FitToScreenCanvas";
 import { competitionWeighted, isCurrentSeason } from "@/lib/currentSeason";
+import { ratingRow } from "@/lib/internationalCompetitions";
 import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
 import { normalizeClubKey } from "@/lib/clubTiers";
 
@@ -240,7 +241,9 @@ export default function PlayerProfilePage() {
 
     const currentRated = seasonStats.filter((r) => isCurrentSeason(r.seasons) && !r.sinNotas && r.nota_global != null);
     const rated = currentRated.length ? currentRated : rows.filter((r) => !r.sinNotas && r.nota_global != null);
-    const overallScore = competitionWeighted(rated, "nota_global");
+    // v3.9: her domestic league's rating of the current season (the radar computes the same row)
+    const scoreRow = ratingRow(rated);
+    const overallScore = scoreRow?.nota_global != null ? Number(scoreRow.nota_global) : null;
     const availNote = competitionWeighted(rated, "nota_disponibilidad");
 
     let ratingSum = 0;

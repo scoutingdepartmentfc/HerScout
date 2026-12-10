@@ -4,6 +4,7 @@ import { retagMoves } from "@/lib/movesServer";
 import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 import { requireAdmin } from "@/lib/adminGuard";
 import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
+import { ratingRow } from "@/lib/internationalCompetitions";
 import { normalizeClubKey } from "@/lib/clubTiers";
 import { cdnCacheHeaders } from "@/lib/cdnCache";
 
@@ -76,7 +77,7 @@ export async function GET(req: NextRequest) {
       // 4. Latest OVR per player (and team_id for national team rosters) from season stats
       fetchSeasonStatsRows(
         db,
-        "id, player_id, team_id, nota_global:ovr_league, minutes_played, seasons(start_date)",
+        "id, player_id, team_id, competition_id, nota_global:ovr_league, minutes_played, seasons(name, start_date), competitions(name, country)",
         (q) => q.gt("ovr_league", 0)
       ),
     ]);
@@ -84,6 +85,7 @@ export async function GET(req: NextRequest) {
     teams.sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
 
     const ovrByPlayer = new Map<string, { sum: number; mins: number }>();
+    const ratedByPlayer = new Map<string, any[]>();
     const seasonPlayersByTeam = new Map<string, Set<string>>();
     for (const r of seasonRows || []) {
       if (r.team_id && r.player_id) {
@@ -96,11 +98,16 @@ export async function GET(req: NextRequest) {
       }
       const val = Number(r.nota_global);
       if (!Number.isFinite(val) || val <= 0) continue;
-      const mins = Math.max(1, Number(r.minutes_played) || 0);
-      const cur = ovrByPlayer.get(r.player_id) || { sum: 0, mins: 0 };
-      cur.sum += val * mins;
-      cur.mins += mins;
-      ovrByPlayer.set(r.player_id, cur);
+      const arr = ratedByPlayer.get(r.player_id);
+      if (arr) arr.push(r);
+      else ratedByPlayer.set(r.player_id, [r]);
+    }
+    // v3.9: each player's rating = her domestic league row of her latest rated season (as in Player Database)
+    for (const [pid, rs] of Array.from(ratedByPlayer.entries())) {
+      rs.sort((a, b) => String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")));
+      const lastName = rs[0]?.seasons?.name;
+      const best = ratingRow(rs.filter((r) => r.seasons?.name === lastName)) || rs[0];
+      ovrByPlayer.set(pid, { sum: Number(best.nota_global), mins: 1 });
     }
 
     // Map team name -> id(s) for fm_team_name matching

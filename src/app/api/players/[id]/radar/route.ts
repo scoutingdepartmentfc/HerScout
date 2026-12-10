@@ -5,7 +5,7 @@ import { statValue } from "@/lib/positionRadar";
 import { positionalConfigFor } from "@/lib/positionalStatsConfig";
 import { computeRatingTrend } from "@/lib/ratingTrend";
 import { getPositionBadge } from "@/lib/positions";
-import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
+import { isDomesticRow, ratingRow } from "@/lib/internationalCompetitions";
 import { PoolStats, ScoreRow, addTeamShare, choosePools, coefFor, broaderGroups, exactPercentile as exactPct } from "@/lib/positionalScoring";
 
 /**
@@ -141,13 +141,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const reqSeason = q.get("season");
     const reqSeasonName = q.get("seasonName");
 
-    const isDomestic = (r: any) =>
-      !INTERNATIONAL_IDS.has(r.competition_id) &&
-      !(r.competitions?.country && INTERNATIONAL_REGIONS.has(r.competitions.country)) &&
-      !/world cup|friendlies|africa cup|qualifiers|champions league|libertadores|europa cup/i.test(
-        r.competitions?.name || ""
-      );
-
     let mine: any = null;
     if (reqComp && reqComp !== "all" && reqSeason && reqSeason !== "all") {
       mine = allOwn.find((r) => r.competition_id === reqComp && r.season_id === reqSeason);
@@ -158,13 +151,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     if (!mine && reqComp && reqComp !== "all") {
       mine = allOwn.find((r) => r.competition_id === reqComp);
     }
-    // Always prefer domestic league for Positional Stats unless a specific competition was requested
+    // No competition requested: the rating row (v3.9), her domestic league of the season, the same row Player
+    // Database, the club squad and the Lab show
     if (!mine && reqSeasonName && reqSeasonName !== "all") {
-      mine = allOwn.find((r) => r.seasons?.name === reqSeasonName && isDomestic(r)) ||
-             allOwn.find((r) => r.seasons?.name === reqSeasonName);
+      mine = ratingRow(allOwn.filter((r) => r.seasons?.name === reqSeasonName));
     }
     if (!mine) {
-      mine = allOwn.find((r) => isDomestic(r)) || allOwn[0];
+      const latestDomestic = allOwn.find((r) => isDomesticRow(r));
+      mine = latestDomestic ? ratingRow(allOwn.filter((r) => r.seasons?.name === latestDomestic.seasons?.name)) : allOwn[0];
     }
 
     const cfg = positionalConfigFor(q.get("position"), mine.grupo_demarcacion);

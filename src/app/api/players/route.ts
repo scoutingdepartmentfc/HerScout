@@ -6,7 +6,8 @@ import { computeRatingTrend, PlayerTrend } from "@/lib/ratingTrend";
 import { NO_CLUB_DATA, preferOptaClub } from "@/lib/playerClub";
 import { isLowSample, lowSampleLast } from "@/lib/sampleSize";
 import { leagueId, playerInLeagues } from "@/lib/leagueId";
-import { isCurrentSeason, competitionWeighted } from "@/lib/currentSeason";
+import { isCurrentSeason } from "@/lib/currentSeason";
+import { ratingRow } from "@/lib/internationalCompetitions";
 import { getLeagueSubPriority } from "@/lib/leagueCountry";
 import { fetchSeasonStatsRows, perfilSelect } from "@/lib/seasonStatsRows";
 import { cdnCacheHeaders } from "@/lib/cdnCache";
@@ -472,12 +473,20 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         : playerRows.filter((r: any) => (r.seasons?.name || null) === recentSeason);
       const recentSum = (k: string) => recentRows.reduce((n: number, r: any) => n + (Number(r[k]) || 0), 0);
 
-      // OVR (v3.9 §1): League = mean of the positional-stat percentiles; World = same, adjusted by league strength
-      const ratedRecent = recentRows.filter((r: any) => Number(r.ovr_league) > 0);
-      const ratingRows = ratedRecent.length ? ratedRecent : playerRows.filter((r: any) => Number(r.ovr_league) > 0);
-      const getScopeRating = (k: string) => competitionWeighted(ratingRows, k);
-      const latestNotaGlobal = getScopeRating("ovr_league");
-      const latestNotaWorld = getScopeRating("ovr_world");
+      // OVR (v3.9): her domestic league's row of the current season (same as the profile), not an average with
+      // the Champions League or national-team games. No rated row this season → her latest rated season.
+      const rated = (rows: any[]) => rows.filter((r: any) => Number(r.ovr_league) > 0);
+      let scoreRow = ratingRow(rated(recentRows));
+      if (!scoreRow) {
+        const allRated = rated(playerRows).sort((a: any, b: any) =>
+          String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || ""))
+        );
+        const lastName = allRated[0]?.seasons?.name;
+        scoreRow = ratingRow(allRated.filter((r: any) => r.seasons?.name === lastName));
+      }
+      const latestNotaGlobal = scoreRow?.ovr_league != null ? Number(scoreRow.ovr_league) : null;
+      const latestNotaWorld = scoreRow?.ovr_world != null ? Number(scoreRow.ovr_world) : null;
+      const getScopeRating = (k: string) => (scoreRow?.[k] != null && Number.isFinite(Number(scoreRow[k])) ? Number(scoreRow[k]) : null);
 
       // No current club (Soccerdonna / current_team_id): club of her latest match, only if within the last 3 months
       const fallbackTeam = !p.teams && !p.fm_team_name ? recentTeamByPlayer.get(p.id) || null : null;

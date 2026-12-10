@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { isCurrentSeason, competitionWeighted } from "@/lib/currentSeason";
+import { ratingRow } from "@/lib/internationalCompetitions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { invalidatePlayersSnapshots } from "@/lib/playersSnapshot";
 
@@ -653,6 +654,14 @@ function agregarTemporadas(
     assists: seasons.reduce((n, s) => n + (Number(s.assists) || 0), 0),
     coverage,
     ...notas,
+    // v3.9: the current season's rating is her domestic league's (as the profile header and Player Database);
+    // the all-seasons total keeps the weighted average
+    ...(opts.id === "current" && ratingRow(conNotas)
+      ? {
+          nota_global: ratingRow(conNotas)!.nota_global ?? null,
+          ovr_world: ratingRow(conNotas)!.ovr_world ?? null,
+        }
+      : {}),
     radar_data: { metricas },
   };
 }

@@ -41,7 +41,7 @@ export interface PlayerListRow {
 export type PlayersResponse<R = PlayerListRow> = { players: R[]; evaluatedPeriod?: string; filters?: any };
 export type PlayersWire = { compact?: CompactRows; players?: any[]; evaluatedPeriod?: string; filters?: any };
 // Bump the version whenever the response shape changes, so stale cached rows are not shown
-const PLAYERS_CACHE_KEY = "players_data_v7_"; // v6: notaGlobal = League OVR, + notaWorld (v3.9)
+const PLAYERS_CACHE_KEY = "players_data_v8_"; // v8: rating = her domestic league row (v3.9), not an average with cups / national team
 const PLAYERS_VERSION_KEY = "herscout:players-version";
 export const memoryPlayersCache = new Map<string, { v: string; data: PlayersResponse<any> }>();
 

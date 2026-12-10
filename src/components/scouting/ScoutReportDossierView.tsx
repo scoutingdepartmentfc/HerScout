@@ -44,6 +44,8 @@ import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { getFlagUrl } from "@/components/scouting/Bandera";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { getPositionBadge } from "@/lib/positions";
+import { ratingRow } from "@/lib/internationalCompetitions";
+import { isCurrentSeason } from "@/lib/currentSeason";
 import { getTeamColors } from "@/lib/teamColors";
 import { scoreColor, SCORE_ON_TEXT, getContractStatus } from "@/lib/scorePalette";
 
@@ -180,23 +182,17 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
     (s, r) => s + Math.round(((Number(r.assists_p90) || 0) * (Number(r.minutes_played) || 0)) / 90),
     0
   );
-  const ratedRows = seasonStats.filter((r) => !r.sinNotas && Number(r.nota_global) > 0);
-  // v3.9: World average too; the header shows League | World | Both like the profile
-  const worldRows = ratedRows.filter((r) => r.ovr_world != null);
-  const worldAvg =
-    worldRows.length > 0
-      ? Math.round(
-          worldRows.reduce((s, r) => s + Number(r.ovr_world) * (Number(r.minutes_played) || 1), 0) /
-            worldRows.reduce((s, r) => s + (Number(r.minutes_played) || 1), 0)
-        )
-      : null;
-  const notaGlobalAvg =
-    ratedRows.length > 0
-      ? Math.round(
-          ratedRows.reduce((s, r) => s + Number(r.nota_global) * (Number(r.minutes_played) || 1), 0) /
-            ratedRows.reduce((s, r) => s + (Number(r.minutes_played) || 1), 0)
-        )
-      : null;
+  // v3.9: the rating is her domestic league's in the current season (latest rated season if none), League and
+  // World, the same row as the profile and Player Database; the header shows League | World | Both
+  const ratedRows = seasonStats.filter((r) => !r.esTotal && !r.sinNotas && Number(r.nota_global) > 0);
+  const scoreRow = (() => {
+    const current = ratedRows.filter((r) => isCurrentSeason(r.seasons));
+    if (current.length) return ratingRow(current);
+    const sorted = [...ratedRows].sort((a, b) => String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")));
+    return ratingRow(sorted.filter((r) => r.seasons?.name === sorted[0]?.seasons?.name));
+  })();
+  const notaGlobalAvg = scoreRow ? Math.round(Number(scoreRow.nota_global)) : null;
+  const worldAvg = scoreRow && scoreRow.ovr_world != null ? Math.round(Number(scoreRow.ovr_world)) : null;
 
   let matchRatingSum = 0;
   let matchRatingMin = 0;

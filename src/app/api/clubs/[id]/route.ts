@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { ratingRow } from "@/lib/internationalCompetitions";
 import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 import { getPositionGroup, normalizeClubKey } from "@/lib/clubTiers";
 import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
@@ -118,7 +119,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       squadIds.length
         ? fetchSeasonStatsRows(
             db,
-            "player_id, demarcacion, nota_global:ovr_league, ovr_world, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date)",
+            "player_id, competition_id, demarcacion, nota_global:ovr_league, ovr_world, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date), competitions(name, country)",
             (q) => q.in("player_id", squadIds)
           )
         : [],
@@ -170,10 +171,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       );
       // Most-played position across rows
       const minsByPos = new Map<string, number>();
-      let ovrSum = 0;
-      let ovrMins = 0;
-      let wldSum = 0;
-      let wldMins = 0;
       let mp = 0;
       let min = 0;
       let gls = 0;
@@ -186,14 +183,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
           const m = Number(r.minutes_played) || 0;
           min += m;
           gls += Math.round(((Number(r.goals_p90) || 0) * m) / 90);
-          if (Number(r.nota_global) > 0) {
-            ovrSum += Number(r.nota_global) * Math.max(1, m);
-            ovrMins += Math.max(1, m);
-          }
-          if (Number(r.ovr_world) > 0) {
-            wldSum += Number(r.ovr_world) * Math.max(1, m);
-            wldMins += Math.max(1, m);
-          }
         }
       }
       let bestPos = p.primary_position || "Midfielder";
@@ -205,8 +194,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         }
       }
       const posRow = rows.find((r) => (r.demarcacion || p.primary_position) === bestPos && r.radar_data?.perfil) || rows[0];
-      const ovr = ovrMins > 0 ? Math.round(ovrSum / ovrMins) : null;
-      const ovrWorld = wldMins > 0 ? Math.round(wldSum / wldMins) : null;
+      // v3.9: rating = her domestic league row of the latest season (as the profile and Player Database)
+      const scoreRow = ratingRow(rows.filter((r) => (!latestSeasonName || r.seasons?.name === latestSeasonName) && Number(r.nota_global) > 0));
+      const ovr = scoreRow ? Math.round(Number(scoreRow.nota_global)) : null;
+      const ovrWorld = scoreRow && Number(scoreRow.ovr_world) > 0 ? Math.round(Number(scoreRow.ovr_world)) : null;
       const age = p.birth_date
         ? Math.floor((Date.now() - new Date(p.birth_date).getTime()) / (365.25 * 24 * 3600 * 1000))
         : null;
@@ -313,7 +304,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
             .in("id", recIds),
           fetchSeasonStatsRows(
             db,
-            "player_id, demarcacion, nota_global:ovr_league, ovr_world, minutes_played, radar_data, seasons(start_date)",
+            "player_id, competition_id, demarcacion, nota_global:ovr_league, ovr_world, minutes_played, radar_data, seasons(name, start_date), competitions(name, country)",
             (q) => q.in("player_id", recIds).gt("ovr_league", 0)
           ),
         ]);
@@ -327,14 +318,18 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
           allComps.filter((c) => c.tier && c.name).map((c) => [c.name.toLowerCase(), c.tier])
         );
 
+        // v3.9: rating = her domestic league row of her latest rated season (as everywhere else)
+        const recRowsByPlayer = new Map<string, any[]>();
+        for (const r of recSeasonRows || []) recRowsByPlayer.set(r.player_id, [...(recRowsByPlayer.get(r.player_id) || []), r]);
         const recStatMap = new Map<string, { ovr: number | null; perfil: string | null }>();
-        for (const r of recSeasonRows || []) {
-          if (!recStatMap.has(r.player_id)) {
-            recStatMap.set(r.player_id, {
-              ovr: r.nota_global != null ? Math.round(Number(r.nota_global)) : null,
-              perfil: r.radar_data?.perfil || null,
-            });
-          }
+        for (const [pid, rs] of Array.from(recRowsByPlayer.entries())) {
+          rs.sort((a, b) => String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")));
+          const lastName = rs[0]?.seasons?.name;
+          const best = ratingRow(rs.filter((r) => r.seasons?.name === lastName)) || rs[0];
+          recStatMap.set(pid, {
+            ovr: best?.nota_global != null ? Math.round(Number(best.nota_global)) : null,
+            perfil: best?.radar_data?.perfil || null,
+          });
         }
 
         recommended = (recPlayers || []).map((rp: any) => {

@@ -1357,12 +1357,60 @@ def cola(store: Store, sd: SDClient, refresco_dias: int):
     logger.info(f"Cola vacía ({hechas} descargas hechas)")
 
 
+# GitHub corta cada job a las 6 h. La descarga es reanudable (cada ficha y partido se guarda al momento), así que
+# lo que se corta vuelve a la cola y otra ejecución sigue donde se quedó; tras MAX_RELEVOS cortes se da por fallida.
+MAX_RELEVOS = 5
+
+
+def plan_ligas(store: Store) -> List[str]:
+    """Ligas activas en /admin en el orden del flujo completo: nacionales, copas internacionales y al final las
+    copas sin página en Soccerdonna (sus clubes salen de los equipos Opta ya descargados). El GitHub Action lanza
+    un job por liga, uno detrás de otro, para que ninguno pase del límite de 6 h."""
+    ligas = [l for l in store.select_all("sd_leagues", "code,enabled,level,url") if l.get("enabled")]
+    ligas.sort(key=lambda l: (es_copa_internacional(l), sin_pagina_sd(l)))
+    return [l["code"] for l in ligas]
+
+
+def encolar(store: Store, pasos_txt: str, liga: Optional[str], todas_temporadas: bool = False, relevos: int = 1):
+    """Deja una descarga en la cola de /admin (la recoge `cola`): la que se cortó por el límite de tiempo."""
+    store.client.table("ingestion_runs").insert({
+        "status": "queued", "trigger_type": "admin",
+        "details": {"pasos": pasos_txt, "liga": liga or None, "todas_temporadas": todas_temporadas,
+                    "relevos": relevos},
+    }).execute()
+    logger.info(f"Encolada para continuar: {pasos_txt} {liga or '(todas las ligas activas)'} (relevo {relevos})")
+
+
+def reencolar_cortadas(store: Store) -> int:
+    """La cola se cortó por el límite de tiempo: la descarga que estaba en marcha vuelve a la cola (o se da por
+    fallida si ya se ha cortado MAX_RELEVOS veces). Solo hay una ejecución a la vez (grupo de concurrencia), así
+    que las 'running' son de esta."""
+    filas = (store.client.table("ingestion_runs").select("id,details").eq("status", "running")
+             .eq("trigger_type", "admin").execute().data)
+    for f in filas:
+        d = f.get("details") or {}
+        n = int(d.get("relevos") or 0) + 1
+        if n > MAX_RELEVOS:
+            store.update("ingestion_runs", {"status": "failed", "finished_at": now_iso(),
+                                            "error_summary": f"Cortada {MAX_RELEVOS} veces por el límite de 6 h"},
+                         id=f["id"])
+            logger.warning(f"Cola: {d.get('pasos')} {d.get('liga') or ''} cortada {MAX_RELEVOS} veces, fallida")
+        else:
+            store.update("ingestion_runs", {"status": "queued", "details": {**d, "relevos": n}}, id=f["id"])
+            logger.info(f"Cola: {d.get('pasos')} {d.get('liga') or ''} vuelve a la cola (relevo {n})")
+    return len(filas)
+
+
+def hay_cola(store: Store) -> bool:
+    return bool(store.client.table("ingestion_runs").select("id").eq("status", "queued").limit(1).execute().data)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Jugadoras desde las ligas de Soccerdonna elegidas en /admin")
     parser.add_argument("accion", choices=["pasos", "catalogo", "descargar", "opta", "opta-jugadoras", "opta-partidos",
                                            "vincular", "escudos", "fotos", "todo",
                                            "actualizar-opta", "actualizar-soccerdonna", "recalcular", "retiradas", "completar",
-                                           "corregir-clubes", "cola"])
+                                           "corregir-clubes", "cola", "plan", "encolar", "reencolar", "hay-cola"])
     parser.add_argument("--pasos", default="todo",
                         help="pasos: 'todo' o lista separada por comas de soccerdonna,opta,fotmob")
     parser.add_argument("--retiradas", action="store_true", help="pasos: revisar también las retiradas (Soccerdonna)")
@@ -1392,6 +1440,17 @@ def main():
         return marcar_retiradas(store, sd, args.refresco_dias)
     if args.accion == "cola":
         return cola(store, sd, args.refresco_dias)
+    # GitHub Action: un job por liga y relevo de lo que se corta por el límite de 6 h
+    if args.accion == "plan":
+        import json
+        print(json.dumps(plan_ligas(store)))
+        return
+    if args.accion == "encolar":
+        return encolar(store, args.pasos.strip(), args.liga, args.todas_temporadas)
+    if args.accion == "reencolar":
+        return reencolar_cortadas(store)
+    if args.accion == "hay-cola":
+        raise SystemExit(0 if hay_cola(store) else 1)
     escoba = None if args.sin_coche_escoba else args.max_minutos_escoba
     if args.accion == "pasos":
         lista = PASOS if args.pasos.strip() == "todo" else tuple(p.strip() for p in args.pasos.split(",") if p.strip())

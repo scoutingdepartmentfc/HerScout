@@ -7,6 +7,7 @@ import { Bandera } from "@/components/scouting/Bandera";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { getPositionBadge } from "@/lib/positions";
 import { scoreColor } from "@/lib/scorePalette";
+import { formatCompactScore, useScoreMode } from "@/context/ScoreModeContext";
 import { useScopedFetch } from "@/lib/useScopedFetch";
 import { useCurrentScout } from "@/lib/useCurrentScout";
 import { WatchlistStatus } from "@/lib/watchlistStatuses";
@@ -63,6 +64,7 @@ export function QuickView({
 }) {
   const { call } = useScopedFetch();
   const { scouts, scout } = useCurrentScout();
+  const { scoreMode } = useScoreMode();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [note, setNote] = useState("");
   const [mentions, setMentions] = useState<string[]>([]);
@@ -163,8 +165,10 @@ export function QuickView({
                 <h2 className="font-display text-[34px] font-extrabold uppercase leading-[0.95] tracking-[0.01em] text-[var(--text)]">{player.name}</h2>
                 {player.ovr != null && (
                   <div className="text-right shrink-0">
-                    <div className="chrome-text font-num text-[40px] font-black leading-none">{Math.round(player.ovr)}</div>
-                    <div className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">Ovr</div>
+                    <div className={`chrome-text font-num ${scoreMode === "both" ? "text-[30px]" : "text-[40px]"} font-black leading-none whitespace-nowrap`}>
+                      {formatCompactScore(player.ovr, player.ovrWorld, scoreMode)}
+                    </div>
+                    <div className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">{scoreMode === "both" ? "Lge / Wld" : scoreMode === "world" ? "World" : "League"}</div>
                   </div>
                 )}
               </div>

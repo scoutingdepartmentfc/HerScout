@@ -181,6 +181,15 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
     0
   );
   const ratedRows = seasonStats.filter((r) => !r.sinNotas && Number(r.nota_global) > 0);
+  // v3.9: World average too; the header shows League | World | Both like the profile
+  const worldRows = ratedRows.filter((r) => r.ovr_world != null);
+  const worldAvg =
+    worldRows.length > 0
+      ? Math.round(
+          worldRows.reduce((s, r) => s + Number(r.ovr_world) * (Number(r.minutes_played) || 1), 0) /
+            worldRows.reduce((s, r) => s + (Number(r.minutes_played) || 1), 0)
+        )
+      : null;
   const notaGlobalAvg =
     ratedRows.length > 0
       ? Math.round(
@@ -447,6 +456,7 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
           perfiles: p.perfiles,
         }}
         overallScore={overallScore ?? null}
+        worldScore={overallScore === notaGlobalAvg ? worldAvg : null}
         matchesCount={totalMatches}
         minutesCount={totalMinutes}
         goalsCount={totalGoals}

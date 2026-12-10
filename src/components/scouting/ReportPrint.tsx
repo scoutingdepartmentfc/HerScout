@@ -2,6 +2,7 @@
 
 import React from "react";
 import { ScoutingReport } from "@/lib/reports";
+import { formatCompactScore, pickScore, useScoreMode } from "@/context/ScoreModeContext";
 import { POS_VERTICAL } from "@/components/scouting/PosicionesVertical";
 
 /**
@@ -219,6 +220,7 @@ function Chips({ items, color }: { items: string[]; color: string }) {
 }
 
 export function ReportPrint({ report: r, clubName, player: data }: { report: ScoutingReport; clubName?: string; player?: any }) {
+  const { scoreMode } = useScoreMode();
   const s = r.spondaData || {};
   const p = data?.player || {};
   const ratings = (["technical", "tactical", "physical", "psychological"] as const).map(
@@ -249,7 +251,15 @@ export function ReportPrint({ report: r, clubName, player: data }: { report: Sco
   const pros = [...(r.strengths || []), ...(s.specialities || []), ...(s.tecTacTags || [])];
   const cons = [...(r.weaknesses || []), ...(s.debilities || [])];
 
-  const statCols = ["Apps", "Mins", "Gls", "Ast", "G+A/90", "Rating", "Attack", "Build-up", "Defence", "Set pieces"];
+  // v3.9: the season rating follows League | World | Both, and the header says which one is printed
+  const num = (v: any) => (v == null ? null : Number(v));
+  const ratingText = (l: any, w: any) => formatCompactScore(num(l), num(w), scoreMode);
+  const ratingTone = (l: any, w: any) => {
+    const v = pickScore(num(l), num(w), scoreMode);
+    return tone(v != null ? v / 10 : null);
+  };
+  const ratingCol = scoreMode === "both" ? "Rating Lge / Wld" : scoreMode === "world" ? "Rating World" : "Rating League";
+  const statCols = ["Apps", "Mins", "Gls", "Ast", "G+A/90", ratingCol, "Attack", "Build-up", "Defence", "Set pieces"];
 
   return (
     <div className="fmr hidden print:block">
@@ -379,7 +389,7 @@ export function ReportPrint({ report: r, clubName, player: data }: { report: Sco
                       <td>{x.goals ?? 0}</td>
                       <td>{x.assists ?? 0}</td>
                       <td>{per90((Number(x.goals) || 0) + (Number(x.assists) || 0), mins)}</td>
-                      <td style={{ fontWeight: 800, color: tone(x.nota_global != null ? x.nota_global / 10 : null) }}>{note(x.nota_global)}</td>
+                      <td style={{ fontWeight: 800, color: ratingTone(x.nota_global, x.ovr_world) }}>{ratingText(x.nota_global, x.ovr_world)}</td>
                       <td>{note(x.nota_ataque)}</td>
                       <td>{note(x.nota_construccion)}</td>
                       <td>{note(x.nota_defensa)}</td>
@@ -395,7 +405,7 @@ export function ReportPrint({ report: r, clubName, player: data }: { report: Sco
                     <td>{sum("goals")}</td>
                     <td>{sum("assists")}</td>
                     <td>{per90(sum("goals") + sum("assists"), sum("minutes_played"))}</td>
-                    <td style={{ color: tone(weighted("nota_global") != null ? weighted("nota_global")! / 10 : null) }}>{note(weighted("nota_global"))}</td>
+                    <td style={{ color: ratingTone(weighted("nota_global"), weighted("ovr_world")) }}>{ratingText(weighted("nota_global"), weighted("ovr_world"))}</td>
                     <td>{note(weighted("nota_ataque"))}</td>
                     <td>{note(weighted("nota_construccion"))}</td>
                     <td>{note(weighted("nota_defensa"))}</td>

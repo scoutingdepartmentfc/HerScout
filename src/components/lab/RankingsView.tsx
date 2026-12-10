@@ -237,8 +237,8 @@ export function RankingsView() {
                       {p.row.perfil && <span className="block font-mono text-[10.5px] uppercase text-[var(--text-muted)]">{p.row.perfil}</span>}
                     </td>
                     {display.overall && (
-                      <td className="text-center font-num text-[17px]" style={{ color: scoreColor(p.ovr, 100) }}>
-                        {p.ovr != null ? Math.round(p.ovr) : "—"}
+                      <td className="text-center font-num text-[17px] whitespace-nowrap" style={{ color: scoreColor(p.ovr, 100) }}>
+                        {p.ovrText}
                       </td>
                     )}
                     <td className="text-center font-mono text-[13px]">{p.age ?? "—"}</td>

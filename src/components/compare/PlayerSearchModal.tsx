@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { Search, X, Check, Filter, UserPlus, Plus } from "lucide-react";
+import { formatCompactScore, useScoreMode } from "@/context/ScoreModeContext";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { LogoLiga } from "@/components/scouting/LogoLiga";
 
@@ -22,6 +23,7 @@ export const PlayerSearchModal: React.FC<PlayerSearchModalProps> = ({
   allowCreateCustom = false,
   onCreateCustomPlayer,
 }) => {
+  const { scoreMode } = useScoreMode();
   const [searchQuery, setSearchQuery] = useState("");
   const [positionFilter, setPositionFilter] = useState("all");
   const [isCreatingCustom, setIsCreatingCustom] = useState(false);
@@ -254,6 +256,7 @@ export const PlayerSearchModal: React.FC<PlayerSearchModalProps> = ({
             filtered.map((p) => {
               const isSelected = alreadySelectedIds.includes(p.id);
               const score = p.notaGlobal ?? p.rating ?? null;
+              const scoreText = p.notaGlobal != null || p.notaWorld != null ? formatCompactScore(p.notaGlobal, p.notaWorld, scoreMode) : score != null ? String(Math.round(score)) : "";
 
               return (
                 <button
@@ -306,7 +309,7 @@ export const PlayerSearchModal: React.FC<PlayerSearchModalProps> = ({
                   <div className="flex items-center gap-3 shrink-0">
                     {score != null && (
                       <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
-                        {Math.round(score)}
+                        {scoreText}
                       </span>
                     )}
 

@@ -9,6 +9,7 @@ import { Bandera } from "@/components/scouting/Bandera";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { getPositionBadge } from "@/lib/positions";
 import { scoreColor } from "@/lib/scorePalette";
+import { formatCompactScore, pickScore, useScoreMode } from "@/context/ScoreModeContext";
 import type { PlayerListRow } from "@/lib/playersList";
 import { Dropdown, mono } from "./controls";
 import { LabPlayer, metricOf } from "./labData";
@@ -341,6 +342,7 @@ export function AddPlayerModal({
   onAdd: (id: string) => void;
   onClose: () => void;
 }) {
+  const { scoreMode } = useScoreMode();
   const [q, setQ] = useState("");
   const [pos, setPos] = useState("ALL");
   const [levels, setLevels] = useState<string[]>([]);
@@ -374,10 +376,11 @@ export function AddPlayerModal({
       const lp = labById.get(r.id);
       out.push({ r, age: ag, sim: simRef && lp && lp.id !== simRef.id ? similarity(simRef, lp) : null });
     }
-    if (simRef) out.sort((x, y) => (y.sim ?? -1) - (x.sim ?? -1) || (y.r.notaGlobal ?? -1) - (x.r.notaGlobal ?? -1));
-    else out.sort((x, y) => (y.r.notaGlobal ?? -1) - (x.r.notaGlobal ?? -1));
+    const sc = (r: PlayerListRow) => pickScore(r.notaGlobal, r.notaWorld, scoreMode) ?? -1;
+    if (simRef) out.sort((x, y) => (y.sim ?? -1) - (x.sim ?? -1) || sc(y.r) - sc(x.r));
+    else out.sort((x, y) => sc(y.r) - sc(x.r));
     return out.slice(0, 80);
-  }, [rows, q, pos, levels, leagues, clubs, nats, age, simRef, labById, similarity]);
+  }, [rows, q, pos, levels, leagues, clubs, nats, age, simRef, labById, similarity, scoreMode]);
 
   const used = chosen.length;
   const simName = simTo ? ((rowById.get(simTo)?.matchName as string) || rowById.get(simTo)?.name || "—") : "None";
@@ -490,8 +493,8 @@ export function AddPlayerModal({
                       </span>
                     </td>
                     <td className="text-center font-mono text-[12.5px] font-bold">{getPositionBadge(r.position).code}</td>
-                    <td className="text-center font-num text-[19px]" style={{ color: r.notaGlobal != null ? scoreColor(Math.round(r.notaGlobal), 100) : "#5A5A57" }}>
-                      {r.notaGlobal != null ? Math.round(r.notaGlobal) : "—"}
+                    <td className="text-center font-num text-[19px] whitespace-nowrap" style={{ color: pickScore(r.notaGlobal, r.notaWorld, scoreMode) != null ? scoreColor(Math.round(pickScore(r.notaGlobal, r.notaWorld, scoreMode)!), 100) : "#5A5A57" }}>
+                      {formatCompactScore(r.notaGlobal, r.notaWorld, scoreMode)}
                     </td>
                     <td className="text-center font-mono text-[12.5px] text-[var(--text-muted)]">{sim != null ? `${sim}%` : ""}</td>
                     <td className="text-right">

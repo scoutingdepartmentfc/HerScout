@@ -476,7 +476,7 @@ function ScatterWithList({
                         style={{ paintOrder: "stroke", stroke: "#0C0C0C", strokeWidth: 3 }}
                       >
                         {p.name}
-                        {display.overall && p.ovr != null ? ` ${Math.round(p.ovr)}` : ""}
+                        {display.overall && p.ovr != null ? ` ${p.ovrText}` : ""}
                       </text>
                     </g>
                   );
@@ -588,8 +588,8 @@ function TopList({
               <span className="flex items-baseline gap-1.5">
                 <span className="truncate text-[14.5px] font-semibold">{p.name}</span>
                 {display.overall && p.ovr != null && (
-                  <span className="font-num text-[13px]" style={{ color: scoreColor(p.ovr, 100) }}>
-                    {Math.round(p.ovr)}
+                  <span className="font-num text-[13px] whitespace-nowrap" style={{ color: scoreColor(p.ovr, 100) }}>
+                    {p.ovrText}
                   </span>
                 )}
               </span>
@@ -691,8 +691,8 @@ function BarsChart({
                   {display.crests && <EscudoEquipo teamId={p.teamId} badgeUrl={p.badgeUrl} name={p.teamName} size={14} />}
                   <span className="truncate text-[14px] font-semibold">{p.name}</span>
                   {display.overall && p.ovr != null && (
-                    <span className="font-num text-[12.5px]" style={{ color: scoreColor(p.ovr, 100) }}>
-                      {Math.round(p.ovr)}
+                    <span className="font-num text-[12.5px] whitespace-nowrap" style={{ color: scoreColor(p.ovr, 100) }}>
+                      {p.ovrText}
                     </span>
                   )}
                   {watched?.has(p.id) && <span className="text-[11px] text-[var(--text-muted)]" title="In a watchlist">★</span>}

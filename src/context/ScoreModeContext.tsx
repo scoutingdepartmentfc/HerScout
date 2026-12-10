@@ -61,6 +61,16 @@ export function useScoreMode() {
   return useContext(Ctx);
 }
 
+/** The score a mode ranks and colours by: World (League when a row has no World) or League. Both ranks by League. */
+export function pickScore(
+  leagueScore: number | null | undefined,
+  worldScore: number | null | undefined,
+  mode: ScoreMode
+): number | null {
+  if (mode === "world") return worldScore ?? leagueScore ?? null;
+  return leagueScore ?? null;
+}
+
 /** Format score for compact places (11 Builder, Hub, Lab cards, Watchlists): "95 / 79" in Both, else one number. */
 export function formatCompactScore(
   leagueScore: number | null | undefined,

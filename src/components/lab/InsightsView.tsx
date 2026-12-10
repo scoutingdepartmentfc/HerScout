@@ -455,7 +455,7 @@ function PlayerCard({ p, selected, onToggle, extra }: { p: LabPlayer; selected: 
             {p.name}
           </Link>
           <button type="button" onClick={onToggle} className="shrink-0 text-right" title={selected ? "Remove from compare" : "Add to compare"}>
-            <div className="chrome-text font-num text-[34px] font-black leading-none">{p.ovr != null ? Math.round(p.ovr) : "—"}</div>
+            <div className="chrome-text font-num text-[34px] font-black leading-none whitespace-nowrap">{p.ovrText}</div>
             <div className={`${mono} text-[10.5px] text-[var(--text-muted)]`}>Ovr</div>
           </button>
         </div>
@@ -511,8 +511,8 @@ function ResultTable({
                 </span>
               </td>
               <td className="text-center font-mono">{p.age ?? "—"}</td>
-              <td className="text-center font-num" style={{ color: scoreColor(p.ovr, 100) }}>
-                {p.ovr != null ? Math.round(p.ovr) : "—"}
+              <td className="text-center font-num whitespace-nowrap" style={{ color: scoreColor(p.ovr, 100) }}>
+                {p.ovrText}
               </td>
               <td className="text-right font-num" style={{ color: scoreColor(pcts.get(p.id)?.[metric] ?? null, 100) }}>
                 {fmtMetric(metric, p.v[metric])}

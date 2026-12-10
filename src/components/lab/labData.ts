@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { GOALKEEPER_HIERARCHY, METRICS_HIERARCHY } from "@/lib/metricsHierarchy";
 import { PlayerListRow, usePlayersList } from "@/lib/playersList";
 import { exactPercentile, median as medianOf } from "@/lib/positionalScoring";
+import { formatCompactScore, pickScore, useScoreMode } from "@/context/ScoreModeContext";
 
 // ── Metric catalogue ──────────────────────────────────────────────────────────────────────────────
 export interface LabMetric {
@@ -142,7 +143,12 @@ export interface LabPlayer {
   position: string;
   minutes: number;
   age: number | null;
+  /** The score the League | World | Both switch picks (Both: League); sorts, colours and "@ovr" use it */
   ovr: number | null;
+  ovrLeague: number | null;
+  ovrWorld: number | null;
+  /** "95" or, in Both, "95 / 79" */
+  ovrText: string;
   contractUntil: string | null;
   marketValue: number | null;
   last5?: number[];
@@ -181,6 +187,7 @@ function fetchWire(keys: string[]): Promise<Wire> {
  */
 export function useLabData(keys: string[]) {
   const { players, loading: listLoading } = usePlayersList();
+  const { scoreMode } = useScoreMode();
   const need = useMemo(() => storedKeys(keys), [keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   const [wire, setWire] = useState<Wire | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -226,7 +233,10 @@ export function useLabData(keys: string[]) {
         position: p.position,
         minutes: r[2],
         age: ageOf(p.birthDate),
-        ovr: p.notaGlobal ?? null,
+        ovr: pickScore(p.notaGlobal, p.notaWorld, scoreMode),
+        ovrLeague: p.notaGlobal ?? null,
+        ovrWorld: p.notaWorld ?? null,
+        ovrText: formatCompactScore(p.notaGlobal, p.notaWorld, scoreMode),
         contractUntil: p.contractUntil ?? null,
         marketValue: p.marketValue ?? null,
         last5: p.last5Ratings,
@@ -237,7 +247,7 @@ export function useLabData(keys: string[]) {
       out.push(lp);
     }
     return out;
-  }, [wire, players, keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wire, players, scoreMode, keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { data, loading: listLoading || (!wire && !error), error, total: players.length };
 }

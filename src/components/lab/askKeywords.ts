@@ -463,7 +463,7 @@ function monthsTo(until: string | null): number | null {
 export function passesAsked(q: Question, p: LabPlayer): boolean {
   if (q.foot && lc(p.row.preferredFoot as string) !== q.foot) return false;
   if (q.scoreMin != null || q.scoreMax != null) {
-    const sc = q.scoreScope === "world" ? (p.row.notaWorld ?? null) : p.ovr;
+    const sc = q.scoreScope === "world" ? (p.row.notaWorld ?? null) : (p.ovrLeague ?? null);
     if (sc == null || (q.scoreMin != null && sc < q.scoreMin) || (q.scoreMax != null && Math.round(sc) > q.scoreMax)) return false;
   }
   if (q.inForm) {

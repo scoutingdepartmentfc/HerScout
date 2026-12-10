@@ -1,10 +1,9 @@
 "use client";
 
 import { useScoreMode, formatCompactScore } from "@/context/ScoreModeContext";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, RotateCcw, X } from "lucide-react";
-import { PlayerSearchModal } from "@/components/compare/PlayerSearchModal";
 import { Bandera } from "@/components/scouting/Bandera";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
@@ -16,36 +15,46 @@ import { FilterBar } from "./FilterBar";
 import { LabPlayer, fmtMetric, groupCode, mean, metricOf, percentiles, useLabData } from "./labData";
 import { LabMetricDrawer } from "./MetricDrawer";
 import { applyFilters, useLab, useViewState } from "./labState";
+import { METRIC_SETS } from "./RankingsView";
+import { AddPlayerModal, NamedBars, OverlayRadar, SideBySide, surname } from "./CompareParts";
+import { Avatar } from "@/components/watchlist/bits";
 
-// Quick presets for fast radar configuration (kept from the original Comparison page)
-const PRESETS: { id: string; label: string; metrics: string[] }[] = [
-  { id: "categories", label: "Main Categories OVR", metrics: ["_cat_ataque", "_cat_construccion", "_cat_defensa", "_cat_balon_parado", "_cat_disponibilidad"] },
-  {
-    id: "attacking_mid",
-    label: "Creative / Attacking Mids",
-    metrics: ["of_asistencias_p90", "of_xA_p90", "of_pase_filtrado_avanzado_p90", "of_pases_dentro_area_p90", "of_progresivos_p90", "of_regates_z4_p90", "of_tiros_p90", "of_xG_p90"],
-  },
-  {
-    id: "strikers",
-    label: "Strikers & Finishers",
-    metrics: ["of_goles_p90", "of_xG_p90", "of_tiros_p90", "of_tiros_dentro_pct", "of_grandes_ocasiones_p90", "of_1vs1_portero_p90", "of_remates_primeras_p90", "of_asistencias_p90"],
-  },
-  {
-    id: "wingers",
-    label: "Wingers & 1v1 Threat",
-    metrics: ["of_regates_p90", "of_regates_pct", "of_centros_buenos_p90", "of_centros_buenos_pct", "of_pases_dentro_area_p90", "of_conduccion_pase_p90", "of_aparecer_campo_rival_p90", "of_tiros_p90"],
-  },
-  {
-    id: "midfield_engine",
-    label: "Box-to-Box & Playmakers",
-    metrics: ["of_pases_buenos_p90", "of_pases_pct", "of_progresivos_p90", "of_cambios_ori_p90", "def_recuperaciones_p90", "def_intercepciones_p90", "def_duelos_ganados_pct", "of_participacion_pct"],
-  },
-  {
-    id: "defenders",
-    label: "Defenders & Full-Backs",
-    metrics: ["def_entradas_p90", "def_entradas_pct", "def_intercepciones_p90", "def_recuperaciones_p90", "def_aereos_ganados_pct", "def_despejes_propio_p90", "of_pases_buenos_p90", "of_progresivos_p90"],
-  },
-];
+// v3.9 §6: metrics start from a template per position (the radar templates of the profile)
+const TEMPLATE_LABEL: Record<string, string> = { GK: "GK", CB: "CB", FB: "LB / RB", DMF: "CDM", CMF: "CM", AMF: "CAM", W: "LW / RW", CF: "ST" };
+const TEMPLATE_NAME: Record<string, string> = { GK: "Goalkeeper", CB: "Centre-back", FB: "Full-back", DMF: "Defensive mid", CMF: "Central mid", AMF: "Attacking mid", W: "Winger", CF: "Striker" };
+const TEMPLATES = METRIC_SETS.map((m) => ({ id: m.id, label: TEMPLATE_LABEL[m.id] || m.id, name: TEMPLATE_NAME[m.id] || m.label, metrics: m.keys }));
+const TEMPLATE_BY_GRUPO: Record<string, string> = { Porteros: "GK", Centrales: "CB", Laterales: "FB", Medios: "CMF", Mediapuntas: "AMF", Extremos: "W", Delanteros: "CF" };
+const templateMetrics = (id: string) => TEMPLATES.find((t) => t.id === id)?.metrics || TEMPLATES.find((t) => t.id === "AMF")!.metrics;
+
+/** "My template", per user (user_view_prefs 'app'.compare_template, cached in localStorage). */
+const MY_TEMPLATE_STORE = "herscout:compare-template";
+function useMyTemplate(): [string[] | null, (m: string[]) => void] {
+  const [mine, setMine] = useState<string[] | null>(null);
+  useEffect(() => {
+    try {
+      const l = JSON.parse(localStorage.getItem(MY_TEMPLATE_STORE) || "null");
+      if (Array.isArray(l)) setMine(l);
+    } catch {}
+    fetch("/api/user/prefs?key=compare_template")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!Array.isArray(j?.value?.metrics)) return;
+        setMine(j.value.metrics);
+        try {
+          localStorage.setItem(MY_TEMPLATE_STORE, JSON.stringify(j.value.metrics));
+        } catch {}
+      })
+      .catch(() => {});
+  }, []);
+  const save = useCallback((m: string[]) => {
+    setMine(m);
+    try {
+      localStorage.setItem(MY_TEMPLATE_STORE, JSON.stringify(m));
+    } catch {}
+    fetch("/api/user/prefs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "compare_template", value: { metrics: m } }) }).catch(() => {});
+  }, []);
+  return [mine, save];
+}
 
 /** Players are told apart by line style, not colour (DESIGN v3.7 §8c). */
 export const P_STYLE = [
@@ -55,18 +64,9 @@ export const P_STYLE = [
   { stroke: "#8A8A86", dash: "2 4", fill: "#5A5A57", label: "dotted grey" },
 ];
 
-function LineKey({ i, avg = false }: { i: number; avg?: boolean }) {
-  const s = avg ? { stroke: "#5A5A57", dash: "1 3" } : P_STYLE[i];
-  return (
-    <svg width="28" height="8" className="shrink-0">
-      <line x1="0" x2="28" y1="4" y2="4" stroke={s.stroke} strokeWidth={2} strokeDasharray={s.dash} />
-    </svg>
-  );
-}
-
-type Shape = "radar" | "bars" | "pizza";
+type Shape = "radar" | "side" | "bars";
 type Panel = "bars" | "columns" | "heat" | "dots";
-const DEFAULTS = { preset: "categories", metrics: PRESETS[0].metrics, shape: "radar" as Shape, panel: "heat" as Panel, unit: "pct" as "pct" | "p90" };
+const DEFAULTS = { template: "auto", metrics: [] as string[], shape: "radar" as Shape, panel: "heat" as Panel, unit: "pct" as "pct" | "p90" };
 
 /** The Lab · Compare (SPEC v3.7 §5d · 10f). Up to 4 players; the first one is the reference. */
 export function CompareView() {
@@ -77,7 +77,9 @@ export function CompareView() {
   const { players: allPlayers } = usePlayersList();
   const [ids, setIds] = useState<string[]>([]);
   const [slotModal, setSlotModal] = useState<number | null>(null);
-  const [hl, setHl] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [myTemplate, saveMyTemplate] = useMyTemplate();
+  const [savedNote, setSavedNote] = useState(false);
   const [drawer, setDrawer] = useState<{ p: LabPlayer; k: string } | null>(null);
   const [metricsOpen, setMetricsOpen] = useState(false);
 
@@ -100,7 +102,18 @@ export function CompareView() {
     router.replace(`/lab?${p.toString()}`, { scroll: false });
   };
 
-  const metrics: string[] = s.metrics?.length >= 3 ? s.metrics : DEFAULTS.metrics;
+  const shape: Shape = (s.shape as string) === "pizza" ? "side" : s.shape;
+  const refGrupo = useMemo(() => {
+    const r = allPlayers.find((p) => p.id === ids[0]);
+    return r?.grupoDemarcacion || null;
+  }, [allPlayers, ids]);
+  const autoTemplate = TEMPLATE_BY_GRUPO[refGrupo || ""] || "AMF";
+  // First visit (or old presets): the template of the reference player's position
+  const usesTemplate = s.template !== "auto" && (s.template === "custom" || s.template === "mine" || TEMPLATES.some((t) => t.id === s.template));
+  const metrics: string[] = usesTemplate && s.metrics?.length >= 3 ? s.metrics : templateMetrics(autoTemplate);
+  const templateId = usesTemplate ? s.template : autoTemplate;
+  const baseTemplate = templateId === "mine" ? myTemplate || templateMetrics(autoTemplate) : templateId === "custom" ? templateMetrics((s as any).base || autoTemplate) : templateMetrics(templateId);
+  const setMetrics = (m: string[]) => set({ template: "custom", metrics: m, base: templateId === "custom" ? (s as any).base || autoTemplate : templateId } as any);
   const { data, loading } = useLabData(Array.from(new Set([...metrics, ...filters.metrics.map((m) => m.key)])));
   const pcts = useMemo(() => percentiles(data, metrics), [data, metrics]);
   const byId = useMemo(() => new Map(data.map((p) => [p.id, p])), [data]);
@@ -115,9 +128,9 @@ export function CompareView() {
     return anyFilter ? allPlayers.filter((p) => pass.has(p.id)) : allPlayers;
   }, [allPlayers, pass, filters]);
 
-  const pctOf = (id: string, k: string) => pcts.get(id)?.[k] ?? null;
+  const pctOf = useCallback((id: string, k: string) => pcts.get(id)?.[k] ?? null, [pcts]);
   // Similarity = cosine of percentile vectors (centred at 50) on the chosen metrics
-  const similarity = (a: LabPlayer, b: LabPlayer) => {
+  const similarity = useCallback((a: LabPlayer, b: LabPlayer) => {
     let dot = 0, na = 0, nb = 0;
     for (const k of metrics) {
       const x = pctOf(a.id, k);
@@ -129,7 +142,7 @@ export function CompareView() {
     }
     if (!na || !nb) return null;
     return Math.round(((dot / Math.sqrt(na * nb) + 1) / 2) * 100);
-  };
+  }, [metrics, pctOf]);
 
   // Position average (dotted) = mean percentile of the reference's position group
   const avgPct = useMemo(() => {
@@ -146,6 +159,7 @@ export function CompareView() {
   }, [ref?.grupo, data, metrics]);
 
   const labPlayers = chosen.map((c) => c.lab).filter((p): p is LabPlayer => !!p);
+  const selected = sel && ids.includes(sel) ? sel : ids[0] || null;
   const refCode = ref ? groupCode(ref.grupo) : "position";
 
   return (
@@ -174,14 +188,11 @@ export function CompareView() {
           const lp = c.lab;
           const name = (r?.matchName as string) || r?.name || lp?.name || "—";
           const sim = i > 0 && ref && lp ? similarity(ref, lp) : null;
-          const st = P_STYLE[i];
           return (
             <div
               key={c.id}
-              onMouseEnter={() => setHl(c.id)}
-              onMouseLeave={() => setHl(null)}
-              className="relative flex gap-3 border border-[var(--rule-strong)] bg-[var(--panel)] p-3"
-              style={{ borderTop: `3px ${st.dash ? (st.dash.startsWith("2") ? "dotted" : "dashed") : "solid"} ${st.stroke}` }}
+              onClick={() => setSel(c.id)}
+              className={`relative flex cursor-pointer gap-3 border bg-[var(--panel)] p-3 ${selected === c.id ? "border-[var(--text-muted)]" : "border-[var(--rule-strong)]"}`}
             >
               <div className="flex h-[96px] w-[80px] shrink-0 items-end justify-center overflow-hidden bg-[#1C1C1B]">
                 {r?.photoUrl ? (
@@ -193,7 +204,7 @@ export function CompareView() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
-                  <button type="button" onClick={() => setSlotModal(i)} className="min-w-0 truncate text-left text-[17px] font-semibold hover:underline" title="Change player">
+                  <button type="button" onClick={(e) => (e.stopPropagation(), setSlotModal(i))} className="min-w-0 truncate text-left text-[17px] font-semibold hover:underline" title="Change player">
                     {name}
                   </button>
                   <div className="shrink-0 text-right">
@@ -221,7 +232,7 @@ export function CompareView() {
                   {!lp && !loading && <span className="ml-1 normal-case text-[var(--text-dim)]">· no current-season data</span>}
                 </div>
               </div>
-              <button type="button" onClick={() => updateIds(ids.filter((x) => x !== c.id))} className="absolute right-1.5 top-1.5 p-1 text-[var(--text-dim)] hover:text-[var(--text)]" aria-label="Remove">
+              <button type="button" onClick={(e) => (e.stopPropagation(), updateIds(ids.filter((x) => x !== c.id)))} className="absolute right-1.5 top-1.5 p-1 text-[var(--text-dim)] hover:text-[var(--text)]" aria-label="Remove">
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -229,93 +240,153 @@ export function CompareView() {
         })}
       </div>
 
-      {/* Metric set */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`${mono} text-[11px] text-[var(--text-dim)]`}>Presets</span>
-        {PRESETS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => set({ preset: p.id, metrics: p.metrics })}
-            className={`h-8 border px-3 text-[13px] ${s.preset === p.id ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"}`}
-          >
-            {p.label}
-          </button>
-        ))}
-        <button type="button" onClick={() => setMetricsOpen((o) => !o)} className={`${mono} h-8 border border-[var(--rule-strong)] px-3 text-[11px] ${metricsOpen ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
-          Customize metrics ({metrics.length})
-        </button>
-        <button type="button" onClick={() => set({ preset: "categories", metrics: PRESETS[0].metrics })} className={`${mono} flex h-8 items-center gap-1 px-2 text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]`}>
-          <RotateCcw className="h-3 w-3" /> Reset
-        </button>
-      </div>
-      {metricsOpen && (
-        <div className="pn grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_340px] gap-5 p-4">
-          <div>
-            <div className={`${mono} pb-2 text-[11px] text-[var(--text-muted)]`}>Chosen · 3 to 12</div>
-            <div className="flex flex-wrap gap-1.5">
-              {metrics.map((k) => (
-                <span key={k} className="inline-flex h-8 items-center gap-1.5 rounded-[16px] border border-[var(--rule-strong)] pl-3 pr-2 text-[13px]">
-                  {metricOf(k).short}
-                  <button
-                    type="button"
-                    disabled={metrics.length <= 3}
-                    onClick={() => set({ preset: "custom", metrics: metrics.filter((x) => x !== k) })}
-                    className="text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30"
-                    aria-label="Remove metric"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </span>
-              ))}
+      {/* Metrics: template per position, ✕ to remove, + Metric, Reset to template, Save as "My template" */}
+      <div className="pn flex flex-wrap items-center gap-2 px-4 py-3">
+        <span className={`${mono} mr-1 text-[11px] text-[var(--text-dim)]`}>Metrics</span>
+        <Dropdown
+          label="Template"
+          value={templateId === "mine" ? "My template" : `${TEMPLATES.find((t) => t.id === (templateId === "custom" ? (s as any).base || autoTemplate : templateId))?.label || ""}${templateId === "custom" ? " · edited" : ` · ${TEMPLATES.find((t) => t.id === templateId)?.name || ""}`}`}
+          active
+          width={420}
+        >
+          {(close) => (
+            <div>
+              <div className={`${mono} pb-2 text-[10.5px] text-[var(--text-dim)]`}>Templates · our positions</div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {TEMPLATES.map((t) => {
+                  const on = templateId === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      title={t.name}
+                      onClick={() => {
+                        set({ template: t.id, metrics: t.metrics });
+                        close();
+                      }}
+                      className={`${mono} h-10 border text-[11.5px] ${on ? "border-[var(--paper)] bg-[var(--paper)] font-bold text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {myTemplate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    set({ template: "mine", metrics: myTemplate });
+                    close();
+                  }}
+                  className={`${mono} mt-1.5 h-10 w-full border text-[11.5px] ${templateId === "mine" ? "border-[var(--paper)] bg-[var(--paper)] font-bold text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+                >
+                  My template · {myTemplate.length} metrics
+                </button>
+              )}
+              <p className="mt-3 text-[13px] text-[var(--text-muted)]">Start from a template, then add or remove metrics. Save as &quot;My template&quot;.</p>
             </div>
-          </div>
-          <MetricPicker exclude={[...metrics, "@minutes", "@age", "@value", "@ovr"]} onPick={(k) => metrics.length < 12 && set({ preset: "custom", metrics: [...metrics, k] })} />
-        </div>
-      )}
+          )}
+        </Dropdown>
+        {metrics.map((k) => (
+          <span key={k} className={`${mono} inline-flex h-8 items-center gap-1.5 border border-[var(--rule-strong)] pl-3 pr-2 text-[11px] text-[var(--text-muted)]`}>
+            {metricOf(k).short.replace(" /90", "")}
+            <button type="button" disabled={metrics.length <= 3} onClick={() => setMetrics(metrics.filter((x) => x !== k))} className="text-[var(--text-dim)] hover:text-[var(--text)] disabled:opacity-30" aria-label="Remove metric">
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        ))}
+        {metrics.length < 12 && (
+          <span className="[&>div>button]:h-8 [&>div>button]:border-dashed">
+            <Dropdown value={<span className={`${mono} text-[11px]`}>+ Metric</span>} pill={false} width={340}>
+              {(close) => (
+                <MetricPicker
+                  exclude={[...metrics, "@minutes", "@age", "@value", "@ovr"]}
+                  onPick={(k) => {
+                    setMetrics([...metrics, k]);
+                    close();
+                  }}
+                />
+              )}
+            </Dropdown>
+          </span>
+        )}
+        <span className="ml-auto flex items-center gap-3">
+          {templateId === "custom" && (
+            <button type="button" onClick={() => set({ template: (s as any).base || autoTemplate, metrics: baseTemplate })} className={`${mono} flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]`}>
+              <RotateCcw className="h-3 w-3" /> Reset to template
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              saveMyTemplate(metrics);
+              set({ template: "mine", metrics });
+              setSavedNote(true);
+              setTimeout(() => setSavedNote(false), 1800);
+            }}
+            className={`${mono} text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]`}
+          >
+            {savedNote ? "Saved ✓" : "Save as My template"}
+          </button>
+        </span>
+      </div>
 
       {!ids.length ? (
         <p className="py-16 text-center text-[13px] text-[var(--text-dim)]">Add a player to compare.</p>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,0.82fr)_minmax(0,1fr)] gap-4 items-start">
-          {/* Radar · Bars · Pizza */}
+          {/* Overlay · Side by side · Bars (v3.9 §6) */}
           <div className="pn p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className={`${mono} text-[12px]`}>
-                {s.shape} · percentile vs {refCode}
+                {shape === "radar"
+                  ? `${selected ? surname((chosen.find((c) => c.id === selected)?.row?.matchName as string) || chosen.find((c) => c.id === selected)?.lab?.name || "") : ""} selected`
+                  : shape === "side"
+                    ? "Side by side"
+                    : "Bars · every bar named"}
+                <span className="text-[var(--text-dim)]"> · percentile vs {refCode}</span>
               </span>
               <Segmented
-                value={s.shape}
+                value={shape}
                 options={[
-                  { id: "radar", label: "Radar" },
+                  { id: "radar", label: "Overlay" },
+                  { id: "side", label: "Side by side" },
                   { id: "bars", label: "Bars" },
-                  { id: "pizza", label: "Pizza" },
                 ]}
-                onChange={(shape) => set({ shape })}
+                onChange={(v) => set({ shape: v })}
               />
             </div>
+            {shape !== "side" && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {chosen.map((c) => {
+                  const on = c.id === selected;
+                  const nm = (c.row?.matchName as string) || c.row?.name || c.lab?.name || "—";
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSel(c.id)}
+                      className={`flex h-10 items-center gap-2 rounded-[20px] border pl-1.5 pr-4 text-[14.5px] ${on ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text)] hover:border-[var(--text-dim)]"}`}
+                    >
+                      <Avatar url={c.row?.photoUrl || c.lab?.photoUrl} size={28} />
+                      {nm}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {loading ? (
               <p className={`${mono} py-24 text-center text-[11px] text-[var(--text-dim)]`}>Loading…</p>
-            ) : s.shape === "radar" ? (
-              <Radar metrics={metrics} players={labPlayers} order={ids} pct={pctOf} avg={avgPct} hl={hl} onHl={setHl} />
-            ) : s.shape === "bars" ? (
-              <PctBars metrics={metrics} players={labPlayers} order={ids} pct={pctOf} avg={avgPct} />
+            ) : shape === "radar" ? (
+              <>
+                <OverlayRadar metrics={metrics} players={labPlayers} pct={pctOf} selected={selected} onSelect={setSel} />
+                <p className={`${mono} mt-1 text-center text-[10.5px] text-[var(--text-dim)]`}>Click a photo or a name to highlight her line · hover a grey line to see whose it is</p>
+              </>
+            ) : shape === "side" ? (
+              <SideBySide metrics={metrics} players={labPlayers} pct={pctOf} />
             ) : (
-              <Pizzas metrics={metrics} players={labPlayers} order={ids} pct={pctOf} />
+              <NamedBars metrics={metrics} players={labPlayers} pct={pctOf} selected={selected} />
             )}
-            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[14px]">
-              {chosen.map((c, i) => (
-                <span key={c.id} className="flex items-center gap-2" onMouseEnter={() => setHl(c.id)} onMouseLeave={() => setHl(null)}>
-                  <LineKey i={i} />
-                  {((c.row?.matchName as string) || c.row?.name || "—").split(" ").slice(-1)[0]}
-                </span>
-              ))}
-              {ref && (
-                <span className="flex items-center gap-2 text-[var(--text-muted)]">
-                  <LineKey i={0} avg /> {refCode} avg
-                </span>
-              )}
-            </div>
           </div>
 
           {/* Metric by metric */}
@@ -373,18 +444,23 @@ export function CompareView() {
       )}
 
       {slotModal != null && (
-        <PlayerSearchModal
-          isOpen
-          onClose={() => setSlotModal(null)}
-          onSelectPlayer={(raw: any) => {
+        <AddPlayerModal
+          rows={candidates}
+          labById={byId}
+          chosen={ids}
+          replacing={slotModal < ids.length ? slotModal : null}
+          similarity={similarity}
+          onAdd={(id) => {
+            const replace = slotModal < ids.length;
             const next = [...ids];
-            if (slotModal < next.length) next[slotModal] = raw.id;
-            else next.push(raw.id);
-            updateIds(Array.from(new Set(next)).slice(0, 4));
-            setSlotModal(null);
+            if (replace) next[slotModal] = id;
+            else next.push(id);
+            const clean = Array.from(new Set(next)).slice(0, 4);
+            updateIds(clean);
+            if (replace || clean.length >= 4) setSlotModal(null);
+            else setSlotModal(clean.length);
           }}
-          allPlayers={candidates}
-          alreadySelectedIds={ids}
+          onClose={() => setSlotModal(null)}
         />
       )}
       {drawer && <LabMetricDrawer metric={drawer.k} player={drawer.p} rows={data} pcts={pcts} onClose={() => setDrawer(null)} onToggle={() => {}} />}
@@ -396,120 +472,6 @@ export function CompareView() {
 type PctFn = (id: string, k: string) => number | null;
 const idx = (order: string[], id: string) => Math.max(0, order.indexOf(id));
 const shortLabel = (k: string) => metricOf(k).short.replace(" /90", "").replace(" OVR", "");
-
-function Radar({ metrics, players, order, pct, avg, hl, onHl }: { metrics: string[]; players: LabPlayer[]; order: string[]; pct: PctFn; avg: Record<string, number | null>; hl: string | null; onHl: (id: string | null) => void }) {
-  const S = 560;
-  const c = S / 2;
-  const R = S * 0.33;
-  const n = metrics.length;
-  const pt = (i: number, v: number) => {
-    const a = (Math.PI * 2 * i) / n - Math.PI / 2;
-    return [c + Math.cos(a) * R * (v / 100), c + Math.sin(a) * R * (v / 100)];
-  };
-  const poly = (vals: (number | null)[]) => vals.map((v, i) => pt(i, v ?? 0).join(",")).join(" ");
-  return (
-    <svg viewBox={`0 0 ${S} ${S}`} className="mx-auto mt-2 w-full max-w-[560px]">
-      {[25, 50, 75, 100].map((r) => (
-        <polygon key={r} points={poly(metrics.map(() => r))} fill={r === 100 ? "#121211" : "none"} stroke="#1E1E1C" />
-      ))}
-      {metrics.map((k, i) => {
-        const [x, y] = pt(i, 100);
-        const [lx, ly] = pt(i, 122);
-        return (
-          <g key={k}>
-            <line x1={c} y1={c} x2={x} y2={y} stroke="#1E1E1C" />
-            <text x={lx} y={ly} textAnchor={Math.abs(lx - c) < 20 ? "middle" : lx > c ? "start" : "end"} dominantBaseline="middle" className="fill-[#8A8A86] font-mono text-[12px] uppercase">
-              {shortLabel(k).slice(0, 18)}
-            </text>
-          </g>
-        );
-      })}
-      <polygon points={poly(metrics.map((k) => avg[k]))} fill="none" stroke="#5A5A57" strokeDasharray="1 4" strokeWidth={1.5} />
-      {players.map((p) => {
-        const st = P_STYLE[idx(order, p.id)];
-        const vals = metrics.map((k) => pct(p.id, k));
-        const dim = hl && hl !== p.id;
-        return (
-          <g key={p.id} opacity={dim ? 0.25 : 1} onMouseEnter={() => onHl(p.id)} onMouseLeave={() => onHl(null)}>
-            <polygon points={poly(vals)} fill={idx(order, p.id) === 0 ? "rgba(237,235,230,0.06)" : "none"} stroke={st.stroke} strokeDasharray={st.dash} strokeWidth={2} />
-            {idx(order, p.id) === 0 &&
-              vals.map((v, i) => {
-                const [x, y] = pt(i, v ?? 0);
-                return <circle key={i} cx={x} cy={y} r={5} fill={scoreColor(v, 100)} stroke="#0C0C0C" strokeWidth={1.5} />;
-              })}
-            <title>{p.name}</title>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-function PctBars({ metrics, players, order, pct, avg }: { metrics: string[]; players: LabPlayer[]; order: string[]; pct: PctFn; avg: Record<string, number | null> }) {
-  return (
-    <div className="mt-4 space-y-3">
-      {metrics.map((k) => (
-        <div key={k}>
-          <div className="mb-1 text-[13px] text-[var(--text-muted)]">{metricOf(k).short}</div>
-          <div className="relative space-y-1">
-            {avg[k] != null && <div className="absolute inset-y-0 z-10 border-l border-dotted border-[#8A8A86]" style={{ left: `${avg[k]}%` }} />}
-            {players.map((p) => {
-              const v = pct(p.id, k);
-              return (
-                <div key={p.id} className="flex items-center gap-2">
-                  <div className="relative h-[10px] flex-1 bg-[#1A1A19]">
-                    <div className="absolute inset-y-0 left-0" style={{ width: `${v ?? 0}%`, background: P_STYLE[idx(order, p.id)].fill }} />
-                  </div>
-                  <span className="w-8 text-right font-num text-[12.5px]" style={{ color: scoreColor(v, 100) }}>
-                    {v ?? "—"}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Pizzas({ metrics, players, order, pct }: { metrics: string[]; players: LabPlayer[]; order: string[]; pct: PctFn }) {
-  const S = 260;
-  const c = S / 2;
-  const R = S * 0.42;
-  const n = metrics.length;
-  const arc = (i: number, r: number) => {
-    const a0 = (Math.PI * 2 * i) / n - Math.PI / 2 + 0.02;
-    const a1 = (Math.PI * 2 * (i + 1)) / n - Math.PI / 2 - 0.02;
-    const p = (a: number) => `${c + Math.cos(a) * r},${c + Math.sin(a) * r}`;
-    return `M${c},${c} L${p(a0)} A${r},${r} 0 0 1 ${p(a1)} Z`;
-  };
-  return (
-    <div className={`mt-4 grid gap-4 ${players.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
-      {players.map((p) => (
-        <div key={p.id} className="text-center">
-          <svg viewBox={`0 0 ${S} ${S}`} className="mx-auto w-full max-w-[280px]">
-            {metrics.map((k, i) => (
-              <path key={`bg${k}`} d={arc(i, R)} fill="#161615" />
-            ))}
-            {metrics.map((k, i) => {
-              const v = pct(p.id, k);
-              return (
-                <path key={k} d={arc(i, Math.max(4, (R * (v ?? 0)) / 100))} fill={scoreColor(v, 100)} fillOpacity={0.85}>
-                  <title>{`${metricOf(k).short}: P${v ?? "—"}`}</title>
-                </path>
-              );
-            })}
-            <circle cx={c} cy={c} r={3} fill="#0C0C0C" />
-          </svg>
-          <div className="mt-1 flex items-center justify-center gap-2 text-[13.5px]">
-            <LineKey i={idx(order, p.id)} /> {p.name}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function MetricPanel({
   kind,
@@ -558,7 +520,7 @@ function MetricPanel({
               {ps.map((p) => (
                 <th key={p.id} className="py-2 text-center font-normal">
                   <span className="inline-flex items-center gap-1.5">
-                    <LineKey i={idx(order, p.id)} />
+                    <Avatar url={p.photoUrl} size={20} />
                     {last(p)}
                   </span>
                 </th>

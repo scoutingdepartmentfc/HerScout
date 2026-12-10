@@ -4,16 +4,14 @@ import { AddToWatchlistButton } from "@/components/watchlist/AddToWatchlist";
 import React, { useEffect, useState, useMemo, useDeferredValue, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
+import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
-import { Input, Select } from "@/components/ui/Input";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/Table";
 import { EmptyState, LoadingState } from "@/components/ui/StatusStates";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { Bandera } from "@/components/scouting/Bandera";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
-import { Search, SlidersHorizontal, Bookmark, Eye, X, Check, ChevronDown, TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { Search, X, Check, ChevronDown } from "lucide-react";
 import { notaClases } from "@/lib/notaColor";
 import { SCORE_BANDS, scoreColor } from "@/lib/scorePalette";
 import { ScoreModeSwitch } from "@/components/scouting/ScoreModeSwitch";
@@ -24,6 +22,29 @@ import { OptaLogo } from "@/components/scouting/OptaLogo";
 import { guessLeagueCountry, sortLeaguesByCountryAndTier } from "@/lib/leagueCountry";
 import { leagueId, leagueMatches, normLeague, parseLeagueId, playerInLeagues } from "@/lib/leagueId";
 import { LOW_SAMPLE_LABEL, lowSampleLast } from "@/lib/sampleSize";
+import { FilterPill, RangePopover, rangeLabel } from "@/components/players/FilterBar";
+import { PositionPopover, positionsLabel } from "@/components/players/PitchPositionPicker";
+import {
+  ContractPopover,
+  EMPTY_MORE,
+  LevelPopover,
+  MorePopover,
+  NationalityPopover,
+  moreActiveCount,
+  type MoreFilters,
+} from "@/components/players/FilterPopovers";
+import {
+  EMPTY_CONTRACT,
+  contractActive,
+  contractFromParam,
+  contractLabel,
+  contractToParam,
+  levelsLabel,
+  matchesContract,
+  matchesLevel,
+  matchesNationality,
+  type ContractFilter,
+} from "@/lib/playerFilters";
 import {
   PlayersResponse as PlayersResponseOf,
   PlayersWire,
@@ -63,6 +84,10 @@ interface PlayerRow {
   leagueLogoUrl?: string;
   leagueCountry?: string | null;
   leagueTier?: string | null;
+  /** v3.9 §2: league level L1–L5 (Administration › League tiers) */
+  leagueLevel?: string | null;
+  preferredFoot?: string | null;
+  recentAssists?: number | null;
   /** International club competitions she played (Champions League...) */
   competitions?: string[];
   seasonName?: string | null;
@@ -131,9 +156,9 @@ function ContractCell({ until }: { until?: string | null }) {
   const color = isAlert ? "text-[#D21F12] font-bold" : "text-[var(--text-muted)]";
   return (
     <div className="leading-tight">
-      <div className="font-mono text-xs text-slate-200">{end.toLocaleDateString("en-GB")}</div>
-      <div className={`text-[10px] font-semibold ${color}`}>
-        {days < 0 ? "Expired" : days === 0 ? "Ends today" : `${days.toLocaleString("en-GB")} days left`}
+      <div className="font-mono text-xs text-[var(--text)]">{end.toLocaleDateString("en-GB")}</div>
+      <div className={`font-mono text-[10px] uppercase ${color}`} title={days >= 0 ? `${days.toLocaleString("en-GB")} days left` : undefined}>
+        {days < 0 ? "Expired" : days < 31 ? `${days} d left` : `${Math.floor(days / 30.44)} m left`}
       </div>
     </div>
   );
@@ -411,14 +436,19 @@ function PlayersDirectoryContent() {
 
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedPositions, setSelectedPositions] = useState<string[]>([]);
-  const [positionModalOpen, setPositionModalOpen] = useState(false);
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [teamsModalOpen, setTeamsModalOpen] = useState(false);
   const [teamModalSearch, setTeamModalSearch] = useState("");
   const [leaguesModalOpen, setLeaguesModalOpen] = useState(false);
   const [leagueModalSearch, setLeagueModalSearch] = useState("");
   const [selectedLeagues, setSelectedLeagues] = useState<string[]>([]);
-  const [leagueTierFilter, setLeagueTierFilter] = useState<string>("all");
+  // v3.9 §2: Level (replaces Division / Tier), Nationality, Contract, and the "+ Filter" extras
+  const [selectedLevels, setSelectedLevels] = useState<string[]>([]);
+  const [selectedNationalities, setSelectedNationalities] = useState<string[]>([]);
+  const [contractFilter, setContractFilter] = useState<ContractFilter>(EMPTY_CONTRACT);
+  const [assistsRange, setAssistsRange] = useState<[number, number]>(EMPTY_MORE.assists);
+  const [heightRange, setHeightRange] = useState<[number, number]>(EMPTY_MORE.height);
+  const [footFilter, setFootFilter] = useState<string[]>([]);
   const [seasonFilter, setSeasonFilter] = useState("all");
   const [minRatingFilter, setMinRatingFilter] = useState<string>("all");
   // v3.9 §1C: League | World | Both (app-wide). The Min score filter works on the visible score; in Both, on the
@@ -482,6 +512,10 @@ const EDITABLE_POSITIONS = [
     setSeasonFilter(sSeason);
     const sMinR = searchParams.get("minRating") ?? getSaved("minRating") ?? "all";
     setMinRatingFilter(sMinR);
+    const splitList = (v: string | null) => (v ? v.split(",").map((x) => x.trim()).filter(Boolean) : []);
+    setSelectedLevels(splitList(searchParams.get("levels") ?? getSaved("levels")));
+    setSelectedNationalities(splitList(searchParams.get("nat") ?? getSaved("nat")));
+    setContractFilter(contractFromParam(searchParams.get("contract") ?? getSaved("contract")));
     const pMinAge = searchParams.get("minAge") || getSaved("minAge");
     const pMaxAge = searchParams.get("maxAge") || getSaved("maxAge");
     setMinAge(pMinAge ? Number(pMinAge) : 15);
@@ -614,13 +648,16 @@ const EDITABLE_POSITIONS = [
         minRating: minScope === "league" ? minRatingFilter : "all",
         minAge: minAge > 15 ? String(minAge) : "",
         maxAge: maxAge < 42 ? String(maxAge) : "",
+        levels: selectedLevels.join(","),
+        nat: selectedNationalities.join(","),
+        contract: contractToParam(contractFilter),
         sortBy,
         order: sortOrder,
       });
     }, 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, selectedPositions, selectedTeams, selectedLeagues, seasonFilter, minRatingFilter, minScope, minAge, maxAge, sortBy, sortOrder]);
+  }, [searchTerm, selectedPositions, selectedTeams, selectedLeagues, seasonFilter, minRatingFilter, minScope, minAge, maxAge, selectedLevels, selectedNationalities, contractFilter, sortBy, sortOrder]);
 
   const deferredSearch = useDeferredValue(searchTerm);
 
@@ -631,8 +668,13 @@ const EDITABLE_POSITIONS = [
 
     const s = deferredSearch.trim().toLowerCase();
     if (s) {
+      // v3.9 §2: player, club or league
       list = list.filter(
-        (p) => (p.name && p.name.toLowerCase().includes(s)) || (p.matchName && p.matchName.toLowerCase().includes(s))
+        (p) =>
+          (p.name && p.name.toLowerCase().includes(s)) ||
+          (p.matchName && p.matchName.toLowerCase().includes(s)) ||
+          (p.teamName && p.teamName.toLowerCase().includes(s)) ||
+          (p.leagueName && p.leagueName.toLowerCase().includes(s))
       );
     }
 
@@ -655,8 +697,23 @@ const EDITABLE_POSITIONS = [
       list = list.filter((p) => playerInLeagues(selectedLeagues, p.leagueName, p.leagueCountry, p.competitions));
     }
 
-    if (leagueTierFilter !== "all") {
-      list = list.filter((p) => p.leagueTier === leagueTierFilter);
+    if (selectedLevels.length > 0) list = list.filter((p) => matchesLevel(p.leagueLevel, selectedLevels));
+    if (selectedNationalities.length > 0) list = list.filter((p) => matchesNationality(p.country, selectedNationalities));
+    if (contractActive(contractFilter)) list = list.filter((p) => matchesContract(p.contractUntil, contractFilter, now));
+    if (footFilter.length > 0) list = list.filter((p) => !!p.preferredFoot && footFilter.includes(p.preferredFoot.toLowerCase()));
+    const [hLo, hHi] = heightRange;
+    if (hLo > EMPTY_MORE.height[0] || hHi < EMPTY_MORE.height[1]) {
+      list = list.filter((p) => {
+        if (!p.height) return false;
+        return (hLo <= EMPTY_MORE.height[0] || p.height >= hLo) && (hHi >= EMPTY_MORE.height[1] || p.height <= hHi);
+      });
+    }
+    const [aLo, aHi] = assistsRange;
+    if (aLo > EMPTY_MORE.assists[0] || aHi < EMPTY_MORE.assists[1]) {
+      list = list.filter((p) => {
+        const a = p.recentAssists ?? 0;
+        return a >= aLo && (aHi >= EMPTY_MORE.assists[1] || a <= aHi);
+      });
     }
 
     const minA = minAge > 15 ? minAge : null;
@@ -732,7 +789,7 @@ const EDITABLE_POSITIONS = [
       });
     }
     return sorted;
-  }, [allPlayers, deferredSearch, selectedPositions, selectedTeams, selectedLeagues, leagueTierFilter, minAge, maxAge, minRatingFilter, minScope, minValue, maxValue, minMinutes, maxMinutes, minGoals, maxGoals, sortBy, sortOrder]);
+  }, [allPlayers, deferredSearch, selectedPositions, selectedTeams, selectedLeagues, selectedLevels, selectedNationalities, contractFilter, footFilter, heightRange, assistsRange, minAge, maxAge, minRatingFilter, minScope, minValue, maxValue, minMinutes, maxMinutes, minGoals, maxGoals, sortBy, sortOrder]);
 
   // Dynamically adapt available teams based on selected leagues, and available leagues based on selected teams
   const filteredAvailableTeams = useMemo(() => {
@@ -832,9 +889,42 @@ const EDITABLE_POSITIONS = [
     }
   };
 
+  // v3.9 §2: "+ Filter" popover value (min score, goals, assists, height, foot) and its Apply
+  const moreValue: MoreFilters = {
+    minScore: minRatingFilter,
+    goals: [minGoals === "" ? 0 : Number(minGoals), maxGoals === "" ? EMPTY_MORE.goals[1] : Number(maxGoals)],
+    assists: assistsRange,
+    height: heightRange,
+    foot: footFilter,
+  };
+  const applyMore = (m: MoreFilters) => {
+    setMinRatingFilter(m.minScore);
+    setMinGoals(m.goals[0] > 0 ? String(m.goals[0]) : "");
+    setMaxGoals(m.goals[1] < EMPTY_MORE.goals[1] ? String(m.goals[1]) : "");
+    setAssistsRange(m.assists);
+    setHeightRange(m.height);
+    setFootFilter(m.foot);
+  };
+  const nationalityOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of allPlayers) if (p.country) counts.set(p.country, (counts.get(p.country) || 0) + 1);
+    return Array.from(counts, ([country, count]) => ({ country, count })).sort((a, b) => b.count - a.count);
+  }, [allPlayers]);
+  const fmtEuro = (v: number) => (v >= 1_000_000 ? `€${(v / 1_000_000).toFixed(1)}m` : `€${Math.round(v / 1000)}k`);
+  const sortLabel: Record<string, string> = {
+    nota_global: "League score",
+    nota_world: "World score",
+    market_value: "Value",
+    contract: "Contract",
+    age: "Age",
+    recent_matches: "Matches",
+    recent_minutes: "Minutes",
+    recent_goals: "Goals",
+  };
+
   const resetAllFilters = () => {
     try {
-      ["search", "position", "teams", "leagues", "season", "minRating", "minAge", "maxAge", "sortBy", "order"].forEach((k) => {
+      ["search", "position", "teams", "leagues", "season", "minRating", "minAge", "maxAge", "levels", "nat", "contract", "sortBy", "order"].forEach((k) => {
         sessionStorage.removeItem(`players_filter_${k}`);
       });
     } catch { }
@@ -842,7 +932,18 @@ const EDITABLE_POSITIONS = [
     setSelectedPositions([]);
     setSelectedTeams([]);
     setSelectedLeagues([]);
-    setLeagueTierFilter("all");
+    setSelectedLevels([]);
+    setSelectedNationalities([]);
+    setContractFilter(EMPTY_CONTRACT);
+    setAssistsRange(EMPTY_MORE.assists);
+    setHeightRange(EMPTY_MORE.height);
+    setFootFilter([]);
+    setMinValue("");
+    setMaxValue("");
+    setMinMinutes("");
+    setMaxMinutes("");
+    setMinGoals("");
+    setMaxGoals("");
     setSeasonFilter("all");
     setMinRatingFilter("all");
     setMinAge(15);
@@ -858,6 +959,9 @@ const EDITABLE_POSITIONS = [
       minRating: "all",
       minAge: "",
       maxAge: "",
+      levels: "",
+      nat: "",
+      contract: "",
       sortBy: "nota_global",
       order: "desc",
     });
@@ -867,10 +971,14 @@ const EDITABLE_POSITIONS = [
     (selectedPositions.length > 0 ? 1 : 0) +
     (selectedTeams.length > 0 ? 1 : 0) +
     (selectedLeagues.length > 0 ? 1 : 0) +
-    (leagueTierFilter !== "all" ? 1 : 0) +
+    (selectedLevels.length > 0 ? 1 : 0) +
+    (selectedNationalities.length > 0 ? 1 : 0) +
+    (contractActive(contractFilter) ? 1 : 0) +
     (seasonFilter !== "all" ? 1 : 0) +
-    (minRatingFilter !== "all" ? 1 : 0) +
     (minAge > 15 || maxAge < 42 ? 1 : 0) +
+    (minValue !== "" || maxValue !== "" ? 1 : 0) +
+    (minMinutes !== "" || maxMinutes !== "" ? 1 : 0) +
+    moreActiveCount(moreValue) +
     (searchTerm.trim() ? 1 : 0);
 
   const getScoreBadge = (score: number | null | undefined, isGeneral: boolean = false) => {
@@ -939,416 +1047,188 @@ const EDITABLE_POSITIONS = [
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[215px_minmax(0,1fr)] gap-4 items-start">
-        {/* Filters Sidebar */}
-        <Card className="bg-[var(--bg)] border-0 border-r border-[var(--rule)] rounded-none shadow-none relative z-30 overflow-visible lg:sticky lg:top-0">
-          <CardContent className="p-0 pr-5 space-y-4 overflow-visible">
-            <div className="flex items-center justify-between pb-1">
-              <div className="flex items-center gap-2 text-[var(--text)]">
-                <span className="font-display text-[24px] font-extrabold lowercase tracking-wide">filters</span>
-                {activeFiltersCount > 0 && (
-                  <span className="px-1.5 py-0.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[11px] font-bold">
-                    {activeFiltersCount}
-                  </span>
-                )}
-              </div>
-              {activeFiltersCount > 0 && (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="font-mono text-[11px] uppercase underline underline-offset-4 text-[var(--text-muted)] hover:text-[var(--text)]"
-                >
-                  Reset
-                </button>
-              )}
-            </div>
-
-            {/* Search Input */}
-            <div>
-              <label className="text-[10px] font-semibold text-slate-300 uppercase tracking-wider block mb-1">
-                Player
-              </label>
-              <Input
-                placeholder="Search player name..."
-                leftIcon={<Search className="w-4 h-4 text-muted-foreground" />}
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="bg-navy-950 h-9 text-xs"
-              />
-            </div>
-
-            {/* Position Filter (Campograma modal) */}
-            <div>
-              <label className="text-[10px] font-semibold text-slate-300 uppercase tracking-wider block mb-1">
-                Position
-              </label>
-              <button
-                type="button"
-                onClick={() => setPositionModalOpen(true)}
-                className="w-full h-9 px-3 rounded-lg bg-navy-950/70 border border-border/80 hover:border-primary/60 text-left text-xs text-slate-200 flex items-center justify-between gap-2 transition-colors"
-              >
-                <span className="truncate">
-                  {selectedPositions.length === 0
-                    ? "All Positions (GK, DEF, MID, ATT)"
-                    : selectedPositions.length === 1
-                      ? getPositionBadge(selectedPositions[0]).fullEn
-                      : `${selectedPositions.length} positions selected`}
-                </span>
-                <span className="text-[10px] text-emerald-400 font-semibold shrink-0">
-                  Pitch
-                </span>
+      <div className="space-y-4">
+        {/* v3.9 §2: filter bar above the list (the left panel is gone) */}
+        <div className="relative z-30 flex flex-wrap items-center gap-2 px-3 py-2.5 min-h-[58px] border border-[var(--rule)] bg-[var(--panel)]">
+          <div className="flex items-center gap-2 h-[36px] w-[300px] max-w-full px-2.5 border border-[var(--rule-strong)] rounded-[2px] focus-within:border-[#5A5A57]">
+            <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+            <input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search player, club or league…"
+              aria-label="Search player, club or league"
+              className="w-full bg-transparent text-[13.5px] text-[var(--text)] placeholder:text-[var(--text-muted)] outline-none"
+            />
+            {searchTerm && (
+              <button type="button" onClick={() => setSearchTerm("")} aria-label="Clear search" className="text-[var(--text-muted)] hover:text-[var(--text)]">
+                <X className="w-3.5 h-3.5" />
               </button>
-            </div>
-
-            {/* Advanced Filters */}
-            {(
-              <div className="space-y-4">
-
-                {/* Competition / League (Modal with cards, same style as Clubs / Teams) */}
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-300 uppercase tracking-wider block mb-1">
-                    Leagues / Competitions
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => { setLeagueModalSearch(""); setLeaguesModalOpen(true); }}
-                    className="w-full h-9 px-3 rounded-lg bg-navy-950/70 border border-border/80 hover:border-primary/60 text-left text-xs text-slate-200 flex items-center justify-between gap-2 transition-colors"
-                  >
-                    <span className="truncate">
-                      {selectedLeagues.length === 0
-                        ? "All leagues"
-                        : selectedLeagues.length === 1
-                          ? (filteredAvailableLeagues.find((l) => l.id === selectedLeagues[0])?.name || selectedLeagues[0])
-                          : `${selectedLeagues.length} leagues selected`}
-                    </span>
-                    <span className="text-[10px] text-slate-400 shrink-0">
-                      {filteredAvailableLeagues.length}
-                    </span>
-                  </button>
-                </div>
-
-                {/* League Tier / Division */}
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-300 uppercase tracking-wider block mb-1">
-                    Division / Tier
-                  </label>
-                  <Select
-                    value={leagueTierFilter}
-                    onChange={(e) => setLeagueTierFilter(e.target.value)}
-                    className="bg-navy-950/90 border-white/10 h-9 text-xs rounded-lg"
-                  >
-                    <option value="all">All Divisions</option>
-                    <option value="1st">1st Division</option>
-                    <option value="2nd">2nd Division</option>
-                    <option value="intl">International only</option>
-                  </Select>
-                </div>
-
-                {/* Club / Team (Modal with large badges) */}
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-300 uppercase tracking-wider block mb-1">
-                    Clubs / Teams
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => { setTeamModalSearch(""); setTeamsModalOpen(true); }}
-                    className="w-full h-9 px-3 rounded-lg bg-navy-950/70 border border-border/80 hover:border-primary/60 text-left text-xs text-slate-200 flex items-center justify-between gap-2 transition-colors"
-                  >
-                    <span className="truncate">
-                      {selectedTeams.length === 0
-                        ? "All teams"
-                        : selectedTeams.length === 1
-                          ? selectedTeams[0]
-                          : `${selectedTeams.length} teams selected`}
-                    </span>
-                    <span className="text-[10px] text-slate-400 shrink-0">
-                      {filteredAvailableTeams.length}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Rating Threshold (Min OVR) */}
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-300 uppercase tracking-wider block mb-1">
-                    Min Rating (OVR{scoreMode === "world" ? " · World" : scoreMode === "league" ? " · League" : ""})
-                  </label>
-                  {scoreMode === "both" && (
-                    <div className="mb-1 inline-flex border border-[var(--rule-strong)] rounded-[2px] p-0.5">
-                      {(["league", "world"] as const).map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => setMinRatingScope(m)}
-                          className={`px-1.5 py-0.5 font-mono text-[9.5px] uppercase rounded-[1px] ${minRatingScope === m ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "text-[var(--text-muted)]"}`}
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <Select
-                    value={minRatingFilter}
-                    onChange={(e) => setMinRatingFilter(e.target.value)}
-                    className="bg-navy-950/90 border-white/10 h-9 text-xs rounded-lg"
-                  >
-                    <option value="all">All Ratings (0+)</option>
-                    <option value="85">⭐ Elite 85+ OVR</option>
-                    <option value="80">Top 80+ OVR</option>
-                    <option value="75">75+ OVR</option>
-                    <option value="70">70+ OVR</option>
-                    <option value="60">60+ OVR</option>
-                  </Select>
-                </div>
-
-                {/* Age Range Slider */}
-                <div className="space-y-1.5 bg-navy-950/60 p-2 rounded-lg border border-white/10">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-300 uppercase tracking-wider text-[10px]">
-                      Age Range
-                    </span>
-                    <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono font-bold border border-[var(--rule-strong)]">
-                        ≥ {minAge}
-                      </span>
-                      <span className="text-slate-500">–</span>
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono font-bold border border-[var(--rule-strong)]">
-                        ≤ {maxAge}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Modern Dual-Thumb Range Track */}
-                  <div className="relative flex items-center h-6 select-none">
-                    {/* Background Track */}
-                    <div className="absolute w-full h-1.5 bg-slate-800 rounded-full overflow-hidden pointer-events-none">
-                      <div
-                        className="h-full bg-[var(--paper)] rounded-full"
-                        style={{
-                          left: `${((minAge - 15) / (42 - 15)) * 100}%`,
-                          width: `${((maxAge - minAge) / (42 - 15)) * 100}%`,
-                          position: "absolute",
-                        }}
-                      />
-                    </div>
-                    {/* Slider Min (Menor) */}
-                    <input
-                      type="range"
-                      min={15}
-                      max={42}
-                      value={minAge}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (v <= maxAge) setMinAge(v);
-                      }}
-                      className="range-slider-thumb absolute w-full h-1.5 appearance-none bg-transparent pointer-events-none accent-emerald-400"
-                      style={{ zIndex: minAge > 35 ? 20 : 10 }}
-                    />
-                    {/* Slider Max (Mayor) */}
-                    <input
-                      type="range"
-                      min={15}
-                      max={42}
-                      value={maxAge}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (v >= minAge) setMaxAge(v);
-                      }}
-                      className="range-slider-thumb absolute w-full h-1.5 appearance-none bg-transparent pointer-events-none accent-teal-400"
-                      style={{ zIndex: 15 }}
-                    />
-                  </div>
-                </div>
-
-                {/* Market Value Range */}
-                <div className="space-y-2 rounded-lg border border-border/80 bg-navy-950/60 p-3">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Market Value
-                    </label>
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono">
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
-                        ≥ €{Math.round((Number(minValue || 0)) / 1000)}k
-                      </span>
-                      <span className="text-muted-foreground">–</span>
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
-                        ≤ €{Math.round((Number(maxValue || 2000000)) / 1000)}k
-                      </span>
-                    </div>
-                  </div>
-                  <div className="relative h-6 flex items-center">
-                    <div className="w-full h-1.5 bg-navy-900 rounded-full overflow-hidden relative">
-                      <div
-                        className="h-full bg-[var(--paper)]"
-                        style={{
-                          left: `${(Number(minValue || 0) / 2000000) * 100}%`,
-                          right: `${100 - (Number(maxValue || 2000000) / 2000000) * 100}%`,
-                          position: "absolute",
-                        }}
-                      />
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={2000000}
-                      step={50000}
-                      value={Number(minValue || 0)}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (v <= Number(maxValue || 2000000)) setMinValue(v === 0 ? "" : String(v));
-                      }}
-                      className="range-slider-thumb absolute w-full h-1.5 appearance-none bg-transparent pointer-events-none accent-emerald-400"
-                      style={{ zIndex: Number(minValue || 0) > 1500000 ? 20 : 10 }}
-                    />
-                    <input
-                      type="range"
-                      min={0}
-                      max={2000000}
-                      step={50000}
-                      value={Number(maxValue || 2000000)}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (v >= Number(minValue || 0)) setMaxValue(v === 2000000 ? "" : String(v));
-                      }}
-                      className="range-slider-thumb absolute w-full h-1.5 appearance-none bg-transparent pointer-events-none accent-teal-400"
-                      style={{ zIndex: 15 }}
-                    />
-                  </div>
-                </div>
-
-                {/* Minutes Played Range */}
-                <div className="space-y-2 rounded-lg border border-border/80 bg-navy-950/60 p-3">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Minutes Played
-                    </label>
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono">
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
-                        ≥ {minMinutes || 0}&apos;
-                      </span>
-                      <span className="text-muted-foreground">–</span>
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
-                        ≤ {maxMinutes || 3500}&apos;
-                      </span>
-                    </div>
-                  </div>
-                  <div className="relative h-6 flex items-center">
-                    <div className="w-full h-1.5 bg-navy-900 rounded-full overflow-hidden relative">
-                      <div
-                        className="h-full bg-[var(--paper)]"
-                        style={{
-                          left: `${(Number(minMinutes || 0) / 3500) * 100}%`,
-                          right: `${100 - (Number(maxMinutes || 3500) / 3500) * 100}%`,
-                          position: "absolute",
-                        }}
-                      />
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={3500}
-                      step={90}
-                      value={Number(minMinutes || 0)}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (v <= Number(maxMinutes || 3500)) setMinMinutes(v === 0 ? "" : String(v));
-                      }}
-                      className="range-slider-thumb absolute w-full h-1.5 appearance-none bg-transparent pointer-events-none accent-emerald-400"
-                      style={{ zIndex: Number(minMinutes || 0) > 2500 ? 20 : 10 }}
-                    />
-                    <input
-                      type="range"
-                      min={0}
-                      max={3500}
-                      step={90}
-                      value={Number(maxMinutes || 3500)}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (v >= Number(minMinutes || 0)) setMaxMinutes(v === 3500 ? "" : String(v));
-                      }}
-                      className="range-slider-thumb absolute w-full h-1.5 appearance-none bg-transparent pointer-events-none accent-teal-400"
-                      style={{ zIndex: 15 }}
-                    />
-                  </div>
-                </div>
-
-                {/* Goals Range */}
-                <div className="space-y-2 rounded-lg border border-border/80 bg-navy-950/60 p-3">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Goals
-                    </label>
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono">
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
-                        ≥ {minGoals || 0}
-                      </span>
-                      <span className="text-muted-foreground">–</span>
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-transparent text-[var(--text)] font-mono border border-[var(--rule-strong)]">
-                        ≤ {maxGoals || 40}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="relative h-6 flex items-center">
-                    <div className="w-full h-1.5 bg-navy-900 rounded-full overflow-hidden relative">
-                      <div
-                        className="h-full bg-[var(--paper)]"
-                        style={{
-                          left: `${(Number(minGoals || 0) / 40) * 100}%`,
-                          right: `${100 - (Number(maxGoals || 40) / 40) * 100}%`,
-                          position: "absolute",
-                        }}
-                      />
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={40}
-                      step={1}
-                      value={Number(minGoals || 0)}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (v <= Number(maxGoals || 40)) setMinGoals(v === 0 ? "" : String(v));
-                      }}
-                      className="range-slider-thumb absolute w-full h-1.5 appearance-none bg-transparent pointer-events-none accent-emerald-400"
-                      style={{ zIndex: Number(minGoals || 0) > 30 ? 20 : 10 }}
-                    />
-                    <input
-                      type="range"
-                      min={0}
-                      max={40}
-                      step={1}
-                      value={Number(maxGoals || 40)}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (v >= Number(minGoals || 0)) setMaxGoals(v === 40 ? "" : String(v));
-                      }}
-                      className="range-slider-thumb absolute w-full h-1.5 appearance-none bg-transparent pointer-events-none accent-teal-400"
-                      style={{ zIndex: 15 }}
-                    />
-                  </div>
-                </div>
-              </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+          <FilterPill
+            label="Position"
+            value={positionsLabel(selectedPositions)}
+            active={selectedPositions.length > 0}
+            popoverWidth={360}
+            popover={(close) => <PositionPopover value={selectedPositions} onApply={setSelectedPositions} close={close} />}
+          />
+          <FilterPill
+            label="Level"
+            value={levelsLabel(selectedLevels)}
+            active={selectedLevels.length > 0}
+            popoverWidth={260}
+            popover={(close) => <LevelPopover value={selectedLevels} onApply={setSelectedLevels} close={close} />}
+          />
+          <FilterPill
+            label="League"
+            value={
+              selectedLeagues.length === 0
+                ? "All"
+                : selectedLeagues.length === 1
+                  ? filteredAvailableLeagues.find((l) => l.id === selectedLeagues[0])?.name || selectedLeagues[0]
+                  : `${selectedLeagues.length} leagues`
+            }
+            active={selectedLeagues.length > 0}
+            onClick={() => { setLeagueModalSearch(""); setLeaguesModalOpen(true); }}
+          />
+          <FilterPill
+            label="Club"
+            value={selectedTeams.length === 0 ? "Any" : selectedTeams.length === 1 ? selectedTeams[0] : `${selectedTeams.length} clubs`}
+            active={selectedTeams.length > 0}
+            onClick={() => { setTeamModalSearch(""); setTeamsModalOpen(true); }}
+          />
+          <FilterPill
+            label="Nationality"
+            value={
+              selectedNationalities.length === 0 ? (
+                "Any"
+              ) : selectedNationalities.length === 1 ? (
+                <>
+                  <Bandera country={selectedNationalities[0]} size="xs" className="shrink-0" />
+                  {selectedNationalities[0]}
+                </>
+              ) : (
+                `${selectedNationalities.length} countries`
+              )
+            }
+            active={selectedNationalities.length > 0}
+            popoverWidth={300}
+            popover={(close) => (
+              <NationalityPopover options={nationalityOptions} value={selectedNationalities} onApply={setSelectedNationalities} close={close} />
+            )}
+          />
+          <FilterPill
+            label="Contract"
+            value={contractLabel(contractFilter)}
+            active={contractActive(contractFilter)}
+            popoverWidth={330}
+            popover={(close) => <ContractPopover value={contractFilter} onApply={setContractFilter} close={close} />}
+          />
+          <FilterPill
+            label="Age"
+            value={rangeLabel(minAge, maxAge, 15, 42)}
+            active={minAge > 15 || maxAge < 42}
+            popoverWidth={300}
+            popover={(close) => (
+              <RangePopover
+                title="Age"
+                min={15}
+                max={42}
+                lo={minAge}
+                hi={maxAge}
+                close={close}
+                onApply={(lo, hi) => {
+                  setMinAge(lo);
+                  setMaxAge(hi);
+                }}
+              />
+            )}
+          />
+          <FilterPill
+            label="Value"
+            value={rangeLabel(Number(minValue || 0), maxValue === "" ? 2_000_000 : Number(maxValue), 0, 2_000_000, fmtEuro, "Any")}
+            active={minValue !== "" || maxValue !== ""}
+            popoverWidth={300}
+            popover={(close) => (
+              <RangePopover
+                title="Market value"
+                min={0}
+                max={2_000_000}
+                step={50_000}
+                lo={Number(minValue || 0)}
+                hi={maxValue === "" ? 2_000_000 : Number(maxValue)}
+                format={fmtEuro}
+                close={close}
+                onApply={(lo, hi) => {
+                  setMinValue(lo > 0 ? String(lo) : "");
+                  setMaxValue(hi < 2_000_000 ? String(hi) : "");
+                }}
+              />
+            )}
+          />
+          <FilterPill
+            label="Min."
+            value={rangeLabel(Number(minMinutes || 0), maxMinutes === "" ? 3500 : Number(maxMinutes), 0, 3500, (v) => `${v}'`, "Any")}
+            active={minMinutes !== "" || maxMinutes !== ""}
+            popoverWidth={300}
+            popover={(close) => (
+              <RangePopover
+                title="Minutes played · last season"
+                min={0}
+                max={3500}
+                step={90}
+                lo={Number(minMinutes || 0)}
+                hi={maxMinutes === "" ? 3500 : Number(maxMinutes)}
+                format={(v) => `${v}'`}
+                close={close}
+                onApply={(lo, hi) => {
+                  setMinMinutes(lo > 0 ? String(lo) : "");
+                  setMaxMinutes(hi < 3500 ? String(hi) : "");
+                }}
+              />
+            )}
+          />
+          <FilterPill
+            dashed={moreActiveCount(moreValue) === 0}
+            value={moreActiveCount(moreValue) === 0 ? "+ Filter" : `+ Filter · ${moreActiveCount(moreValue)}`}
+            active={moreActiveCount(moreValue) > 0}
+            popoverWidth={340}
+            popover={(close) => (
+              <MorePopover
+                value={moreValue}
+                onApply={applyMore}
+                close={close}
+                scoreScope={{ value: minScope, fixed: scoreMode !== "both" }}
+                onScoreScope={setMinRatingScope}
+              />
+            )}
+          />
+          <button
+            type="button"
+            onClick={resetAllFilters}
+            disabled={activeFiltersCount === 0}
+            className="ml-auto font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 disabled:hover:text-[var(--text-muted)]"
+          >
+            Reset{activeFiltersCount > 0 ? ` · ${activeFiltersCount}` : ""}
+          </button>
+        </div>
 
         {/* Data Table */}
         <div className="min-w-0">
-          <Card className="bg-[#070c18] border-border/80 shadow-2xl overflow-hidden relative z-10">
-            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-3 px-4 border-b border-border/40">
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-sm font-bold text-white">Player Registry Results</CardTitle>
-                <Badge variant="secondary" size="sm">
-                  {players.length} profiles
-                </Badge>
-              </div>
-              <span className="text-[11px] text-muted-foreground hidden sm:inline">
-                Normalized 0–100 Rating vs. League Average
+          <Card className="bg-[var(--panel)] border border-[var(--rule)] rounded-none shadow-none overflow-hidden relative z-10">
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--rule)]">
+              <span className="font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text)]">Results</span>
+              <span className="font-mono text-[11px] uppercase px-2 py-0.5 border border-[var(--rule-strong)] text-[var(--text-muted)] tabular-nums">
+                {players.length.toLocaleString("en-GB")} of {allPlayers.length.toLocaleString("en-GB")}
               </span>
-            </CardHeader>
+              <span className="ml-auto font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
+                Sorted by {sortLabel[sortBy] || "score"} {sortOrder === "desc" ? "↓" : "↑"}
+              </span>
+            </div>
 
             {/* Selected Assigned Filters Bar (Badges con Escudos y Banderas) */}
             {(selectedTeams.length > 0 || selectedLeagues.length > 0) && (
-              <div className="px-4 py-2 border-b border-white/10 bg-navy-950/70 flex flex-wrap items-center gap-2 text-xs">
+              <div className="px-4 py-2 border-b border-[var(--rule)] flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-[11px] font-semibold text-muted-foreground">Active filters:</span>
 
                 {/* Assigned Teams Pills */}
@@ -1505,10 +1385,10 @@ const EDITABLE_POSITIONS = [
                       const posCode = getPositionBadge(player.position).code;
                       const initial = (player.matchName || player.name || "?").slice(0, 1).toUpperCase();
                       return (
-                      <TableRow key={player.id} className="group h-[58px] hover:bg-[var(--hi)]/60 transition-colors">
+                      <TableRow key={player.id} className="group h-[60px] hover:bg-[var(--hi)]/60 transition-colors">
                         <TableCell className="py-2 pl-2 pr-2">
                           <Link href={`/players/${player.id}`} className="flex items-center gap-3 group">
-                            <div className="relative w-[52px] h-[52px] -my-1.5 rounded-full bg-[var(--panel)] border border-[#3A3A38] flex items-center justify-center overflow-hidden shrink-0">
+                            <div className="relative w-[42px] h-[42px] rounded-full bg-[var(--panel)] border border-[#3A3A38] flex items-center justify-center overflow-hidden shrink-0">
                               {player.photoUrl ? (
                                 <img
                                   src={player.photoUrl}
@@ -1601,20 +1481,28 @@ const EDITABLE_POSITIONS = [
                         </TableCell>
 
                         <TableCell className="whitespace-nowrap">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2.5">
                             <EscudoEquipo
                               teamId={player.teamId}
                               badgeUrl={player.badgeUrl}
                               name={player.teamName}
-                              size={20}
+                              size={34}
                             />
                             <div className="min-w-0">
-                              <div className="text-[12px] text-[var(--text)] font-medium whitespace-nowrap truncate max-w-[125px]">
+                              <div className="text-[13px] text-[var(--text)] font-medium whitespace-nowrap truncate max-w-[150px]">
                                 {player.teamName}
                               </div>
                               {player.leagueName && (
-                                <div className="flex items-center gap-1 font-mono text-[9.5px] uppercase text-[var(--text-muted)] mt-0.5">
-                                  <span className="whitespace-nowrap truncate max-w-[105px]">{player.leagueName}</span>
+                                <div className="flex items-center gap-1 font-mono text-[10.5px] uppercase text-[var(--text-muted)] mt-0.5">
+                                  <span className="whitespace-nowrap truncate max-w-[120px]">{player.leagueName}</span>
+                                  {player.leagueLevel && (
+                                    <span
+                                      className="shrink-0 px-[5px] py-px border border-[#5A5A57] rounded-[2px] text-[9.5px] font-bold text-[var(--text)]"
+                                      title={`League level ${player.leagueLevel}`}
+                                    >
+                                      {player.leagueLevel}
+                                    </span>
+                                  )}
                                   {(player.leagueCountry || guessLeagueCountry(player.leagueName)) && (
                                     <Bandera country={player.leagueCountry || guessLeagueCountry(player.leagueName)} size="xs" className="shrink-0 ml-0.5" />
                                   )}
@@ -1699,125 +1587,6 @@ const EDITABLE_POSITIONS = [
           </Card>
         </div>
       </div>
-      {positionModalOpen && (
-        <div
-          className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 pb-4 px-4"
-          onClick={() => setPositionModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-border/80 bg-[#0b1222] shadow-2xl flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-4 border-b border-border/60 flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-white">Select Positions</h3>
-                <p className="text-xs text-slate-400">
-                  {selectedPositions.length === 0
-                    ? "All positions active · Click nodes on pitch"
-                    : `${selectedPositions.length} selected`}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {selectedPositions.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSelectedPositions([])}
-                    className="text-xs text-slate-300 hover:text-white"
-                  >
-                    Clear
-                  </Button>
-                )}
-                <Button size="sm" onClick={() => setPositionModalOpen(false)}>
-                  Done
-                </Button>
-              </div>
-            </div>
-
-            <div className="p-4 space-y-3">
-              {/* Quick tactical family presets */}
-              <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                {[
-                  { label: "DEF", ids: ["Lateral Derecho", "Central Derecho", "Central Izquierdo", "Lateral Izquierdo"] },
-                  { label: "MID", ids: ["Mediocentro Defensivo", "Mediocentro", "Mediapunta"] },
-                  { label: "ATT", ids: ["Extremo Derecho", "Extremo Izquierdo", "Delantero"] },
-                ].map((grp) => {
-                  const allOn = grp.ids.every((id) => selectedPositions.includes(id));
-                  return (
-                    <button
-                      key={grp.label}
-                      type="button"
-                      onClick={() =>
-                        setSelectedPositions((prev) =>
-                          allOn
-                            ? prev.filter((id) => !grp.ids.includes(id))
-                            : Array.from(new Set([...prev, ...grp.ids]))
-                        )
-                      }
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-colors ${allOn
-                          ? "bg-emerald-500/20 border-emerald-400 text-emerald-300"
-                          : "bg-navy-950/70 border-white/10 text-slate-300 hover:border-white/30"
-                        }`}
-                    >
-                      {grp.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Interactive vertical pitch */}
-              <div className="relative w-full aspect-[3/4] max-h-[430px] mx-auto rounded-xl border border-emerald-500/30 bg-gradient-to-b from-emerald-950/60 via-emerald-900/35 to-emerald-950/60 overflow-hidden select-none">
-                <svg viewBox="0 0 300 400" className="absolute inset-0 w-full h-full pointer-events-none opacity-35">
-                  <rect x="12" y="12" width="276" height="376" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                  <line x1="12" y1="200" x2="288" y2="200" stroke="#6ee7b7" strokeWidth="1.5" />
-                  <circle cx="150" cy="200" r="38" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                  <circle cx="150" cy="200" r="2.5" fill="#6ee7b7" />
-                  <rect x="70" y="12" width="160" height="58" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                  <rect x="108" y="12" width="84" height="22" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                  <rect x="70" y="330" width="160" height="58" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                  <rect x="108" y="366" width="84" height="22" fill="none" stroke="#6ee7b7" strokeWidth="1.5" />
-                </svg>
-
-                {[
-                  { id: "Delantero", short: "ST", x: 50, y: 14 },
-                  { id: "Extremo Izquierdo", short: "LW", x: 20, y: 24 },
-                  { id: "Extremo Derecho", short: "RW", x: 80, y: 24 },
-                  { id: "Mediapunta", short: "CAM", x: 50, y: 36 },
-                  { id: "Mediocentro", short: "CM", x: 50, y: 52 },
-                  { id: "Mediocentro Defensivo", short: "CDM", x: 50, y: 66 },
-                  { id: "Lateral Izquierdo", short: "LB", x: 16, y: 76 },
-                  { id: "Central Izquierdo", short: "LCB", x: 38, y: 79 },
-                  { id: "Central Derecho", short: "RCB", x: 62, y: 79 },
-                  { id: "Lateral Derecho", short: "RB", x: 84, y: 76 },
-                  { id: "Portero", short: "GK", x: 50, y: 92 },
-                ].map((pos) => {
-                  const active = selectedPositions.includes(pos.id);
-                  return (
-                    <button
-                      key={pos.id}
-                      type="button"
-                      title={getPositionBadge(pos.id).fullEn}
-                      onClick={() =>
-                        setSelectedPositions((prev) =>
-                          prev.includes(pos.id) ? prev.filter((x) => x !== pos.id) : [...prev, pos.id]
-                        )
-                      }
-                      style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-                      className={`-translate-x-1/2 -translate-y-1/2 absolute w-11 h-11 rounded-full border-2 font-bold text-xs flex items-center justify-center transition-all ${active
-                          ? "bg-emerald-500 text-navy-950 border-white shadow-[0_0_16px_rgba(16,185,129,0.75)] scale-110"
-                          : "bg-navy-950/85 text-slate-200 border-emerald-400/40 hover:border-emerald-300 hover:scale-105"
-                        }`}
-                    >
-                      {pos.short}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {leaguesModalOpen && (
         <div
           className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 pb-4 px-4"

@@ -11,7 +11,7 @@ import { supabaseAdmin } from "@/lib/supabase";
  *    la hora y vale solo un listado construido con datos leídos después de esa hora.
  */
 const BUCKET = "app-cache";
-const DIR = "players";
+const DIR = "players-v39"; // v3.9: League/World scores + leagueLevel (older snapshots ignored)
 const MARKER = `${DIR}/_invalidated.json`;
 export const SNAPSHOT_MAX_AGE_MS = 26 * 60 * 60 * 1000;
 

@@ -26,12 +26,13 @@ const CON_FICHA = "sd_id.not.is.null,cz_id.not.is.null";
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes cache
 const TREND_FROM_DATE = "2026-08-01";
 const PAGE = 1000;
+const LEVEL_RE = /^L[1-5]$/;
 // Formato compacto: textos que se repiten entre jugadoras (van una vez en un diccionario) y campos sin uso en /players
 const COMPACT_DICT_KEYS = [
   "country", "position", "grupoDemarcacion", "perfil", "recentSeason", "teamId", "teamName", "badgeUrl",
-  "leagueName", "leagueLogoUrl", "leagueCountry", "leagueTier", "seasonName", "trend",
+  "leagueName", "leagueLogoUrl", "leagueCountry", "leagueTier", "leagueLevel", "seasonName", "trend", "preferredFoot",
 ];
-const COMPACT_OMIT = ["preferredFoot", "isSdClub", "isCurrentSeasonPlayer", "hasRatings", "contractDays"];
+const COMPACT_OMIT = ["isSdClub", "isCurrentSeasonPlayer", "hasRatings", "contractDays"];
 // La primera construcción del listado (sin listado guardado) tarda ~15 s
 export const maxDuration = 60;
 
@@ -40,6 +41,10 @@ type BaseData = {
   leagueCountryByCode: Map<string, string>;
   leagueCountryByName: Map<string, string>;
   leagueLevelByCode: Map<string, string>;
+  // v3.9 §2: league level L1–L5 (competitions.tier, set in Administration): by Soccerdonna league code (through
+  // sd_leagues.opta_competition_id), else by lower-case league name
+  levelBySdCode: Map<string, string>;
+  levelByLeagueName: Map<string, string>;
   trendByPlayer: Map<string, "up" | "neutral" | "down">;
   last5ByPlayer: Map<string, number[]>;
   // Every player (stats or not): the ones without season stats are listed without ratings
@@ -189,6 +194,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
         matches_played,
         minutes_played,
         goals_p90,
+        assists_p90,
         starter_pct,
         nota_global,
         ovr_league,
@@ -261,15 +267,28 @@ async function loadBaseData(db: any): Promise<BaseData> {
     const recentTeamsP = allPlayersP.then((ps) =>
       fetchRecentTeams(db, ps.filter((p: any) => !p.fm_team_name && !p.teams).map((p: any) => p.id))
     );
-    const [rows, sdLRes, trendsRes, allPlayers, teamsRes, recentTeamByPlayer] = await Promise.all([
+    const [rows, sdLRes, trendsRes, allPlayers, teamsRes, recentTeamByPlayer, compLevelsRes] = await Promise.all([
       fetchSeasonStatsRows(db, STATS_SELECT, onlyWithFicha),
       db.from("sd_leagues").select("code, name, country, level, logo_url, opta_competition_id, enabled"),
       fetchTrends(db).catch(() => ({ trendByPlayer: new Map(), last5ByPlayer: new Map() })),
       allPlayersP,
       db.from("teams").select("id, name, badge_url, league_name, sd_league_code, sd_team_id"),
       recentTeamsP,
+      db.from("competitions").select("id, name, tier"),
     ]);
     const { trendByPlayer, last5ByPlayer } = trendsRes;
+    const levelByLeagueName = new Map<string, string>();
+    const levelByCompId = new Map<string, string>();
+    for (const c of (compLevelsRes as any)?.data || []) {
+      if (!LEVEL_RE.test(c.tier || "")) continue;
+      levelByCompId.set(c.id, c.tier);
+      if (c.name) levelByLeagueName.set(String(c.name).toLowerCase(), c.tier);
+    }
+    const levelBySdCode = new Map<string, string>();
+    for (const l of sdLRes?.data || []) {
+      const lvl = l.code && l.opta_competition_id ? levelByCompId.get(l.opta_competition_id) : null;
+      if (lvl) levelBySdCode.set(l.code, lvl);
+    }
 
     const leagueCountryByCode = new Map<string, string>();
     const leagueCountryByName = new Map<string, string>();
@@ -309,7 +328,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
         optaCompetitionId: l.opta_competition_id || null,
       }));
 
-    const data: BaseData = { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues };
+    const data: BaseData = { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, levelBySdCode, levelByLeagueName, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues };
     baseCache = { timestamp: Date.now(), readStartedAt, data };
     processedCache.clear();
     return data;
@@ -324,7 +343,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
 
 /** Listado completo de una temporada ("all" = todas) con sus filtros: solo depende de los datos base. */
 function processSeason(base: BaseData, season: string): ProcessedSeason {
-  const { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues } = base;
+  const { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, levelBySdCode, levelByLeagueName, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues } = base;
 
   const NON_DOMESTIC_LEVELS = new Set([
     "International club cup",
@@ -512,6 +531,10 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
           (n: number, r: any) => n + Math.round(((Number(r.goals_p90) || 0) * (Number(r.minutes_played) || 0)) / 90),
           0
         ),
+        recentAssists: recentRows.reduce(
+          (n: number, r: any) => n + Math.round(((Number(r.assists_p90) || 0) * (Number(r.minutes_played) || 0)) / 90),
+          0
+        ),
         teamId: p.teams?.id || fallbackTeam?.id,
         teamName,
         isSdClub: !!(p.fm_team_name || linkedSdClub),
@@ -521,6 +544,13 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         leagueCountry,
         isCurrentSeasonPlayer,
         leagueTier,
+        leagueLevel:
+          (p.sd_league_code ? levelBySdCode.get(p.sd_league_code) : null) ||
+          (leagueName && leagueName === latestRow.competitions?.name && LEVEL_RE.test(latestRow.competitions?.tier || "")
+            ? latestRow.competitions.tier
+            : null) ||
+          (leagueName ? levelByLeagueName.get(leagueName.toLowerCase()) : null) ||
+          null,
         leagueCoef: latestRow.competitions ? coefFor(latestRow.competitions) : null,
         seasonName: season !== "all" ? season : playerRows.length > 1 ? `All seasons (${playerRows.length})` : playerRows[0]?.seasons?.name || null,
         competitions,
@@ -582,6 +612,7 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
       recentMatches: null,
       recentMinutes: null,
       recentGoals: null,
+      recentAssists: null,
       teamId: p.teams?.id,
       teamName,
       isSdClub: !!(p.fm_team_name || linkedSdClub),
@@ -597,6 +628,10 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         if (lvl.includes("2nd") || lvl.includes("second") || subPrio === 3) return "2nd";
         return "other";
       })(),
+      leagueLevel:
+        (p.sd_league_code ? levelBySdCode.get(p.sd_league_code) : null) ||
+        (leagueName ? levelByLeagueName.get(leagueName.toLowerCase()) : null) ||
+        null,
       seasonName: null,
       competitions: [],
       isAccumulated: false,

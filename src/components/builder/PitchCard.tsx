@@ -44,6 +44,8 @@ export interface CardDisplayOptions {
   showCrest?: boolean;
   showClub?: boolean;
   showAge?: boolean;
+  /** v3.9 §7: nationality flag */
+  showFlag?: boolean;
   lightMode?: boolean;
 }
 
@@ -55,6 +57,7 @@ export const DEFAULT_CARD_DISPLAY: Required<CardDisplayOptions> = {
   showCrest: true,
   showClub: true,
   showAge: true,
+  showFlag: true,
   lightMode: false,
 };
 
@@ -169,9 +172,7 @@ export const PitchCard: React.FC<PitchCardProps> = ({
           transformOrigin: "top left",
         }}
       >
-        {/* Franja de nota: el único color de la carta comunica la valoración */}
-        <div className="absolute inset-x-0 top-0 h-[3px] z-20" style={{ background: ovrColor }} />
-
+        {/* v3.9 §7: no colour lines or bars: the number carries the colour */}
         {opts.photoOnly ? (
           <div className={`relative flex-1 min-h-0 overflow-hidden ${isLight ? "bg-[#E4E2DC]" : "bg-[#1B1B1A]"}`}>
             {player.photoUrl ? (
@@ -205,11 +206,6 @@ export const PitchCard: React.FC<PitchCardProps> = ({
                       <PlayerSilhouette className={`w-14 h-14 ${isLight ? "text-[#9A9890]" : "text-[var(--text-dim)]"}`} />
                     </div>
                   )}
-                  {/* Halo del color de la nota */}
-                  <div
-                    className="absolute inset-0 pointer-events-none"
-                    style={{ background: `radial-gradient(120% 60% at 100% 0%, ${ovrColor}22, transparent 60%)` }}
-                  />
                   {note && (
                     <div
                       className="absolute bottom-1 left-1 w-3.5 h-3.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[8px] font-bold flex items-center justify-center"
@@ -247,7 +243,7 @@ export const PitchCard: React.FC<PitchCardProps> = ({
                       )}
                     </div>
                   )}
-                  {player.country && <Bandera country={player.country} size="xs" className="shrink-0 mt-[1px]" />}
+                  {opts.showFlag && player.country && <Bandera country={player.country} size="xs" className="shrink-0 mt-[1px]" />}
                   {hasStats && (
                     <div className="mt-auto w-full px-[4px] flex flex-col gap-[3px]">
                       {stats.map(([k, v]) => (
@@ -257,9 +253,6 @@ export const PitchCard: React.FC<PitchCardProps> = ({
                             <span className="font-num text-[8.5px] font-semibold tabular-nums" style={{ color: scoreColor(v, 100) }}>
                               {v ?? "–"}
                             </span>
-                          </div>
-                          <div className={`mt-[2px] h-[2px] ${isLight ? "bg-[#CFCBC2]" : "bg-[var(--track)]"}`}>
-                            <div className="h-full" style={{ width: `${v ?? 0}%`, background: scoreColor(v, 100) }} />
                           </div>
                         </div>
                       ))}

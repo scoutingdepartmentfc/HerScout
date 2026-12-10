@@ -17,8 +17,8 @@ import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { LoadingState } from "@/components/ui/StatusStates";
 import {
   SlidersHorizontal, Trophy, X, ChevronRight, ChevronDown, ChevronLeft, ChevronUp, Eye, Plus, Search, Loader2, RotateCcw,
-  Layers, Info, Trash2, StickyNote, Save, FolderOpen, FilePlus2, LayoutGrid, ListOrdered, Replace, Wand2, Crown, Eraser, Palette,
-  NotebookPen,
+  Layers, Info, Trash2, StickyNote, Save, Replace, Wand2, Crown, Eraser, Palette,
+  NotebookPen, MoreHorizontal, Sun,
 } from "lucide-react";
 import { METRICS_HIERARCHY, GOALKEEPER_HIERARCHY, CategoryDef } from "@/lib/metricsHierarchy";
 import { guessLeagueCountry, sortLeaguesByCountryAndTier } from "@/lib/leagueCountry";
@@ -94,7 +94,7 @@ const TEAM_DRAG_TYPE = "application/x-herscout-team";
 // Tamaño de diseño de cada posición (se escala para que el campo se vea entero)
 const STARTER_W = 136;
 const STARTER_H = 194;
-const LIST_W = 350;
+const LIST_W = 320;
 
 function shortPlayerName(name: string): string {
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
@@ -103,12 +103,19 @@ function shortPlayerName(name: string): string {
   if (first.length <= 2 && first.endsWith(".")) return parts.join(" ");
   return `${first[0]}. ${parts.slice(1).join(" ")}`;
 }
-const LIST_ROW_H = 58;
 /** Filas visibles de cada lista (las 10 se ven desplazándose dentro de la lista) */
 const LIST_VISIBLE_ROWS = 5;
-const LIST_H = LIST_VISIBLE_ROWS * LIST_ROW_H + 12;
+/** v3.9 §7: Top 10 rows are 36 px, 44 px with Details (club · age) */
+const listDetails = (o: CardDisplayOptions) => Boolean(o.showClub || o.showAge);
+const listRowH = (o: CardDisplayOptions) => (listDetails(o) || o.showStats ? 44 : 36);
+const listH = (o: CardDisplayOptions) => LIST_VISIBLE_ROWS * listRowH(o) + 30 + 6;
 
 type ViewMode = "starters" | "lists";
+/** Top 10 default (9c): crest, no photo, no details, no flag */
+const DEFAULT_LIST_DISPLAY: Required<CardDisplayOptions> = { ...DEFAULT_CARD_DISPLAY, showPhoto: false, showCrest: true, showClub: false, showAge: false, showFlag: false, showStats: false };
+function mergeDisplay(v: Partial<Record<ViewMode, CardDisplayOptions>>): Record<ViewMode, Required<CardDisplayOptions>> {
+  return { starters: { ...DEFAULT_CARD_DISPLAY, ...(v.starters || {}) }, lists: { ...DEFAULT_LIST_DISPLAY, ...(v.lists || {}) } };
+}
 type ZoneId = "all" | "def" | "mid" | "att" | GroupId;
 const ZONES: { id: ZoneId; label: string }[] = [
   { id: "all", label: "All" },
@@ -176,6 +183,7 @@ interface TeamPlayer {
   leagueName?: string | null;
   leagueLogoUrl?: string | null;
   notaGlobal?: number | null;
+  notaWorld?: number | null;
 }
 /**
  * Por rol ("LCB", "ST"...). Un rol sin clave sigue a los filtros (se rellena solo);
@@ -186,11 +194,19 @@ type MyTeam = Record<string, TeamPlayer[]>;
 const toTeamPlayer = (p: any): TeamPlayer => ({
   id: p.id, name: p.name, matchName: p.matchName, photoUrl: p.photoUrl, teamName: p.teamName, teamId: p.teamId ?? null,
   badgeUrl: p.badgeUrl, country: p.country ?? null, position: p.position, leagueName: p.leagueName ?? null,
-  leagueLogoUrl: p.leagueLogoUrl ?? null, notaGlobal: p.notaGlobal ?? null,
+  leagueLogoUrl: p.leagueLogoUrl ?? null, notaGlobal: p.notaGlobal ?? null, notaWorld: p.notaWorld ?? null,
 });
+/** v3.9 §7: score text for League | World | Both (compact "95 / 79") and the value that sets the colour */
+function modeScore(p: { notaGlobal?: number | null; notaWorld?: number | null }, mode: string): { text: string; v: number | null } {
+  const r = (x: number | null | undefined) => (x == null ? null : Math.round(x > 10 ? x : x * 10));
+  const l = r(p.notaGlobal);
+  const w = r(p.notaWorld);
+  if (mode === "both") return { text: `${l ?? "—"}${w != null ? ` / ${w}` : ""}`, v: l };
+  const v = mode === "world" ? w : l;
+  return { text: v == null ? "—" : String(v), v };
+}
 
 const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const fmtRating = (v: number | null | undefined) => (v == null ? "—" : String(Math.round(v)));
 
 /** Añadir a una posición, o sustituir a la jugadora en `replaceIndex` */
 type AddTarget = { role: string; replaceIndex?: number };
@@ -332,15 +348,13 @@ function BuilderContent() {
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [view, setView] = useState<ViewMode>("starters");
   const [rightOpen, setRightOpen] = useState(true);
-  const [displayOpts, setDisplayOpts] = useState({
-    crest: true,
-    details: false,
-    photo: false,
-    flag: false,
-    stats: false,
-  });
+  const [myMenu, setMyMenu] = useState(false);
   const [zone, setZone] = useState<ZoneId>("all");
-  const [display, setDisplay] = useState<Required<CardDisplayOptions>>(DEFAULT_CARD_DISPLAY);
+  // v3.9 §7: display per view (Nº1 / Top 10), each with its own toggles, saved per user
+  const [displayByView, setDisplayByView] = useState<Record<ViewMode, Required<CardDisplayOptions>>>({ starters: DEFAULT_CARD_DISPLAY, lists: DEFAULT_LIST_DISPLAY });
+  const [displayTab, setDisplayTab] = useState<ViewMode>("starters");
+  const display = displayByView[view];
+  const displayLoaded = useRef(false);
   const router = useRouter();
   const [myTeam, setMyTeam] = useState<MyTeam>({});
   const [isDirty, setIsDirty] = useState(false);
@@ -371,11 +385,26 @@ function BuilderContent() {
     setColors(readStore<Record<string, string>>(COLORS_STORAGE_KEY, {}));
     setTeamNote(readStore<string>(TEAM_NOTE_STORAGE_KEY, ""));
     setCurrentSaveId(readStore<string | null>(`${SAVES_STORAGE_KEY}.current`, null));
-    const ui = readStore<{ view?: ViewMode; zone?: ZoneId; filtersOpen?: boolean; display?: CardDisplayOptions }>(UI_STORAGE_KEY, {});
-    if (ui.view === "starters" || ui.view === "lists") setView(ui.view);
+    const ui = readStore<{ view?: ViewMode; zone?: ZoneId; filtersOpen?: boolean; display?: CardDisplayOptions; displayByView?: Partial<Record<ViewMode, CardDisplayOptions>>; rightOpen?: boolean }>(UI_STORAGE_KEY, {});
+    if (ui.view === "starters" || ui.view === "lists") {
+      setView(ui.view);
+      setDisplayTab(ui.view);
+    }
+    if (ui.rightOpen === false) setRightOpen(false);
     if (ui.zone) setZone(ui.zone);
     if (ui.filtersOpen === false) setFiltersOpen(false);
-    if (ui.display) setDisplay({ ...DEFAULT_CARD_DISPLAY, ...ui.display });
+    if (ui.displayByView) setDisplayByView(mergeDisplay(ui.displayByView));
+    else if (ui.display) setDisplayByView((d) => ({ ...d, starters: { ...DEFAULT_CARD_DISPLAY, ...ui.display } }));
+    // Per user (every device): user_view_prefs 'app'.builder_display
+    fetch("/api/user/prefs?key=builder_display")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.value && typeof j.value === "object") setDisplayByView(mergeDisplay(j.value));
+      })
+      .catch(() => {})
+      .finally(() => {
+        displayLoaded.current = true;
+      });
     teamLoaded.current = true;
   }, []);
   // The Hub › Team of the week: /builder?xi=GK:id,LB:id,… loads that XI in 4-3-3 (asks before replacing an unsaved 11)
@@ -410,9 +439,17 @@ function BuilderContent() {
   useEffect(() => {
     if (teamLoaded.current) {
       const prev = readStore<Record<string, any>>(UI_STORAGE_KEY, {});
-      writeStore(UI_STORAGE_KEY, { ...prev, display });
+      writeStore(UI_STORAGE_KEY, { ...prev, displayByView, rightOpen });
     }
-  }, [display]);
+  }, [displayByView, rightOpen]);
+  useEffect(() => {
+    if (!displayLoaded.current) return;
+    const t = setTimeout(() => {
+      fetch("/api/user/prefs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "builder_display", value: displayByView }) }).catch(() => {});
+    }, 600);
+    return () => clearTimeout(t);
+  }, [displayByView]);
+  useEffect(() => setDisplayTab(view), [view]);
   useEffect(() => {
     if (teamLoaded.current) writeStore(TEAM_STORAGE_KEY, myTeam);
   }, [myTeam]);
@@ -725,10 +762,18 @@ function BuilderContent() {
     return out;
   }, [roles, myTeam, autoTeam, playersById]);
 
+  // v3.9 §7: follows League | World | Both
   const squadOvr = useMemo(() => {
-    const vals = roles.map((r) => team[r][0]?.notaGlobal).filter((v) => v != null) as number[];
-    return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : "—";
-  }, [roles, team]);
+    const avg = (k: "notaGlobal" | "notaWorld") => {
+      const vals = roles.map((r) => team[r][0]?.[k]).filter((v) => v != null) as number[];
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    };
+    const l = avg("notaGlobal");
+    const w = avg("notaWorld");
+    if (scoreMode === "both") return { text: `${l != null ? l.toFixed(1) : "—"} / ${w != null ? w.toFixed(1) : "—"}`, v: l };
+    const v = scoreMode === "world" ? w : l;
+    return { text: v != null ? v.toFixed(1) : "—", v };
+  }, [roles, team, scoreMode]);
   const teamCount = useMemo(() => new Set(roles.flatMap((r) => team[r].map((p) => p.id))).size, [roles, team]);
   const customCount = roles.filter((r) => myTeam[r]).length;
   /** Posiciones del 11 en las que está cada jugadora */
@@ -990,10 +1035,10 @@ function BuilderContent() {
       <div className="p-3 border-b border-white/10 bg-gradient-to-b from-white/[0.03] to-transparent">
         <div className="flex items-center justify-between mb-2.5">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-200 uppercase tracking-wider">
-            <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
+            <SlidersHorizontal className="w-4 h-4 text-[var(--text-muted)]" />
             Filters
             {totalActive > 0 && (
-              <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[var(--text)] text-[10px] tabular-nums">{totalActive}</span>
+              <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] text-[var(--text)] text-[10px] tabular-nums">{totalActive}</span>
             )}
           </div>
           {totalActive > 0 && (
@@ -1079,7 +1124,7 @@ function BuilderContent() {
                     <button
                       key={ft.id}
                       onClick={() => updateActive({ feet: on ? f.feet.filter((x) => x !== ft.id) : [...f.feet, ft.id] })}
-                      className={`h-8 rounded-lg text-[11px] font-semibold border transition-all ${on ? "bg-emerald-500/15 border-[var(--text)]/50 text-[var(--text)]" : "bg-black/20 border-white/10 text-slate-400 hover:text-white hover:border-white/20"
+                      className={`h-8 rounded-lg text-[11px] font-semibold border transition-all ${on ? "bg-white/[0.08] border-[var(--text)]/50 text-[var(--text)]" : "bg-black/20 border-white/10 text-slate-400 hover:text-white hover:border-white/20"
                         }`}
                     >
                       {ft.label}
@@ -1190,7 +1235,7 @@ function BuilderContent() {
         <StarterSlot {...common} display={display} onEdit={() => setRoleDialog(role)} />
       </EmptyPitchSlot>
     ) : (
-      <EmptyPitchSlot key={role} w={LIST_W} h={LIST_H}>
+      <EmptyPitchSlot key={role} w={LIST_W} h={listH(display)}>
         <RoleList
           {...common}
           display={display}
@@ -1229,7 +1274,7 @@ function BuilderContent() {
       <section className="flex-1 min-w-0 lg:min-h-[620px] lg:h-[calc(100vh-140px)]">
         {/* Móvil: lo justo encima del campo; el resto de controles va debajo */}
         <div className="lg:hidden flex items-center gap-2 mb-2">
-          <Trophy className="w-5 h-5 text-emerald-400" />
+          <Trophy className="w-5 h-5 text-[var(--text-muted)]" />
           <span className="text-base font-extrabold tracking-tight">{formation}</span>
           <div className="flex rounded-lg border border-white/10 bg-black/30 p-0.5 ml-auto">
             {([["starters", "Nº 1"], ["lists", "Top 10"]] as const).map(([id, text]) => (
@@ -1246,7 +1291,7 @@ function BuilderContent() {
             onClick={() => setShowFiltersMobile(true)}
             className="h-8 px-2.5 rounded-lg border border-white/10 bg-black/20 text-[11px] font-bold flex items-center gap-1.5"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" /> Filters{totalActive ? ` (${totalActive})` : ""}
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)]" /> Filters{totalActive ? ` (${totalActive})` : ""}
           </button>
         </div>
         {isLoading ? (
@@ -1259,7 +1304,7 @@ function BuilderContent() {
             fit={isWide}
             focus={shownZone !== "all"}
             slotW={view === "starters" ? STARTER_W : LIST_W}
-            slotH={view === "starters" ? STARTER_H : LIST_H}
+            slotH={view === "starters" ? STARTER_H : listH(display)}
             minScale={isWide ? 0.4 : view === "lists" ? 0.8 : 0.42}
             maxScale={1.5}
             lines={visibleLines.map((line) => line.map(slotFor))}
@@ -1269,24 +1314,28 @@ function BuilderContent() {
 
       {/* Columna derecha: sistema, vista, qué parte del 11 se ve, criterio y 11 guardados */}
       {!rightOpen ? (
-        <aside className="hidden lg:flex shrink-0 w-11 h-[calc(100vh-140px)] flex-col items-center gap-3 bg-[#131312] border border-[var(--panel-border)] py-3">
-          <button
-            type="button"
-            onClick={() => setRightOpen(true)}
-            title="Show 11 Builder panel"
-            className="w-7 h-7 border border-[var(--panel-border)] flex items-center justify-center font-mono text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text)] cursor-pointer"
-          >
-            ‹
-          </button>
-          <span className="border border-[var(--panel-border)] px-1 py-0.5 font-mono text-[8.5px] text-[var(--text-muted)]">
-            {formation}
-          </span>
-          <span className="border border-[var(--panel-border)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--text-muted)]">
-            {view === "lists" ? "10" : "1"}
-          </span>
+        <aside className="hidden lg:flex shrink-0 w-[52px] h-[calc(100vh-140px)] flex-col items-center gap-2 bg-[#131312] border border-[var(--panel-border)] py-3">
+          {([
+            [<ChevronLeft key="i" className="w-4 h-4" />, "Show the 11 Builder panel", () => setRightOpen(true)],
+            [<span key="i" className="font-mono text-[9px] tracking-[-0.02em]">{formation.replace(/-/g, "·")}</span>, "System · open the panel", () => setRightOpen(true)],
+            [<span key="i" className="font-mono text-[10px]">{view === "lists" ? "10" : "Nº1"}</span>, view === "lists" ? "Switch to Nº1 only" : "Switch to Top 10", () => setView(view === "lists" ? "starters" : "lists")],
+            [<Sun key="i" className="w-3.5 h-3.5" />, display.lightMode ? "Dark cards" : "Light cards", () => setDisplayByView((prev) => ({ ...prev, [view]: { ...prev[view], lightMode: !prev[view].lightMode } }))],
+            [<Save key="i" className="w-3.5 h-3.5" />, "Save this 11", () => setSaveDialog(true)],
+          ] as [React.ReactNode, string, () => void][]).map(([icon, title, fn]) => (
+            <button
+              key={title}
+              type="button"
+              onClick={fn}
+              title={title}
+              aria-label={title}
+              className="w-9 h-9 border border-[var(--panel-border)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text-muted)] cursor-pointer"
+            >
+              {icon}
+            </button>
+          ))}
         </aside>
       ) : (
-      <aside className="shrink-0 lg:w-[255px] lg:h-[calc(100vh-140px)] lg:min-h-0 lg:overflow-y-auto flex flex-col gap-2.5 bg-[#131312] border border-[var(--panel-border)] p-3">
+      <aside className="shrink-0 lg:w-[270px] lg:h-[calc(100vh-140px)] lg:min-h-0 lg:overflow-y-auto flex flex-col gap-2.5 bg-[#131312] border border-[var(--panel-border)] p-3.5">
         <div className="flex items-center justify-between gap-2">
           <h1 className="font-display text-2xl font-extrabold uppercase tracking-[0.02em] leading-none whitespace-nowrap">11 BUILDER</h1>
           <button
@@ -1294,106 +1343,115 @@ function BuilderContent() {
             onClick={() => setRightOpen(false)}
             className="hidden lg:inline-flex font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
           >
-            HIDE ›
+            HIDE ⟩
           </button>
           <button
             onClick={() => setShowFiltersMobile(true)}
             className="lg:hidden ml-auto h-8 px-2.5 rounded-lg border border-white/10 bg-black/20 text-[11px] font-bold flex items-center gap-1.5"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" /> Filters{totalActive ? ` (${totalActive})` : ""}
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)]" /> Filters{totalActive ? ` (${totalActive})` : ""}
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
-          <MiniStat label="Avg rating" value={squadOvr} className="text-amber-400" />
-          <MiniStat label="Players" value={teamCount} className="text-sky-400" />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <div className={MONO_LABEL}>Avg rating</div>
+            <div className="font-num text-[24px] tabular-nums leading-tight" style={{ color: squadOvr.v != null ? scoreColor(Math.round(squadOvr.v), 100) : "var(--text-dim)" }}>
+              {squadOvr.text}
+            </div>
+          </div>
+          <div>
+            <div className={MONO_LABEL}>Players</div>
+            <div className="font-num text-[24px] tabular-nums leading-tight text-[var(--text)]">{teamCount}</div>
+          </div>
         </div>
 
         <ColumnSection title="System">
-          <div className="grid grid-cols-3 gap-1">
+          <Boxed cols={3}>
             {(Object.keys(FORMATIONS) as FormationKey[]).map((fk) => (
-              <button
-                key={fk}
-                onClick={() => setFormation(fk)}
-                className={`h-8 rounded-lg text-xs font-black tabular-nums border transition-all ${formation === fk
-                  ? "bg-emerald-500 text-gray-950 border-emerald-400 shadow-lg shadow-emerald-500/20"
-                  : "bg-black/20 text-slate-300 border-white/10 hover:border-[var(--text)]/40 hover:text-white"
-                  }`}
-              >
+              <BoxedButton key={fk} on={formation === fk} onClick={() => setFormation(fk)}>
                 {fk}
-              </button>
+              </BoxedButton>
             ))}
-          </div>
+          </Boxed>
         </ColumnSection>
 
         <ColumnSection title="View">
-          <div className="grid grid-cols-2 rounded-lg border border-white/10 bg-black/30 p-0.5" role="tablist" aria-label="View">
+          <Boxed cols={2}>
             {([
-              ["starters", <LayoutGrid key="i" className="w-3.5 h-3.5" />, "Nº 1 only"],
-              ["lists", <ListOrdered key="i" className="w-3.5 h-3.5" />, "Top 10 lists"],
-            ] as const).map(([id, icon, label]) => (
+              ["starters", "Nº1 only", "Only the nº 1 of each position"],
+              ["lists", "Top 10", "The 10 players of each position (scroll each list)"],
+            ] as const).map(([id, label, title]) => (
+              <BoxedButton key={id} on={view === id} onClick={() => setView(id)} title={title}>
+                {label}
+              </BoxedButton>
+            ))}
+          </Boxed>
+        </ColumnSection>
+
+        {/* v3.9 §7: Display per view, each with its own toggles */}
+        <div className="pt-2.5 border-t border-[var(--rule)]">
+          <div className={`${MONO_LABEL} flex items-center justify-between mb-1.5`}>
+            <span>Display</span>
+            <span>Saved per view</span>
+          </div>
+          <div className="grid grid-cols-2 border-b border-[var(--rule)] mb-2">
+            {([
+              ["starters", "Nº1 view"],
+              ["lists", "Top 10 view"],
+            ] as const).map(([id, label]) => (
               <button
                 key={id}
-                role="tab"
-                aria-selected={view === id}
-                onClick={() => setView(id)}
-                title={id === "starters" ? "Only the nº 1 of each position" : "The 10 players of each position (scroll each list)"}
-                className={`h-7 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors ${view === id ? "bg-white/15 text-white" : "text-slate-400 hover:text-white"
-                  }`}
+                type="button"
+                onClick={() => setDisplayTab(id)}
+                className={`h-7 -mb-px border-b font-mono text-[10px] uppercase tracking-[0.06em] cursor-pointer ${
+                  displayTab === id ? "border-[var(--text)] text-[var(--text)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+                }`}
               >
-                {icon} {label}
+                {label}
               </button>
             ))}
           </div>
-        </ColumnSection>
+          {(() => {
+            const d = displayByView[displayTab];
+            const setD = (patch: Partial<CardDisplayOptions>) => setDisplayByView((prev) => ({ ...prev, [displayTab]: { ...prev[displayTab], ...patch } }));
+            const rows: [string, boolean, Partial<CardDisplayOptions>][] = [
+              ["Crest", d.showCrest, { showCrest: !d.showCrest }],
+              ["Details (club · age)", d.showClub || d.showAge, { showClub: !(d.showClub || d.showAge), showAge: !(d.showClub || d.showAge) }],
+              ["Photo", d.showPhoto, { showPhoto: !d.showPhoto }],
+              ["Flag", d.showFlag, { showFlag: !d.showFlag }],
+              ["Stats", d.showStats, { showStats: !d.showStats }],
+            ];
+            const more: [string, boolean, Partial<CardDisplayOptions>][] = [
+              ["Photo only", d.photoOnly, { photoOnly: !d.photoOnly }],
+              ["Position tag", d.showRole, { showRole: !d.showRole }],
+              ["Light cards", d.lightMode, { lightMode: !d.lightMode }],
+            ];
+            return (
+              <div className="space-y-1">
+                {rows.map(([label, on, patch]) => (
+                  <Switch key={label} label={label} on={on} onClick={() => setD(patch)} />
+                ))}
+                <div className="pt-1.5 mt-1.5 border-t border-dashed border-[var(--rule)] space-y-1">
+                  {more.map(([label, on, patch]) => (
+                    <Switch key={label} label={label} on={on} onClick={() => setD(patch)} dim />
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
 
         <ColumnSection title="Show">
-          <div className="grid grid-cols-4 gap-1">
+          <div className="flex flex-wrap gap-1">
             {ZONES.map((z) => (
               <ZoneButton key={z.id} on={shownZone === z.id} onClick={() => setZone(z.id)} label={z.label} />
             ))}
           </div>
           <div className="flex flex-wrap gap-1 mt-1">
             {groupsInFormation.map((g) => (
-              <ZoneButton key={g.id} on={shownZone === g.id} onClick={() => setZone(g.id)} label={g.short} color={g.color} title={g.label} />
+              <ZoneButton key={g.id} on={shownZone === g.id} onClick={() => setZone(g.id)} label={g.short} title={g.label} />
             ))}
-          </div>
-        </ColumnSection>
-
-        <ColumnSection title="Display">
-          <div className="grid grid-cols-2 gap-1">
-            {([
-              ["showPhoto", "Photo"],
-              ["photoOnly", "Photo only"],
-              ["showRole", "Role"],
-              ["showCrest", "Crest"],
-              ["showClub", "Club"],
-              ["showAge", "Age"],
-              ["showStats", "Stats"],
-              ["lightMode", "Light"],
-            ] as [keyof Required<CardDisplayOptions>, string][]).map(([key, label]) => {
-              const on = Boolean(display[key]);
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() =>
-                    setDisplay((prev) => ({
-                      ...prev,
-                      [key]: !prev[key],
-                    }))
-                  }
-                  className={`h-7 px-2 rounded-lg text-[11px] font-bold border transition-colors ${
-                    on
-                      ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/50"
-                      : "bg-black/20 text-slate-400 border-white/10 hover:text-white hover:border-white/25"
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
           </div>
         </ColumnSection>
 
@@ -1404,18 +1462,17 @@ function BuilderContent() {
               {chips.map((c) => (
                 <span
                   key={c.id}
-                  className="inline-flex items-center gap-1.5 h-6 pl-1 pr-1.5 rounded-full text-[10.5px] bg-white/[0.04] border border-white/10 text-slate-200 max-w-full"
+                  className="inline-flex items-center gap-1.5 h-6 pl-1 pr-1.5 text-[10.5px] border border-[var(--rule-strong)] text-[var(--text)] max-w-full"
                 >
                   <button
                     onClick={() => { setActiveScope(c.scope); setFiltersOpen(true); setShowFiltersMobile(true); }}
-                    className="px-1.5 h-4 rounded-full text-[9px] font-bold text-gray-950 shrink-0"
-                    style={{ background: c.color }}
+                    className="px-1.5 h-4 font-mono text-[9px] font-bold bg-[var(--paper)] text-[var(--ink)] shrink-0"
                     title="Go to tab"
                   >
                     {c.tag}
                   </button>
                   <span className="truncate">{c.text}</span>
-                  <button onClick={c.clear} className="text-slate-500 hover:text-white shrink-0" aria-label="Remove filter">
+                  <button onClick={c.clear} className="text-[var(--text-dim)] hover:text-[var(--text)] shrink-0" aria-label="Remove filter">
                     <X className="w-3 h-3" />
                   </button>
                 </span>
@@ -1426,32 +1483,42 @@ function BuilderContent() {
 
         <ColumnSection title="My 11">
           <div
-            className="text-xs font-bold text-white truncate"
+            className="text-xs font-semibold text-[var(--text)] truncate"
             title={currentSave ? `Saved ${fmtSaveDate(currentSave.savedAt)}` : "Not saved yet"}
           >
             {currentSave ? currentSave.name : "Unsaved 11"}
-            <span className="block text-[10px] font-normal text-slate-500 truncate">
+            <span className="block font-mono text-[9.5px] uppercase font-normal text-[var(--text-dim)] truncate">
               {currentSave
                 ? `Saved ${fmtSaveDate(currentSave.savedAt)}${currentSave.updatedByName || currentSave.createdByName ? ` by ${currentSave.updatedByName || currentSave.createdByName}` : ""}`
                 : "Not saved yet"}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-1.5 mt-1.5">
-            <HeaderButton onClick={() => setSaveDialog(true)} icon={<Save className="w-3.5 h-3.5" />} label="Save" primary />
-            <HeaderButton
-              onClick={() => setGamesOpen((v) => !v)}
-              icon={<FolderOpen className="w-3.5 h-3.5" />}
-              label={`Saved${saves.length ? ` (${saves.length})` : ""}`}
-              active={gamesOpen}
-            />
-            <HeaderButton onClick={newGame} icon={<FilePlus2 className="w-3.5 h-3.5" />} label="New" />
-            <HeaderButton onClick={rebuildFromFilters} icon={<Wand2 className="w-3.5 h-3.5" />} label="From filters" />
-            <HeaderButton onClick={clearAll} icon={<Eraser className="w-3.5 h-3.5" />} label="Empty" />
-            <HeaderButton
-              onClick={() => setTeamNoteOpen(true)}
-              icon={<NotebookPen className="w-3.5 h-3.5" />}
-              label={teamNote.trim() ? "Notes •" : "Notes"}
-            />
+          <div className="relative flex gap-1 mt-1.5">
+            <HeaderButton onClick={() => setSaveDialog(true)} label="Save" primary />
+            <HeaderButton onClick={() => setGamesOpen((v) => !v)} label={`Saved ${saves.length}`} active={gamesOpen} />
+            <HeaderButton onClick={newGame} label="New" />
+            <HeaderButton onClick={() => setMyMenu((v) => !v)} label="More" icon={<MoreHorizontal className="w-3.5 h-3.5" />} active={myMenu} narrow />
+            {myMenu && (
+              <div className="absolute right-0 top-[calc(100%+4px)] z-40 w-[190px] border border-[var(--rule-strong)] bg-[#131312] py-1 shadow-2xl" onMouseLeave={() => setMyMenu(false)}>
+                {([
+                  [<Wand2 key="i" className="w-3.5 h-3.5" />, "From filters", rebuildFromFilters],
+                  [<Eraser key="i" className="w-3.5 h-3.5" />, "Empty", clearAll],
+                  [<NotebookPen key="i" className="w-3.5 h-3.5" />, teamNote.trim() ? "Notes •" : "Notes", () => setTeamNoteOpen(true)],
+                ] as [React.ReactNode, string, () => void][]).map(([icon, label, fn]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      setMyMenu(false);
+                      fn();
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] text-[var(--text-muted)] hover:bg-white/[0.04] hover:text-[var(--text)]"
+                  >
+                    {icon} {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           {savesError && <p className="mt-1.5 text-[10px] leading-snug text-rose-300">{savesError}</p>}
           {gamesOpen && (
@@ -1462,43 +1529,6 @@ function BuilderContent() {
             Follows the filters. Edit a position (order, replace, remove) to make it yours.
           </p>
         </ColumnSection>
-
-        <div className="pt-2 border-t border-[var(--rule)]">
-          <div className="flex items-center justify-between font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)] mb-2">
-            <span>DISPLAY</span>
-            <span>SAVED PER VIEW</span>
-          </div>
-          <div className="space-y-1.5">
-            {(
-              [
-                ["crest", "Crest"],
-                ["details", "Details (club · age)"],
-                ["photo", "Photo"],
-                ["flag", "Flag"],
-                ["stats", "Stats"],
-              ] as const
-            ).map(([k, label]) => {
-              const on = displayOpts[k];
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setDisplayOpts((prev) => ({ ...prev, [k]: !prev[k] }))}
-                  className="w-full flex items-center justify-between text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text)] py-0.5 cursor-pointer"
-                >
-                  <span>{label}</span>
-                  <span
-                    className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
-                      on ? "bg-[var(--paper)] justify-end" : "bg-[var(--track)] justify-start"
-                    }`}
-                  >
-                    <span className={`w-3 h-3 rounded-full ${on ? "bg-[var(--ink)]" : "bg-[var(--text-muted)]"}`} />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
         <div className="pt-2 border-t border-[var(--rule)]">
           {filtersPanel}
@@ -1567,8 +1597,9 @@ function BuilderContent() {
           <p className="text-[11px] text-slate-500 mb-3">
             Nº 1 is the starter. Drag or use the arrows to reorder, click a name to add notes.
           </p>
-          <div style={{ height: LIST_H }}>
+          <div style={{ height: listH(displayByView.lists) }}>
             <RoleList
+              display={displayByView.lists}
               role={roleDialog}
               color={GROUP_BY_ID[ROLE_META[roleDialog].group].color}
               list={team[roleDialog]}
@@ -1627,14 +1658,9 @@ function BuilderContent() {
               <div className="px-2.5 py-1.5 border-b border-[var(--rule)] flex items-baseline justify-between leading-none">
                 <span
                   className="font-score text-lg font-bold"
-                  style={{
-                    color:
-                      sp.notaGlobal != null
-                        ? scoreColor(sp.notaGlobal > 10 ? sp.notaGlobal : sp.notaGlobal * 10, 100)
-                        : "var(--text-muted)",
-                  }}
+                  style={{ color: modeScore(sp, scoreMode).v != null ? scoreColor(modeScore(sp, scoreMode).v, 100) : "var(--text-muted)" }}
                 >
-                  {sp.notaGlobal != null ? Math.round(sp.notaGlobal > 10 ? sp.notaGlobal : sp.notaGlobal * 10) : "—"}
+                  {modeScore(sp, scoreMode).text}
                 </span>
                 <span className="font-mono text-[9.5px] uppercase text-[var(--text-muted)]">
                   {sp.position || role || "—"}
@@ -1820,39 +1846,68 @@ function Modal({ onClose, className = "", children }: { onClose: () => void; cla
   );
 }
 
+const MONO_LABEL = "font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]";
+
+/** v3.9 §7: boxed buttons, the active one in paper (no green fills) */
 function HeaderButton({
-  onClick, icon, label, active, primary,
-}: { onClick: () => void; icon: React.ReactNode; label: string; active?: boolean; primary?: boolean }) {
+  onClick, icon, label, active, primary, narrow,
+}: { onClick: () => void; icon?: React.ReactNode; label: string; active?: boolean; primary?: boolean; narrow?: boolean }) {
   return (
     <button
       onClick={onClick}
       title={label}
-      className={`w-full inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors ${primary
-        ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
-        : active
-          ? "border-emerald-400/50 text-[var(--text)] bg-emerald-500/10"
-          : "border-white/10 bg-black/20 text-slate-300 hover:text-white hover:border-white/25"
-        }`}
+      aria-label={label}
+      className={`${narrow ? "w-9 shrink-0" : "flex-1 px-2"} inline-flex items-center justify-center gap-1.5 h-8 border font-mono text-[10.5px] uppercase tracking-[0.04em] transition-colors cursor-pointer ${
+        primary
+          ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold hover:bg-white"
+          : active
+            ? "border-[var(--text-muted)] text-[var(--text)]"
+            : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text-muted)]"
+      }`}
     >
-      {icon} <span className="truncate">{label}</span>
+      {icon ?? <span className="truncate">{label}</span>}
+    </button>
+  );
+}
+
+function Boxed({ cols, children }: { cols: number; children: React.ReactNode }) {
+  return (
+    <div className="grid border border-[var(--rule-strong)] gap-px bg-[var(--rule-strong)]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      {children}
+    </div>
+  );
+}
+
+function BoxedButton({ on, onClick, title, children }: { on: boolean; onClick: () => void; title?: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-pressed={on}
+      className={`h-8 font-mono text-[11px] tabular-nums transition-colors cursor-pointer ${on ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "bg-[#131312] text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Switch({ label, on, onClick, dim }: { label: string; on: boolean; onClick: () => void; dim?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={onClick} className={`w-full flex items-center justify-between py-0.5 cursor-pointer ${dim ? "text-[11px]" : "text-[12.5px]"} text-[var(--text-muted)] hover:text-[var(--text)]`}>
+      <span className={on ? "text-[var(--text)]" : ""}>{label}</span>
+      <span className={`w-8 h-[18px] rounded-full p-[2px] transition-colors flex items-center ${on ? "bg-[var(--paper)] justify-end" : "bg-[var(--track)] justify-start"}`}>
+        <span className={`w-[14px] h-[14px] rounded-full ${on ? "bg-[var(--ink)]" : "bg-[var(--text-muted)]"}`} />
+      </span>
     </button>
   );
 }
 
 function ColumnSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="pt-2.5 border-t border-white/10">
-      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 mb-1.5">{title}</div>
+    <div className="pt-2.5 border-t border-[var(--rule)]">
+      <div className={`${MONO_LABEL} mb-1.5`}>{title}</div>
       {children}
-    </div>
-  );
-}
-
-function MiniStat({ label, value, className }: { label: string; value: React.ReactNode; className: string }) {
-  return (
-    <div className="rounded-lg bg-black/25 border border-white/5 px-2.5 py-1.5">
-      <span className="text-[9px] uppercase font-bold text-slate-500 block">{label}</span>
-      <span className={`text-lg font-black tabular-nums leading-tight ${className}`}>{value}</span>
     </div>
   );
 }
@@ -1871,18 +1926,16 @@ function SmallButton({ onClick, icon, label, danger }: { onClick: () => void; ic
   );
 }
 
-function ZoneButton({ on, onClick, label, color, title }: { on: boolean; onClick: () => void; label: string; color?: string; title?: string }) {
-  const c = color || "#10b981";
+function ZoneButton({ on, onClick, label, title }: { on: boolean; onClick: () => void; label: string; color?: string; title?: string }) {
   return (
     <button
       onClick={onClick}
       title={title}
       aria-pressed={on}
-      className={`h-7 px-2 rounded-lg text-[11px] font-bold border flex items-center justify-center gap-1.5 transition-all ${on ? "text-white" : "text-slate-400 border-white/10 bg-black/20 hover:text-white hover:border-white/20"
-        }`}
-      style={on ? { borderColor: `${c}99`, background: `${c}26` } : undefined}
+      className={`h-7 px-2.5 border font-mono text-[10.5px] uppercase tracking-[0.04em] transition-colors cursor-pointer ${
+        on ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold" : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"
+      }`}
     >
-      {color && <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />}
       {label}
     </button>
   );
@@ -2021,9 +2074,11 @@ function StarterSlot({ role, color, list, auto, notes, colors, display, onOpenPl
   );
 }
 
-/** Vista de listas: las 10 de la posición, en orden (nº 1 = titular); se ven 5 y se desplaza para el resto */
+/** Vista de listas: las 10 de la posición, en orden (nº 1 = titular); se ven 5 y se desplaza para el resto.
+ *  v3.9 §7: black position tag + ↻ + on top, 36 px rows (44 with Details): rank · crest 18 or B/W photo 24 ·
+ *  name (Big Shoulders 18) · score (Unbounded 17, scale colour). No colour lines or bars. */
 function RoleList({
-  role, color, list, auto, notes, colors, display, actionsAlways, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onMove, onRemove, onReplace, onReset,
+  role, list, auto, notes, colors, display, actionsAlways, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onMove, onRemove, onReplace, onReset,
 }: SlotProps & {
   display?: CardDisplayOptions;
   actionsAlways?: boolean;
@@ -2034,6 +2089,9 @@ function RoleList({
 }) {
   const opts = { ...DEFAULT_CARD_DISPLAY, ...display };
   const isLight = Boolean(opts.lightMode);
+  const details = listDetails(opts);
+  const rowH = listRowH(opts);
+  const { scoreMode } = useScoreMode();
   const [over, setOver] = useState(false);
   const full = list.length >= TEAM_SLOT_MAX;
   const drop = (e: React.DragEvent, index: number) => {
@@ -2043,6 +2101,8 @@ function RoleList({
     const d = readTeamDrag(e);
     if (d) onDropPlayer(d.role, d.id, index);
   };
+  const to100 = (v: number | null | undefined) => (v == null ? null : Math.round(v > 10 ? v : v * 10));
+  const muted = isLight ? "text-[#8A8780]" : "text-[var(--text-dim)]";
 
   return (
     <div
@@ -2053,7 +2113,7 @@ function RoleList({
       }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => drop(e, list.length)}
-      className={`w-full h-full border flex overflow-hidden transition-colors shadow-[0_12px_32px_-6px_rgba(0,0,0,0.85)] ${
+      className={`w-full h-full border flex flex-col overflow-hidden transition-colors shadow-[0_12px_32px_-6px_rgba(0,0,0,0.85)] ${
         isLight ? "bg-[#F2F1EC] text-[#111110]" : "bg-[#131312]"
       }`}
       style={{
@@ -2061,228 +2121,155 @@ function RoleList({
         borderStyle: auto ? "dashed" : "solid",
       }}
     >
-      {/* Lateral: posición + auto / reset / añadir */}
-      {opts.showRole && (
-        <div
-          className={`w-8 shrink-0 flex flex-col items-center justify-between py-2 border-r select-none ${
-            isLight ? "border-[#D6D3CA] bg-[#E7E5DF]" : "border-[var(--rule)] bg-[#101010]"
-          }`}
-        >
-          <span className="w-[3px] h-4 shrink-0" style={{ background: color }} />
-          <span
-            className={`font-display text-[15px] font-extrabold uppercase tracking-wider ${
-              isLight ? "text-[#111110]" : "text-[var(--text)]"
-            }`}
-            style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
-          >
+      {/* Header: black position tag · ↻ (back to filter picks) · + (add) */}
+      <div className="h-[30px] shrink-0 flex items-center justify-between px-2 select-none">
+        {opts.showRole ? (
+          <span className="px-[7px] py-[3px] bg-[#050505] text-white font-mono text-[11px] font-bold uppercase leading-none shadow-[inset_0_0_0_1px_#3A3A38]" title={auto ? "Auto-filled from filters" : "Edited by you"}>
             {role}
           </span>
-
-        <div className="flex flex-col items-center gap-1.5 mt-auto">
-          {auto ? (
-            <span
-              className="px-1 py-0.5 font-mono text-[8px] font-bold uppercase bg-[var(--paper)] text-[var(--ink)]"
-              title="Auto-filled from filters"
-            >
-              A
-            </span>
-          ) : (
-            <button
-              onClick={onReset}
-              className="text-[var(--text-muted)] hover:text-[var(--text)] p-0.5"
-              title="Back to filter picks"
-              aria-label="Back to filter picks"
-            >
-              <RotateCcw className="w-3 h-3" />
-            </button>
-          )}
-
+        ) : (
+          <span />
+        )}
+        <span className="flex items-center gap-1.5">
+          <button
+            onClick={onReset}
+            disabled={auto}
+            className={`${muted} enabled:hover:text-[var(--text)] disabled:opacity-40 disabled:cursor-default p-0.5`}
+            title={auto ? "Following the filters" : "Back to filter picks"}
+            aria-label="Back to filter picks"
+          >
+            <RotateCcw className="w-3 h-3" />
+          </button>
           {!full && (
-            <button
-              onClick={onAdd}
-              className={`w-5 h-5 flex items-center justify-center border ${
-                isLight
-                  ? "text-[#111110] border-[#B8B4AA] hover:border-[#111110]"
-                  : "text-[var(--text)] border-[var(--rule-strong)] hover:border-[var(--text)]"
-              }`}
-              title="Add player"
-            >
-              <Plus className="w-3 h-3" />
+            <button onClick={onAdd} className={`${muted} hover:text-[var(--text)] p-0.5`} title="Add player" aria-label="Add player">
+              <Plus className="w-3.5 h-3.5" />
             </button>
           )}
-        </div>
+        </span>
       </div>
-      )}
 
-      {/* Main Content: 10 rows, 5 visible (scroll) */}
-      <div className="flex-1 flex flex-col min-w-0 p-1">
+      <div className="flex-1 flex flex-col min-h-0 px-1.5 pb-1.5">
         {list.length === 0 && auto ? (
           <button
             onClick={onNoCandidates}
-            className="flex-1 flex flex-col items-center justify-center gap-1.5 px-3 text-center text-xs text-slate-400 hover:text-white"
+            className="flex-1 flex flex-col items-center justify-center gap-1.5 px-3 text-center text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
           >
             <Plus className="w-4 h-4" />
             No candidate matches these filters
           </button>
         ) : (
-          <ol
-            className="flex-1 min-h-0 flex flex-col gap-0.5 overflow-y-auto overscroll-contain pr-0.5 [scrollbar-width:thin]"
-          >
-            {list.map((p, i) => (
-              <li
-                key={p.id}
-                draggable
-                onDragStart={(e) => {
-                  e.stopPropagation();
-                  e.dataTransfer.setData(TEAM_DRAG_TYPE, JSON.stringify({ role, id: p.id }));
-                  e.dataTransfer.effectAllowed = "move";
-                }}
-                onDragOver={(e) => isTeamDrag(e) && e.preventDefault()}
-                onDrop={(e) => drop(e, i)}
-                className={`group relative shrink-0 flex items-stretch gap-2 pr-1.5 overflow-hidden cursor-grab active:cursor-grabbing transition-colors border ${
-                  isLight
-                    ? i === 0
-                      ? "bg-white border-[#CFCBC2]"
-                      : "bg-[#F7F6F2] border-transparent hover:border-[#B8B4AA]"
-                    : i === 0
-                      ? "bg-[#1C1C1B] border-[var(--rule-strong)]"
-                      : "bg-[#151514] border-transparent hover:border-[var(--rule-strong)]"
-                }`}
-                style={{
-                  height: LIST_ROW_H - 2,
-                  ...(colors[p.id] ? { background: `${colors[p.id]}22`, boxShadow: `inset 3px 0 0 ${colors[p.id]}` } : {}),
-                }}
-              >
-                {(() => {
-                  const v = p.notaGlobal == null ? null : Math.round(p.notaGlobal > 10 ? p.notaGlobal : p.notaGlobal * 10);
-                  const c = scoreColor(v, 100);
-                  const disp = shortPlayerName(p.matchName || p.name);
-                  const sizeCls = disp.length > 20 ? "text-[12px]" : disp.length > 15 ? "text-[14px]" : "text-[16px]";
-                  return (
-                    <>
-                      {/* Posición en la lista */}
-                      <span
-                        className={`w-5 self-center font-num text-[12px] font-bold tabular-nums text-center shrink-0 ${
-                          isLight
-                            ? i === 0 ? "text-[#111110]" : "text-[#666662]"
-                            : i === 0 ? "text-[var(--text)]" : "text-[var(--text-dim)]"
-                        }`}
-                      >
-                        {i + 1}
-                      </span>
-
-                      {/* Foto o (si se quita la foto) Escudo / Dorsal */}
-                      <div
-                        className={`relative w-[50px] shrink-0 overflow-hidden border-x flex items-center justify-center ${
-                          isLight ? "bg-[#E4E2DC] border-[#D6D3CA]" : "bg-[#1B1B1A] border-[var(--rule)]"
-                        }`}
-                      >
-                        {opts.showPhoto || opts.photoOnly ? (
-                          p.photoUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={p.photoUrl}
-                              alt=""
-                              loading="lazy"
-                              className="absolute inset-0 w-full h-full object-cover object-top mono-photo scale-110 origin-top transition-transform duration-300 group-hover:scale-125"
-                            />
-                          ) : (
-                            <div className="absolute inset-0 flex items-end justify-center">
-                              <PlayerSilhouette className={`w-8 h-8 ${isLight ? "text-[#9A9890]" : "text-[var(--text-dim)]"}`} />
-                            </div>
-                          )
-                        ) : opts.showCrest ? (
-                          <EscudoEquipo teamId={p.teamId} badgeUrl={p.badgeUrl} name={p.teamName} size={42} />
-                        ) : (
-                          <span className={`font-num text-[16px] font-black tabular-nums ${isLight ? "text-[#111110]" : "text-white"}`}>
-                            {p.shirtNumber != null ? `#${p.shirtNumber}` : `#${i + 1}`}
-                          </span>
-                        )}
-                        <span className="absolute inset-x-0 top-0 h-[2px]" style={{ background: c }} />
-                        {notes[p.id] && (
-                          <span
-                            className="absolute bottom-0 left-0 w-3.5 h-3.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[8px] font-bold flex items-center justify-center"
-                            aria-label="Has notes"
-                          >
-                            N
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Nombre + club */}
-                      <button
-                        onClick={() => onOpenPlayer(p)}
-                        className="min-w-0 flex-1 self-center text-left"
-                        title={`${p.name}${p.teamName ? ` · ${p.teamName}` : ""}${notes[p.id] ? `\n\n${notes[p.id]}` : ""}`}
-                      >
-                        <div
-                          className={`font-display ${sizeCls} font-extrabold uppercase leading-[1.05] tracking-wide truncate ${
-                            isLight
-                              ? i === 0 ? "text-[#111110]" : "text-[#222220]"
-                              : i === 0 ? "text-[var(--text)]" : "text-[var(--text)]/85"
-                          }`}
-                        >
-                          {disp}
-                        </div>
-                        {!opts.photoOnly && (opts.showCrest || opts.showClub || (opts.showAge && p._age != null)) && (
-                          <div className="mt-1 flex items-center gap-1 min-w-0">
-                            {p.country && <Bandera country={p.country} size="xs" className="shrink-0" />}
-                            {opts.showCrest && opts.showPhoto && (
-                              <EscudoEquipo teamId={p.teamId} badgeUrl={p.badgeUrl} name={p.teamName} size={14} />
-                            )}
-                            {opts.showClub && (
-                              <span
-                                className={`font-sans text-[9.5px] font-medium tracking-[-0.02em] truncate ${
-                                  isLight ? "text-[#444440]" : "text-[var(--text-muted)]"
-                                }`}
-                              >
-                                {p.teamName}
-                              </span>
-                            )}
-                            {opts.showAge && p._age != null && (
-                              <span className={`font-mono text-[9px] shrink-0 ${isLight ? "text-[#111110]" : "text-white"}`}>
-                                · {p._age}y
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </button>
-
-                      {/* Nota global */}
-                      {!opts.photoOnly && opts.showStats && (
-                        <div className="self-center shrink-0 w-[38px] flex flex-col items-end">
-                          <span className="font-num text-[18px] font-bold tabular-nums leading-none" style={{ color: c }}>
-                            {v ?? "—"}
-                          </span>
-                          <span className={`mt-1.5 w-full h-[2px] ${isLight ? "bg-[#CFCBC2]" : "bg-[var(--track)]"}`}>
-                            <span className="block h-full" style={{ width: `${v ?? 0}%`, background: c }} />
-                          </span>
-                        </div>
-                      )}
-                    </>
-                  );
-                })()}
-
-                {/* Quick actions popup */}
-                <div
-                  className={`${actionsAlways ? "flex" : "hidden group-hover:flex absolute right-1.5 top-1/2 -translate-y-1/2 shadow-xl"
-                    } items-center gap-0.5 bg-[#131312] border border-[var(--rule-strong)] p-0.5 shrink-0 z-30`}
+          <ol className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain pr-0.5 [scrollbar-width:thin]">
+            {list.map((p, i) => {
+              const lge = to100(p.notaGlobal);
+              const wld = to100(p.notaWorld);
+              const v = scoreMode === "world" ? wld : lge;
+              const text = scoreMode === "both" ? `${lge ?? "—"}${wld != null ? ` / ${wld}` : ""}` : v ?? "—";
+              const disp = shortPlayerName(p.matchName || p.name);
+              const cats = [
+                ["ATT", to100(p.notaAtaque)],
+                ["BLD", to100(p.notaConstruccion)],
+                ["DEF", to100(p.notaDefensa)],
+              ].filter(([, x]) => x != null) as [string, number][];
+              return (
+                <li
+                  key={p.id}
+                  draggable
+                  onDragStart={(e) => {
+                    e.stopPropagation();
+                    e.dataTransfer.setData(TEAM_DRAG_TYPE, JSON.stringify({ role, id: p.id }));
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => isTeamDrag(e) && e.preventDefault()}
+                  onDrop={(e) => drop(e, i)}
+                  className={`group relative shrink-0 flex items-center gap-2 pl-1 pr-1.5 cursor-grab active:cursor-grabbing transition-colors border-b ${
+                    isLight ? "border-[#E0DDD5] hover:bg-white" : "border-[var(--rule)] hover:bg-white/[0.03]"
+                  }`}
+                  style={{
+                    height: rowH,
+                    ...(colors[p.id] ? { background: `${colors[p.id]}22`, boxShadow: `inset 3px 0 0 ${colors[p.id]}` } : {}),
+                  }}
                 >
-                  <IconButton onClick={() => onMove(p.id, i - 1)} disabled={i === 0} label="Move up">
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  </IconButton>
-                  <IconButton onClick={() => onMove(p.id, i + 1)} disabled={i === list.length - 1} label="Move down">
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  </IconButton>
-                  <IconButton onClick={() => onReplace(i)} label="Replace">
-                    <Replace className="w-3.5 h-3.5" />
-                  </IconButton>
-                  <IconButton onClick={() => onRemove(p.id)} label="Remove" danger>
-                    <X className="w-3.5 h-3.5" />
-                  </IconButton>
-                </div>
-              </li>
-            ))}
+                  <span className={`w-4 shrink-0 text-center font-mono text-[11px] tabular-nums ${muted}`}>{i + 1}</span>
+
+                  {/* B/W photo 24 or crest 18 */}
+                  {opts.showPhoto || opts.photoOnly ? (
+                    <span className={`relative w-6 h-6 shrink-0 rounded-full overflow-hidden ${isLight ? "bg-[#E4E2DC]" : "bg-[#1B1B1A]"}`}>
+                      {p.photoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.photoUrl} alt="" loading="lazy" className="w-full h-full object-cover object-top mono-photo" />
+                      ) : (
+                        <PlayerSilhouette className={`w-full h-full translate-y-[8%] ${isLight ? "text-[#9A9890]" : "text-[var(--text-dim)]"}`} />
+                      )}
+                    </span>
+                  ) : opts.showCrest ? (
+                    <span className="w-6 shrink-0 flex items-center justify-center">
+                      <EscudoEquipo teamId={p.teamId} badgeUrl={p.badgeUrl} name={p.teamName} size={18} />
+                    </span>
+                  ) : null}
+
+                  <button
+                    onClick={() => onOpenPlayer(p)}
+                    className="min-w-0 flex-1 text-left"
+                    title={`${p.name}${p.teamName ? ` · ${p.teamName}` : ""}${notes[p.id] ? `\n\n${notes[p.id]}` : ""}`}
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      {opts.showFlag && p.country && <Bandera country={p.country} size="xs" className="shrink-0" />}
+                      <span className={`font-display text-[18px] font-extrabold uppercase leading-none tracking-[0.02em] truncate ${isLight ? "text-[#111110]" : "text-[var(--text)]"}`}>
+                        {disp}
+                      </span>
+                      {notes[p.id] && (
+                        <span className="shrink-0 w-3.5 h-3.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[8px] font-bold flex items-center justify-center" aria-label="Has notes">
+                          N
+                        </span>
+                      )}
+                    </span>
+                    {(details || (opts.showStats && cats.length > 0)) && !opts.photoOnly && (
+                      <span className={`mt-[3px] flex items-center gap-1 min-w-0 font-mono text-[10px] uppercase leading-none ${isLight ? "text-[#555550]" : "text-[var(--text-muted)]"}`}>
+                        {details && (
+                          <span className="truncate">
+                            {[opts.showClub ? p.teamName : null, opts.showAge && p._age != null ? p._age : null].filter((x) => x != null && x !== "").join(" · ")}
+                          </span>
+                        )}
+                        {opts.showStats && cats.length > 0 && (
+                          <span className="shrink-0 ml-auto pl-1 tabular-nums">
+                            {cats.map(([k, x]) => (
+                              <span key={k} className="ml-1.5">
+                                {k} <span style={{ color: scoreColor(x, 100) }}>{x}</span>
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </button>
+
+                  {!opts.photoOnly && (
+                    <span className="shrink-0 font-num text-[17px] tabular-nums leading-none" style={{ color: v != null ? scoreColor(v, 100) : isLight ? "#8A8780" : "#5A5A57" }}>
+                      {text}
+                    </span>
+                  )}
+
+                  {/* Quick actions popup */}
+                  <div
+                    className={`${actionsAlways ? "flex" : "hidden group-hover:flex absolute right-1.5 top-1/2 -translate-y-1/2 shadow-xl"
+                      } items-center gap-0.5 bg-[#131312] border border-[var(--rule-strong)] p-0.5 shrink-0 z-30`}
+                  >
+                    <IconButton onClick={() => onMove(p.id, i - 1)} disabled={i === 0} label="Move up">
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    </IconButton>
+                    <IconButton onClick={() => onMove(p.id, i + 1)} disabled={i === list.length - 1} label="Move down">
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </IconButton>
+                    <IconButton onClick={() => onReplace(i)} label="Replace">
+                      <Replace className="w-3.5 h-3.5" />
+                    </IconButton>
+                    <IconButton onClick={() => onRemove(p.id)} label="Remove" danger>
+                      <X className="w-3.5 h-3.5" />
+                    </IconButton>
+                  </div>
+                </li>
+              );
+            })}
 
             {/* Empty slots */}
             {Array.from({ length: TEAM_SLOT_MAX - list.length }, (_, k) => (
@@ -2290,20 +2277,16 @@ function RoleList({
                 key={`free-${k}`}
                 onDragOver={(e) => isTeamDrag(e) && e.preventDefault()}
                 onDrop={(e) => drop(e, list.length)}
-                className="shrink-0"
-                style={{ height: LIST_ROW_H - 2 }}
+                className="shrink-0 py-[3px]"
+                style={{ height: rowH }}
               >
                 <button
                   onClick={onAdd}
-                  className="w-full h-full flex items-center gap-2 pr-2 border border-dashed border-[var(--rule-strong)] font-mono text-[10px] uppercase text-[var(--text-dim)] hover:text-[var(--text)] hover:border-[var(--text-muted)] transition-colors"
+                  className="w-full h-full flex items-center gap-2 pl-1 pr-2 border border-dashed border-[var(--rule-strong)] font-mono text-[10px] uppercase text-[var(--text-dim)] hover:text-[var(--text)] hover:border-[var(--text-muted)] transition-colors"
                   title="Search and pick a player"
                 >
-                  <span className="w-5 font-num text-[12px] font-bold tabular-nums text-center">
-                    {list.length + k + 1}
-                  </span>
-                  <span className="w-[50px] h-full border-x border-dashed border-[var(--rule-strong)] flex items-center justify-center shrink-0">
-                    <Plus className="w-3.5 h-3.5" />
-                  </span>
+                  <span className="w-4 text-center font-mono text-[11px] tabular-nums">{list.length + k + 1}</span>
+                  <Plus className="w-3.5 h-3.5" />
                   <span>Add player</span>
                 </button>
               </li>
@@ -2350,6 +2333,7 @@ function AddPlayerDialog({
   onClose: () => void;
 }) {
   const roleGroup = ROLE_META[role].group;
+  const { scoreMode } = useScoreMode();
   const [source, setSource] = useState<"suggested" | "all">("suggested");
   const [q, setQ] = useState("");
   const [group, setGroup] = useState<string>(roleGroup);
@@ -2410,7 +2394,7 @@ function AddPlayerDialog({
     setQ(""); setGroup(roleGroup); setLeague(""); setTeamName(""); setCountry(""); setFoot(""); setAgeMin(""); setAgeMax(""); setMinRating("");
   };
 
-  const field = "h-8 w-full rounded-lg bg-black/30 border border-white/10 focus:border-emerald-400/60 outline-none px-2 text-xs text-white";
+  const field = "h-8 w-full rounded-lg bg-black/30 border border-white/10 focus:border-[var(--text-muted)] outline-none px-2 text-xs text-white";
   const label = "text-[9px] font-bold uppercase tracking-wider text-slate-500 block mb-0.5";
 
   return (
@@ -2433,7 +2417,7 @@ function AddPlayerDialog({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search by name, team, league or nationality…"
-            className="w-full h-9 pl-9 pr-3 rounded-lg bg-black/30 border border-white/10 focus:border-emerald-400/60 outline-none text-sm text-white placeholder:text-slate-500"
+            className="w-full h-9 pl-9 pr-3 rounded-lg bg-black/30 border border-white/10 focus:border-[var(--text-muted)] outline-none text-sm text-white placeholder:text-slate-500"
           />
         </div>
 
@@ -2445,7 +2429,7 @@ function AddPlayerDialog({
             <button
               key={id}
               onClick={() => setSource(id)}
-              className={`h-7 px-2.5 rounded-md text-[11px] font-bold border ${source === id ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200" : "border-white/10 text-slate-400 hover:text-white"
+              className={`h-7 px-2.5 rounded-md text-[11px] font-bold border ${source === id ? "border-[var(--text-muted)] bg-white/[0.08] text-[var(--text)]" : "border-white/10 text-slate-400 hover:text-white"
                 }`}
             >
               {text}
@@ -2553,7 +2537,7 @@ function AddPlayerDialog({
                   <span className="text-[9px] font-bold uppercase text-sky-300">In {elsewhere.join(", ")}</span>
                 ) : null}
                 <div className="w-14 text-right leading-tight">
-                  <div className="text-sm font-black tabular-nums" style={{ color }}>{fmtRating(p.notaGlobal)}</div>
+                  <div className="text-sm font-black tabular-nums whitespace-nowrap" style={{ color: modeScore(p, scoreMode).v != null ? scoreColor(modeScore(p, scoreMode).v, 100) : "var(--text-dim)" }}>{modeScore(p, scoreMode).text}</div>
                   {sort === "metric" && sortLabel !== "Overall rating" && (
                     <div className="text-[9px] tabular-nums text-slate-400">{fmt(valueOf(p))}</div>
                   )}
@@ -2590,7 +2574,7 @@ function GamesPanel({
             {[...saves].sort((a, b) => b.savedAt.localeCompare(a.savedAt)).map((g) => (
               <li
                 key={g.id}
-                className={`flex items-center gap-2 p-2 rounded-lg border ${g.id === currentId ? "border-emerald-400/40 bg-emerald-500/10" : "border-transparent hover:bg-white/[0.05]"
+                className={`flex items-center gap-2 p-2 rounded-lg border ${g.id === currentId ? "border-[var(--text-muted)] bg-white/[0.05]" : "border-transparent hover:bg-white/[0.05]"
                   }`}
               >
                 <button onClick={() => onLoad(g)} className="min-w-0 flex-1 text-left">
@@ -2639,7 +2623,7 @@ function SaveDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
-          <Save className="w-4 h-4 text-emerald-400" /> Save team
+          <Save className="w-4 h-4 text-[var(--text-muted)]" /> Save team
         </h3>
         <input
           autoFocus
@@ -2647,7 +2631,7 @@ function SaveDialog({
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && !saving && onSave(name, !current)}
           placeholder="Team name"
-          className="w-full h-9 rounded-lg bg-black/30 border border-white/10 focus:border-emerald-400/60 outline-none px-3 text-sm text-white"
+          className="w-full h-9 rounded-lg bg-black/30 border border-white/10 focus:border-[var(--text-muted)] outline-none px-3 text-sm text-white"
         />
         <p className="text-[10px] text-slate-500">Saved with today’s date, your user, the system, the players, your notes and colours.</p>
         <div className="flex justify-end gap-2">
@@ -2663,7 +2647,7 @@ function SaveDialog({
           <button
             onClick={() => onSave(name, !current)}
             disabled={saving}
-            className="h-8 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-gray-950 text-xs font-bold flex items-center gap-1.5"
+            className="h-8 px-3 rounded-lg bg-[var(--paper)] hover:bg-white disabled:opacity-60 text-[var(--ink)] text-xs font-bold flex items-center gap-1.5"
           >
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {current ? `Update “${current.name}”` : "Save"}
@@ -2723,7 +2707,7 @@ function MetricSelect({
         )))}
       </select>
       {loading ? (
-        <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin absolute right-2.5 top-2.5 pointer-events-none" />
+        <Loader2 className="w-3.5 h-3.5 text-[var(--text-muted)] animate-spin absolute right-2.5 top-2.5 pointer-events-none" />
       ) : (
         <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-2.5 pointer-events-none" />
       )}

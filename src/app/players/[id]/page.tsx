@@ -195,6 +195,12 @@ export default function PlayerProfilePage() {
     }
   }, [availableCompetitions, selectedCompetition]);
 
+  const radarMemCache = useMemo(() => {
+    const g = globalThis as { __herscoutRadarMemCache?: Map<string, PositionalApiResponse> };
+    if (!g.__herscoutRadarMemCache) g.__herscoutRadarMemCache = new Map();
+    return g.__herscoutRadarMemCache;
+  }, []);
+
   // 2. Load Positional Stats, Similar Players & Positional Radar (Blocks 3, 4, 5)
   useEffect(() => {
     if (!playerId || !data?.player) return;
@@ -204,20 +210,48 @@ export default function PlayerProfilePage() {
     if (data.player.primaryPosition) qs.set("position", data.player.primaryPosition);
     if (comparePlayerId) qs.set("comparePlayerId", comparePlayerId);
 
+    const url = `/api/players/${playerId}/radar?${qs.toString()}`;
+    const cached = radarMemCache.get(url);
     let cancel = false;
-    setPosLoading(true);
-    fetch(`/api/players/${playerId}/radar?${qs.toString()}`, { cache: "no-store" })
-      .then((r) => r.json())
-      .then((j) => {
-        if (!cancel && !j.error) setPosData(j);
-      })
-      .catch(() => {})
-      .finally(() => !cancel && setPosLoading(false));
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    if (cached) {
+      setPosData(cached);
+      setPosLoading(false);
+    } else {
+      setPosLoading(true);
+    }
+
+    const load = (attempt: number) => {
+      fetch(url, { cache: "no-store" })
+        .then(async (r) => {
+          const j = await r.json().catch(() => null);
+          if (!r.ok || !j || j.error) throw new Error(j?.error || `HTTP ${r.status}`);
+          return j as PositionalApiResponse;
+        })
+        .then((j) => {
+          if (cancel) return;
+          radarMemCache.set(url, j);
+          setPosData(j);
+          setPosLoading(false);
+        })
+        .catch(() => {
+          if (cancel) return;
+          if (attempt < 1) {
+            timer = setTimeout(() => !cancel && load(attempt + 1), 800);
+          } else {
+            setPosLoading(false);
+          }
+        });
+    };
+
+    load(0);
 
     return () => {
       cancel = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId]);
+  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId, radarMemCache]);
 
   // Filtered season rows driving Header facts (Block 1) and Season Stats table (Block 7)
   const seasonScopeRows = useMemo(() => {
@@ -244,6 +278,7 @@ export default function PlayerProfilePage() {
     // v3.9: her domestic league's rating of the current season (the radar computes the same row)
     const scoreRow = ratingRow(rated);
     const overallScore = scoreRow?.nota_global != null ? Number(scoreRow.nota_global) : null;
+    const worldScore = scoreRow?.ovr_world != null ? Number(scoreRow.ovr_world) : null;
     const availNote = competitionWeighted(rated, "nota_disponibilidad");
 
     let ratingSum = 0;
@@ -257,7 +292,7 @@ export default function PlayerProfilePage() {
     }
     const avgRating = ratingMin > 0 ? ratingSum / ratingMin : overallScore != null ? overallScore / 10 : null;
 
-    return { matches, minutes, goals, assists, overallScore, avgRating, availNote };
+    return { matches, minutes, goals, assists, overallScore, worldScore, avgRating, availNote };
   }, [filteredHeaderRows, seasonStats]);
 
   // Header OVERALL (v3.9 §1) = media de los percentiles de Positional Stats: League en su liga y World ajustada por
@@ -537,7 +572,7 @@ export default function PlayerProfilePage() {
         <PlayerHeaderBlock
           player={p}
           overallScore={posLoading ? null : positionalOverall ?? headerAgg.overallScore}
-          worldScore={posLoading ? null : positionalWorld}
+          worldScore={posLoading ? null : positionalWorld ?? headerAgg.worldScore}
           leagueCoef={posData?.competition?.coef ?? null}
           scoreLeagueName={posData?.competition?.name ?? null}
           matchesCount={headerAgg.matches || null}

@@ -41,30 +41,81 @@ type Row = ScoreRow & {
   competitions?: { name?: string } | null;
 };
 
+const CACHE_TTL_MS = 10 * 60 * 1000;
 const poolCache = new Map<string, { at: number; rows: Row[] }>();
+const poolInflight = new Map<string, Promise<Row[]>>();
+const teamCache = new Map<string, { at: number; rows: ScoreRow[] }>();
+const teamInflight = new Map<string, Promise<ScoreRow[]>>();
+let compCoefCache: { at: number; map: Map<string, number> } | null = null;
+let compCoefInflight: Promise<Map<string, number>> | null = null;
+
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+async function loadCompCoef(db: any): Promise<Map<string, number>> {
+  if (compCoefCache && Date.now() - compCoefCache.at < CACHE_TTL_MS) return compCoefCache.map;
+  if (compCoefInflight) return compCoefInflight;
+  compCoefInflight = (async () => {
+    let { data: compRows, error: compErr } = await db.from("competitions").select("id, tier, strength_coef");
+    if (compErr) ({ data: compRows } = await db.from("competitions").select("id, tier"));
+    const map = new Map<string, number>();
+    for (const c of (compRows || []) as any[]) map.set(c.id, coefFor(c));
+    compCoefCache = { at: Date.now(), map };
+    return map;
+  })();
+  try {
+    return await compCoefInflight;
+  } finally {
+    compCoefInflight = null;
+  }
+}
 
 async function loadPool(db: any, seasonIds: string[], grupos: string[]): Promise<Row[]> {
   const resetAt = (globalThis as { __herscoutRadarCacheResetAt?: number }).__herscoutRadarCacheResetAt ?? 0;
   const key = `${grupos.slice().sort().join(",")}|${[...seasonIds].sort().join(",")}`;
   const hit = poolCache.get(key);
-  if (hit && hit.at >= resetAt && Date.now() - hit.at < 10 * 60 * 1000) return hit.rows;
-  const rows: Row[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await db
-      .from("player_season_stats")
-      .select(
-        "id, player_id, competition_id, season_id, team_id, grupo_demarcacion, minutes_played, demarcacion, metricas:radar_data->metricas, players ( id, name, match_name, photo_url, fotmob_photo_url, country, birth_date, primary_position ), teams ( name, badge_url ), competitions ( name )"
-      )
-      .in("season_id", seasonIds)
-      .in("grupo_demarcacion", grupos)
-      .not("radar_data", "is", null)
-      .range(from, from + 999);
-    if (error) throw new Error(error.message);
-    rows.push(...(data || []));
-    if (!data || data.length < 1000) break;
+  if (hit && hit.at >= resetAt && Date.now() - hit.at < CACHE_TTL_MS) return hit.rows;
+  const pending = poolInflight.get(key);
+  if (pending) return pending;
+
+  const job = (async () => {
+    const PAGE = 500;
+    const chunks = chunk(seasonIds, 8);
+    const parts = await Promise.all(
+      chunks.map(async (sIds) => {
+        const rows: Row[] = [];
+        for (let from = 0; ; from += PAGE) {
+          const { data, error } = await db
+            .from("player_season_stats")
+            .select(
+              "id, player_id, competition_id, season_id, team_id, grupo_demarcacion, minutes_played, demarcacion, metricas:radar_data->metricas, players ( id, name, match_name, photo_url, fotmob_photo_url, country, birth_date, primary_position ), teams ( name, badge_url ), competitions ( name )"
+            )
+            .in("season_id", sIds)
+            .in("grupo_demarcacion", grupos)
+            .not("radar_data", "is", null)
+            .order("id")
+            .range(from, from + PAGE - 1);
+          if (error) throw new Error(error.message);
+          rows.push(...(data || []));
+          if (!data || data.length < PAGE) break;
+        }
+        return rows;
+      })
+    );
+    const rows = parts.flat();
+    poolCache.set(key, { at: Date.now(), rows });
+    return rows;
+  })();
+
+  poolInflight.set(key, job);
+  try {
+    return await job;
+  } finally {
+    poolInflight.delete(key);
   }
-  poolCache.set(key, { at: Date.now(), rows });
-  return rows;
 }
 
 /** Percentile (0-100) of v within vals: best = 100, last = 0, ties share higher (§1A.1) */
@@ -73,25 +124,45 @@ function percentile(vals: number[], v: number, invert = false): number | null {
 }
 
 /** Goals of every team in these seasons (all positions), for the "share of team G+A" metric. */
-const teamCache = new Map<string, { at: number; rows: ScoreRow[] }>();
 async function loadTeamRows(db: any, seasonIds: string[]): Promise<ScoreRow[]> {
   const key = [...seasonIds].sort().join(",");
   const hit = teamCache.get(key);
-  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.rows;
-  const rows: ScoreRow[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await db
-      .from("player_season_stats")
-      .select("id, player_id, competition_id, season_id, team_id, minutes_played, g:radar_data->metricas->of_goles_p90")
-      .in("season_id", seasonIds)
-      .not("team_id", "is", null)
-      .range(from, from + 999);
-    if (error) throw new Error(error.message);
-    for (const r of data || []) rows.push({ ...r, metricas: r.g ? { of_goles_p90: r.g } : null });
-    if (!data || data.length < 1000) break;
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.rows;
+  const pending = teamInflight.get(key);
+  if (pending) return pending;
+
+  const job = (async () => {
+    const PAGE = 500;
+    const chunks = chunk(seasonIds, 10);
+    const parts = await Promise.all(
+      chunks.map(async (sIds) => {
+        const rows: ScoreRow[] = [];
+        for (let from = 0; ; from += PAGE) {
+          const { data, error } = await db
+            .from("player_season_stats")
+            .select("id, player_id, competition_id, season_id, team_id, minutes_played, g:radar_data->metricas->of_goles_p90")
+            .in("season_id", sIds)
+            .not("team_id", "is", null)
+            .order("id")
+            .range(from, from + PAGE - 1);
+          if (error) throw new Error(error.message);
+          for (const r of data || []) rows.push({ ...r, metricas: r.g ? { of_goles_p90: r.g } : null });
+          if (!data || data.length < PAGE) break;
+        }
+        return rows;
+      })
+    );
+    const rows = parts.flat();
+    teamCache.set(key, { at: Date.now(), rows });
+    return rows;
+  })();
+
+  teamInflight.set(key, job);
+  try {
+    return await job;
+  } finally {
+    teamInflight.delete(key);
   }
-  teamCache.set(key, { at: Date.now(), rows });
-  return rows;
 }
 
 /**
@@ -172,17 +243,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }
 
     // 3. Pools of this season (v3.9 §1: ≥ 450′, widened to the position group if < 20 in her league)
-    let { data: compRows, error: compErr } = await db.from("competitions").select("id, tier, strength_coef");
-    if (compErr) ({ data: compRows } = await db.from("competitions").select("id, tier")); // before the v3.9 migration
-    const compCoefMap = new Map<string, number>();
-    for (const c of (compRows || []) as any[]) compCoefMap.set(c.id, coefFor(c));
-    const coefOf = (id: string) => compCoefMap.get(id) ?? coefFor(null);
-    const myCoef = coefOf(mine.competition_id);
-
-    const [loaded, teamRows] = await Promise.all([
+    const [compCoefMap, loaded, teamRows] = await Promise.all([
+      loadCompCoef(db),
       loadPool(db, seasonIds, broaderGroups(cfg.grupo).groups),
       loadTeamRows(db, seasonIds),
     ]);
+    const coefOf = (id: string) => compCoefMap.get(id) ?? coefFor(null);
+    const myCoef = coefOf(mine.competition_id);
     // Copies: the share-of-team metric is added to metricas without touching the cached rows
     const all: Row[] = loaded.map((r) => ({ ...r }));
     const ownRow: Row = all.find((r) => r.player_id === playerId && r.competition_id === mine.competition_id && r.season_id === mine.season_id) ||

@@ -2,6 +2,7 @@ import { byOrg } from "@/lib/orgScope";
 import { HubScope, scoutProfile, watchTargets, playersById } from "@/lib/hub/server";
 import { activityTile } from "@/lib/hub/tiles";
 import { mustWatchTile } from "@/lib/hub/mustwatch";
+import { cachedHubTile, HUB_TILE_TTL } from "@/lib/hub/tileCache";
 import { BRIEF_HOUR, BriefItem, briefDate, briefText, localDayRange, localParts, monthYear, rankBrief, surname } from "@/lib/hub/logic";
 
 /**
@@ -18,11 +19,18 @@ function briefInstant(tz: string, date: string): Date {
 }
 
 export async function briefItems(s: HubScope, since: string): Promise<BriefItem[]> {
-  const profile = await scoutProfile(s);
+  const actKey = ["activity", s.orgId, s.userKey, s.leagues?.join(",") || "", s.watchlists?.join(",") || "", "1", ""].join("|");
+  const mwKey = ["mustwatch", s.orgId, s.userKey, s.leagues?.join(",") || "", s.watchlists?.join(",") || "", s.full ? "1" : "0", ""].join("|");
+
+  const [profile, { events }, targets, mw] = await Promise.all([
+    scoutProfile(s),
+    cachedHubTile(actKey, HUB_TILE_TTL.activity, false, () => activityTile({ ...s, full: true })),
+    watchTargets(s),
+    cachedHubTile(mwKey, HUB_TILE_TTL.mustwatch, false, () => mustWatchTile(s)).catch(() => null),
+  ]);
   const items: BriefItem[] = [];
 
   // 1 · Watchlist events (ratings ≥ 8, injuries, moves, colleagues' status changes) + 2 · contract windows
-  const { events } = await activityTile({ ...s, full: true });
   for (const e of events as any[]) {
     if (String(e.at) < since) continue;
     const who = P(e.playerId, e.name);
@@ -36,7 +44,6 @@ export async function briefItems(s: HubScope, since: string): Promise<BriefItem[
   }
 
   // 1 · Renewals detected since the last brief
-  const targets = await watchTargets(s);
   const ids = Array.from(new Set(targets.map((t) => t.playerId)));
   if (ids.length) {
     const { data: changes } = await s.db.from("contract_changes").select("player_id, old_date, new_date, detected_at").in("player_id", ids.slice(0, 1000)).gte("detected_at", since);
@@ -49,7 +56,6 @@ export async function briefItems(s: HubScope, since: string): Promise<BriefItem[
   }
 
   // 3 · Today (from Must-watch)
-  const mw = await mustWatchTile(s).catch(() => null);
   if (mw && mw.priorityPlaying > 0) {
     const n = mw.priorityPlaying;
     const u = mw.priorityUnassigned;

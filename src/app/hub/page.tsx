@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useThemeContext } from "@/context/ThemeContext";
 import { useScopedFetch } from "@/lib/useScopedFetch";
+import { idbGet, idbSet } from "@/lib/idbCache";
 import { DEFAULT_LAYOUT, mergeLayout, moveTile, TILE_SPANS, TileKey, TileLayout } from "@/lib/hub/logic";
 import { Dropdown, HubContextData, HubFilters, HubProvider, hubStyles as s, Tile, useHub } from "@/components/hub/HubContext";
 import { MustWatchTile } from "@/components/hub/MustWatchTile";
@@ -163,18 +164,29 @@ export default function HubPage() {
 
   useEffect(() => {
     let alive = true;
+    const ctxKey = `hub:ctx:${orgId || "default"}:${scoutId || "anon"}`;
+    const applyCtx = (c: HubContextData) => {
+      setCtx(c);
+      setLayout(mergeLayout(c.layout));
+      const valid = (ids: string[] | null, opts: { id: string }[]) => {
+        const v = (ids || []).filter((id) => opts.some((o) => o.id === id));
+        return v.length ? v : null;
+      };
+      setFiltersState({ leagues: valid(c.filters?.leagues, c.leagues), watchlists: valid(c.filters?.watchlists, c.watchlists) });
+    };
+    let hasCached = false;
+    void idbGet<HubContextData>(ctxKey).then((stored) => {
+      if (!alive || !stored) return;
+      hasCached = true;
+      applyCtx(stored);
+    });
     call<HubContextData>("/api/hub/context")
       .then((c) => {
         if (!alive) return;
-        setCtx(c);
-        setLayout(mergeLayout(c.layout));
-        const valid = (ids: string[] | null, opts: { id: string }[]) => {
-          const v = (ids || []).filter((id) => opts.some((o) => o.id === id));
-          return v.length ? v : null;
-        };
-        setFiltersState({ leagues: valid(c.filters?.leagues, c.leagues), watchlists: valid(c.filters?.watchlists, c.watchlists) });
+        applyCtx(c);
+        void idbSet(ctxKey, c);
       })
-      .catch(() => alive && setCtx({ leagues: [], watchlists: [], profile: null, layout: DEFAULT_LAYOUT, standingsTabs: null, filters: { leagues: null, watchlists: null }, flags: {} }));
+      .catch(() => alive && !hasCached && setCtx({ leagues: [], watchlists: [], profile: null, layout: DEFAULT_LAYOUT, standingsTabs: null, filters: { leagues: null, watchlists: null }, flags: {} }));
     return () => {
       alive = false;
     };

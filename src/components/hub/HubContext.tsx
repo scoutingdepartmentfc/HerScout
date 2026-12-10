@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import Link from "next/link";
 import { ArrowRight, Maximize2, Minimize2 } from "lucide-react";
 import { useScopedFetch } from "@/lib/useScopedFetch";
+import { idbGet, idbSet } from "@/lib/idbCache";
 import { TileKey, TileLayout, TileSize } from "@/lib/hub/logic";
 import { scoreColor } from "@/lib/scorePalette";
 import s from "./hub.module.css";
@@ -109,6 +110,9 @@ export function HubProvider({
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+// In-memory + IndexedDB cache for Hub tiles: renders instantly across navigation, reloads, and new tabs
+const memoryTileCache = new Map<string, any>();
+
 /** Load one tile's JSON (with the global filters); reloads when filters, expansion or `version` change. */
 export function useTileData<T = any>(tile: string, extra: Record<string, string | null | undefined> = {}, opts: { full?: boolean; skip?: boolean } = {}) {
   const { call, qs, version, scoutId } = useHub();
@@ -123,27 +127,36 @@ export function useTileData<T = any>(tile: string, extra: Record<string, string 
     for (const [k, v] of Object.entries(JSON.parse(extraKey) as Record<string, string | null>)) if (v) p.set(k, v);
     if (opts.full) p.set("full", "1");
     const base = `${tile.startsWith("/") ? tile : `/api/hub/tiles/${tile}`}?${p.toString()}`;
-    // Last copy of this tile in this tab: shown at once, then replaced by the fresh one (stale-while-revalidate)
     const cacheKey = `hub:${scoutId || "anon"}:${base}`;
-    let cached: T | null = null;
-    try {
-      const raw = sessionStorage.getItem(cacheKey);
-      if (raw) cached = JSON.parse(raw);
-    } catch {}
-    if (cached && version === 0) {
-      setData(cached);
+
+    let hasCached = false;
+    const mem = memoryTileCache.get(cacheKey);
+    if (mem && version === 0) {
+      hasCached = true;
+      setData(mem);
       setLoading(false);
-    } else setLoading(true);
+    } else {
+      setLoading(true);
+      if (version === 0) {
+        void idbGet<T>(cacheKey).then((stored) => {
+          if (!alive || !stored) return;
+          hasCached = true;
+          memoryTileCache.set(cacheKey, stored);
+          setData((prev) => prev ?? stored);
+          setLoading(false);
+        });
+      }
+    }
+
     call<T>(version ? `${base}&v=${version}` : base)
       .then((j) => {
         if (!alive) return;
         setData(j);
         setError(null);
-        try {
-          sessionStorage.setItem(cacheKey, JSON.stringify(j));
-        } catch {}
+        memoryTileCache.set(cacheKey, j);
+        void idbSet(cacheKey, j);
       })
-      .catch((e) => alive && !cached && setError(e.message || "Failed to load"))
+      .catch((e) => alive && !hasCached && setError(e.message || "Failed to load"))
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;

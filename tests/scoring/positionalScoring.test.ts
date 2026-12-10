@@ -115,3 +115,34 @@ test("outfield positions score 10 metrics with G+A /90 and team G+A share; goalk
     assert.ok(keys.includes("of_ga_p90") && keys.includes("of_participacion_gol_pct"), id);
   }
 });
+
+test("World: providers that count a metric differently are put on the Opta scale", async () => {
+  const { providerOf, providerFactors } = await import("../../src/lib/positionalScoring.ts");
+  assert.equal(providerOf("wyscout-eng-wsl-2"), "wyscout");
+  assert.equal(providerOf("5k620c7y6dlbmcm88dt3eb7t"), "opta");
+  const rows = (n: number, p: "opta" | "wyscout", base: number) => Array.from({ length: n }, (_, i) => ({ v: base + i * 0.01, p }));
+  // Wyscout ≈ ×3.5 tackles: scaled down to Opta
+  const f = providerFactors([...rows(30, "opta", 1.2), ...rows(30, "wyscout", 4.2)]);
+  assert.equal(f.opta, 1);
+  assert.ok(Math.abs(f.wyscout - (1.345 / 4.345)) < 0.01);
+  // Counted alike (pass %): untouched; too few players on one side: untouched
+  assert.deepEqual(providerFactors([...rows(30, "opta", 80), ...rows(30, "wyscout", 76)]), { opta: 1, wyscout: 1 });
+  assert.deepEqual(providerFactors([...rows(30, "opta", 1.2), ...rows(5, "wyscout", 4.2)]), { opta: 1, wyscout: 1 });
+});
+
+test("World: an Opta midfielder is not ranked against inflated Wyscout counts", () => {
+  const def = [{ key: "def_intercepciones_p90" }, { key: "def_entradas_p90" }, { key: "of_pases_pct", isPct: true }];
+  const mk = (id: string, comp: string, i: number, t: number, pass: number) =>
+    ({ id, player_id: id, competition_id: comp, season_id: "s", grupo_demarcacion: "Medios", minutes_played: 900,
+       metricas: { def_intercepciones_p90: [i, 0], def_entradas_p90: [t, 0], of_pases_pct: [pass, 0] } }) as RecomputeRow;
+  const rows: RecomputeRow[] = [];
+  for (let k = 0; k < 30; k++) rows.push(mk(`o${k}`, "optaLeague", 0.6 + k * 0.03, 0.8 + k * 0.03, 70 + k * 0.5));
+  for (let k = 0; k < 30; k++) rows.push(mk(`w${k}`, "wyscout-x", 2.4 + k * 0.12, 3.0 + k * 0.12, 70 + k * 0.5));
+  rows.push(mk("star", "optaLeague", 1.9, 1.8, 86)); // top of her (Opta) league on all three
+  const out = computeScores(rows, () => ({ grupo: "Medios", metrics: def }), () => 1);
+  const star = out.find((u) => u.id === "star")!;
+  assert.ok(star.pct_league.def_intercepciones_p90 >= 95);
+  // Without the provider scale she would sit below every Wyscout player (≈ 50); now she is at the top worldwide
+  assert.ok(star.pct_world.def_intercepciones_p90 >= 90, String(star.pct_world.def_intercepciones_p90));
+  assert.ok(star.ovr_world! >= 90, String(star.ovr_world));
+});

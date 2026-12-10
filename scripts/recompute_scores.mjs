@@ -117,6 +117,18 @@ if (dry) {
   }
   console.log("\nCambio de la League frente a la guardada (filas ≥ 450′):");
   for (const [k, e] of g) console.log(`  ${String(k).padEnd(12)} ${String(e.n).padStart(5)} filas · media ${(e.sum / e.n).toFixed(1)} · media abs ${(e.abs / e.n).toFixed(1)} · ≥10 pts: ${e.big}`);
+  // World change by position group and data provider (Wyscout ids are prefixed "wyscout-")
+  const w = new Map();
+  for (const r of rows) {
+    const u = byId.get(r.id);
+    if (!u || r.ovr_world == null || u.ovr_world == null || (r.minutes_played || 0) < 450) continue;
+    const k = `${r.grupo_demarcacion} · ${/^wyscout[-_]/i.test(r.competition_id) ? "Wyscout" : "Opta"}`;
+    const e = w.get(k) || { n: 0, sum: 0 };
+    e.n++; e.sum += u.ovr_world - r.ovr_world;
+    w.set(k, e);
+  }
+  console.log("\nCambio de la World frente a la guardada, por proveedor (filas ≥ 450′):");
+  for (const [k, e] of [...w].sort()) console.log(`  ${k.padEnd(24)} ${String(e.n).padStart(5)} filas · media ${(e.sum / e.n >= 0 ? "+" : "")}${(e.sum / e.n).toFixed(1)}`);
 }
 if (dry) process.exit(0);
 

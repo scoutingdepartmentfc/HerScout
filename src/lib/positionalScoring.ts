@@ -147,6 +147,36 @@ export function adjustForWorld(value: number, coef: number, isPct: boolean, worl
   return value * coef;
 }
 
+// ───────────────────────────── Providers ─────────────────────────────
+
+/** Data provider of a competition: Wyscout ids are prefixed ("wyscout-…"), the rest come from Opta. */
+export type Provider = "opta" | "wyscout";
+export function providerOf(competitionId: string | null | undefined): Provider {
+  return /^wyscout[-_]/i.test(competitionId || "") ? "wyscout" : "opta";
+}
+
+/** Fewer players than this in either provider's pool: not enough to compare their scales. */
+export const PROVIDER_MIN_PLAYERS = 20;
+/** Medians this far apart (×1.5) mean the providers count the metric differently (e.g. tackles: Wyscout ≈ ×3.5). */
+export const PROVIDER_GAP = 1.5;
+
+/**
+ * World score: factor that puts each provider's values on the Opta scale for one metric and pool, from the
+ * medians of the same position and season. 1 when the providers count it alike or a pool is too small.
+ */
+export function providerFactors(rows: { v: number; p: Provider }[]): Record<Provider, number> {
+  const one = { opta: 1, wyscout: 1 };
+  const opta = rows.filter((x) => x.p === "opta").map((x) => x.v);
+  const wys = rows.filter((x) => x.p === "wyscout").map((x) => x.v);
+  if (opta.length < PROVIDER_MIN_PLAYERS || wys.length < PROVIDER_MIN_PLAYERS) return one;
+  const mo = median(opta.sort((a, b) => a - b));
+  const mw = median(wys.sort((a, b) => a - b));
+  if (mo == null || mw == null || mo <= 0 || mw <= 0) return one;
+  const ratio = mw / mo;
+  if (ratio < PROVIDER_GAP && ratio > 1 / PROVIDER_GAP) return one;
+  return { opta: 1, wyscout: mo / mw };
+}
+
 // ───────────────────────────── Pools ─────────────────────────────
 
 /** §1A.3: position group used when there are fewer than 20 players at her position in her league. */
@@ -229,7 +259,10 @@ export interface RowScore {
 /** Sorted distributions of one pool, cached per metric (the recompute scores thousands of rows per pool). */
 export class PoolStats<T extends ScoreRow> {
   private league = new Map<string, { vals: number[]; ids: Set<string> }>();
-  private world = new Map<string, { raw: number[]; adj: number[]; median: number | null; ids: Set<string> }>();
+  private world = new Map<
+    string,
+    { raw: number[]; adj: number[]; median: number | null; ids: Set<string>; factor: Record<Provider, number> }
+  >();
 
   private pools: Pools<T>;
   private coefOf: (competitionId: string) => number;
@@ -260,17 +293,19 @@ export class PoolStats<T extends ScoreRow> {
     let d = this.world.get(def.key);
     if (!d) {
       const ids = new Set<string>();
-      const rows: { v: number; c: number }[] = [];
+      const rows: { v: number; c: number; p: Provider }[] = [];
       for (const r of this.pools.world) {
         const v = metricValue(r.metricas, def.key);
         if (v == null) continue;
-        rows.push({ v, c: this.coefOf(r.competition_id) });
+        rows.push({ v, c: this.coefOf(r.competition_id), p: providerOf(r.competition_id) });
         ids.add(r.player_id);
       }
-      const raw = rows.map((x) => x.v).sort((a, b) => a - b);
+      // Same scale for every provider first (Wyscout counts some actions very differently), then the league level
+      const factor = providerFactors(rows);
+      const raw = rows.map((x) => x.v * factor[x.p]).sort((a, b) => a - b);
       const med = median(raw);
-      const adj = rows.map((x) => adjustForWorld(x.v, x.c, !!def.isPct, med)).sort((a, b) => a - b);
-      d = { raw, adj, median: med, ids };
+      const adj = rows.map((x) => adjustForWorld(x.v * factor[x.p], x.c, !!def.isPct, med)).sort((a, b) => a - b);
+      d = { raw, adj, median: med, ids, factor };
       this.world.set(def.key, d);
     }
     return d;
@@ -297,7 +332,7 @@ export class PoolStats<T extends ScoreRow> {
       if (value == null) {
         return { ...base, worldValue: null, leaguePct: null, worldPct: null, leagueRank: null, worldRank: null };
       }
-      const worldValue = adjustForWorld(value, coef, !!def.isPct, W.median);
+      const worldValue = adjustForWorld(value * W.factor[providerOf(row.competition_id)], coef, !!def.isPct, W.median);
       const inL = L.ids.has(row.player_id);
       const inW = W.ids.has(row.player_id);
       const lp = exactPercentile(L.vals, value, def.invert, !inL);

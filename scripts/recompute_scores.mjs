@@ -6,7 +6,7 @@
  *
  * Node ≥ 22.6 (TypeScript type stripping), no npm dependencies: Supabase REST with fetch.
  *   node scripts/recompute_scores.mjs                 all seasons, writes
- *   node scripts/recompute_scores.mjs --dry "Irene Guerrero" "Bramblett"   no writes; before/after of those players
+ *   node scripts/recompute_scores.mjs --dry "Irene Guerrero" "Bramblett"   no writes; stored vs new scores of those players + change per position
  * Env: SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY (.env.local is read if present).
  */
 import { readFileSync, existsSync } from "node:fs";
@@ -63,7 +63,7 @@ const coefOf = (id) => coefMap.get(id) ?? coefFor(null);
 async function getStats() {
   const out = [];
   let last = "";
-  const cols = "id,player_id,competition_id,season_id,team_id,grupo_demarcacion,minutes_played,nota_global,metricas:radar_data->metricas";
+  const cols = "id,player_id,competition_id,season_id,team_id,grupo_demarcacion,minutes_played,nota_global,ovr_league,ovr_world,metricas:radar_data->metricas";
   for (;;) {
     const page = await get(`player_season_stats?select=${cols}&order=id&limit=200${last ? `&id=gt.${last}` : ""}`, 200);
     const fetched = page.length;
@@ -85,6 +85,7 @@ const rows = raw.map((r) => {
   const p = playerById.get(r.player_id);
   return { ...r, players: p, season_name: seasonName.get(r.season_id) ?? null, primary_position: p?.primary_position ?? null };
 });
+const fmt = (v) => (v == null ? "—" : Math.round(v));
 const updates = computeScores(rows, positionalConfigFor, coefOf);
 console.log(`Calculadas ${updates.length} filas (${rows.length} con métricas) en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
@@ -97,10 +98,25 @@ if (names.length) {
     const u = byId.get(r.id);
     console.log(
       `${(r.players?.match_name || r.players?.name || "").padEnd(22)} ${String(r.season_name).padEnd(10)} ${String(compName.get(r.competition_id)).slice(0, 26).padEnd(26)} ` +
-        `${String(Math.round(r.minutes_played || 0)).padStart(5)}′  antes ${r.nota_global == null ? "—" : Math.round(r.nota_global)}  ` +
-        `→ League ${u?.ovr_league == null ? "—" : Math.round(u.ovr_league)} · World ${u?.ovr_world == null ? "—" : Math.round(u.ovr_world)} (×${coefOf(r.competition_id).toFixed(2)})`
+        `${String(Math.round(r.minutes_played || 0)).padStart(5)}′  ahora ${fmt(r.ovr_league)} · ${fmt(r.ovr_world)}  ` +
+        `→ League ${fmt(u?.ovr_league)} · World ${fmt(u?.ovr_world)} (×${coefOf(r.competition_id).toFixed(2)})`
     );
   }
+}
+if (dry) {
+  // Change against the stored scores, per position group (rows ≥ 450′)
+  const byId = new Map(updates.map((u) => [u.id, u]));
+  const g = new Map();
+  for (const r of rows) {
+    const u = byId.get(r.id);
+    if (!u || r.ovr_league == null || u.ovr_league == null || (r.minutes_played || 0) < 450) continue;
+    const d = u.ovr_league - r.ovr_league;
+    const e = g.get(r.grupo_demarcacion) || { n: 0, abs: 0, sum: 0, big: 0 };
+    e.n++; e.abs += Math.abs(d); e.sum += d; if (Math.abs(d) >= 10) e.big++;
+    g.set(r.grupo_demarcacion, e);
+  }
+  console.log("\nCambio de la League frente a la guardada (filas ≥ 450′):");
+  for (const [k, e] of g) console.log(`  ${String(k).padEnd(12)} ${String(e.n).padStart(5)} filas · media ${(e.sum / e.n).toFixed(1)} · media abs ${(e.abs / e.n).toFixed(1)} · ≥10 pts: ${e.big}`);
 }
 if (dry) process.exit(0);
 

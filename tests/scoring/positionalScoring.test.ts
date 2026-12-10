@@ -101,3 +101,17 @@ test("§1B league coefficient: level default L1–L5, an explicit strength_coef 
   assert.equal(coefFor({ strength_coef: 0 }), 0.1);
   assert.equal(coefFor(null), 0.7);
 });
+
+test("outfield positions score 10 metrics with G+A /90 and team G+A share; goalkeepers 8", async () => {
+  const { POSITIONAL_CONFIGS } = await import("../../src/lib/positionalStatsConfig.ts");
+  for (const [id, cfg] of Object.entries(POSITIONAL_CONFIGS)) {
+    const keys = cfg.metrics.map((x) => x.key);
+    assert.equal(new Set(keys).size, keys.length, `${id}: repeated metric`);
+    if (id === "GK") {
+      assert.equal(keys.length, 8);
+      continue;
+    }
+    assert.equal(keys.length, 10, id);
+    assert.ok(keys.includes("of_ga_p90") && keys.includes("of_participacion_gol_pct"), id);
+  }
+});

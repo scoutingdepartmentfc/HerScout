@@ -2,7 +2,8 @@
  * Positional Stats & Positional Radar metric configurations (SPEC §6.6).
  * Every key maps to `player_season_stats.radar_data.metricas[key] = [value, note0_10]`.
  * Only metrics that Opta and Wyscout both provide (pipeline/categorias.py METRICAS_RATING, 3-12-2026), so every
- * league shows the same 8 stats per position with data.
+ * league shows the same stats per position with data. Outfield positions: 10 (the last two are G+A /90 and share of
+ * team G+A, compared within the position like the rest); goalkeepers: 8.
  */
 
 export type PositionalGroupId = "GK" | "CB" | "FB" | "DMF" | "CMF" | "AMF" | "W" | "CF";
@@ -54,6 +55,8 @@ export const POSITIONAL_CONFIGS: Record<PositionalGroupId, PositionalConfig> = {
       m("of_xA_p90", "xA /90", "xA"),
       m("of_pases_ultimo_tercio_p90", "Final third passes /90", "Final 3rd"),
       m("def_aereos_ganados_pct", "Aerial duels %", "Aerial %", { isPct: true }),
+      m("of_ga_p90", "Goals + assists /90", "G+A"),
+      m("of_participacion_gol_pct", "Share of team G+A %", "Team G+A %", { isPct: true }),
     ],
   },
   CMF: {
@@ -70,6 +73,8 @@ export const POSITIONAL_CONFIGS: Record<PositionalGroupId, PositionalConfig> = {
       m("def_duelos_ganados_pct", "Duels won %", "Duels %", { isPct: true }),
       m("of_toques_area_rival_p90", "Touches opp. box /90", "Box touches"),
       m("of_entradas_area_p90", "Box entries /90", "Box entries"),
+      m("of_ga_p90", "Goals + assists /90", "G+A"),
+      m("of_participacion_gol_pct", "Share of team G+A %", "Team G+A %", { isPct: true }),
     ],
   },
   AMF: {
@@ -104,6 +109,8 @@ export const POSITIONAL_CONFIGS: Record<PositionalGroupId, PositionalConfig> = {
       m("of_pases_pct", "Pass accuracy %", "Pass %", { isPct: true }),
       m("of_progresivos_p90", "Progressive passes /90", "Prog. passes"),
       m("of_pases_largos_p90", "Long balls /90", "Long balls"),
+      m("of_ga_p90", "Goals + assists /90", "G+A"),
+      m("of_participacion_gol_pct", "Share of team G+A %", "Team G+A %", { isPct: true }),
     ],
   },
   FB: {
@@ -120,6 +127,8 @@ export const POSITIONAL_CONFIGS: Record<PositionalGroupId, PositionalConfig> = {
       m("def_entradas_p90", "Tackles / def. duels won /90", "Tackles"),
       m("def_intercepciones_p90", "Interceptions /90", "Interceptions"),
       m("of_pases_pct", "Pass accuracy %", "Pass %", { isPct: true }),
+      m("of_ga_p90", "Goals + assists /90", "G+A"),
+      m("of_participacion_gol_pct", "Share of team G+A %", "Team G+A %", { isPct: true }),
     ],
   },
   W: {

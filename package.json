@@ -13,6 +13,7 @@
     "test:hub": "node --test tests/hub/*.test.ts",
     "test:scoring": "node --test tests/scoring/*.test.ts",
     "test:players": "node --test tests/players/*.test.ts",
+    "test:lab": "node --test tests/lab/*.test.ts",
     "scores": "node --no-warnings scripts/recompute_scores.mjs"
   },
   "dependencies": {

@@ -9,10 +9,12 @@ import { WorldMap } from "@/components/maps/WorldMap";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { scoreColor } from "@/lib/scorePalette";
 import { useScopedFetch } from "@/lib/useScopedFetch";
-import { Dropdown, MetricPicker, Segmented, mono } from "./controls";
-import { LabPlayer, POSITION_GROUPS, fmtMetric, groupCode, metricOf, percentiles, useLabData } from "./labData";
+import { Segmented, mono } from "./controls";
+import { LabPlayer, fmtMetric, groupCode, metricOf, percentiles, useLabData } from "./labData";
 import { Question, Shortcut, answer, answerable } from "./insightsQuestions";
 import { useLab } from "./labState";
+import { AskQuestion } from "./AskQuestion";
+import { STANDS_OUT_KEYS } from "./askKeywords";
 
 const ICONS: Record<string, LucideIcon> = { star: Star, hand: Hand, "trending-up": TrendingUp, gem: Gem, calendar: Calendar, target: Target, sparkles: Sparkles };
 
@@ -34,6 +36,7 @@ function useRise() {
 }
 
 export function describe(q: Question): string {
+  if (q.text && !q.topPct && !q.likeTier && q.rise == null) return q.text; // v3.9 §5: asked in words
   const parts: string[] = [];
   parts.push(q.positions?.length ? q.positions.map(groupCode).join(" · ") : "Players");
   if (q.ageMin != null || q.ageMax != null) parts.push(q.ageMin != null && q.ageMax != null ? `aged ${q.ageMin}–${q.ageMax}` : q.ageMax != null ? `aged ${q.ageMax} or younger` : `aged ${q.ageMin}+`);
@@ -73,7 +76,7 @@ export function InsightsView() {
   useEffect(() => load(), [load]);
 
   const keys = useMemo(
-    () => Array.from(new Set([...(shortcuts || []).map((s) => s.question.metric), ...(custom ? [custom.metric] : []), "@ovr"])),
+    () => Array.from(new Set([...(shortcuts || []).map((s) => s.question.metric), ...(custom ? [custom.metric] : []), "@ovr", ...STANDS_OUT_KEYS])),
     [shortcuts, custom]
   );
   const { data, loading, error } = useLabData(keys);
@@ -281,15 +284,18 @@ export function InsightsView() {
       <div className="pn">
         <button type="button" onClick={() => setBuilderOpen((o) => !o)} className="flex w-full items-center justify-between px-5 py-4">
           <span className={`${mono} flex items-center gap-2 text-[12px] text-[var(--text)]`}>
-            <Plus className="h-3.5 w-3.5" /> {editId ? "Edit shortcut" : "Build your own question"}
+            <Plus className="h-3.5 w-3.5" /> {editId ? `Edit shortcut · ${(shortcuts || []).find((x) => x.id === editId)?.name || ""}` : "Ask a question"}
           </span>
           <span className={`${mono} flex items-center gap-2 text-[11px] text-[var(--text-muted)]`}>
-            Position · Age · Metric · Group by {builderOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            {builderOpen ? "Collapse" : "Write it in your words or tap the keywords"} {builderOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </span>
         </button>
         {builderOpen && (
-          <Builder
-            initial={custom || { metric: "@ovr", topPct: 10, minMinutes: 900 }}
+          <AskQuestion
+            data={data}
+            pcts={pcts}
+            rise={riseMap}
+            loading={loading}
             groupBy={groupBy}
             onGroupBy={setGroupBy}
             editing={editId ? (shortcuts || []).find((s) => s.id === editId) || null : null}
@@ -682,143 +688,3 @@ function Grouped({ players, by }: { players: LabPlayer[]; by: "league" | "countr
 }
 
 // ── Sentence builder ──────────────────────────────────────────────────────────────────────────────
-function Builder({
-  initial,
-  groupBy,
-  onGroupBy,
-  editing,
-  onRun,
-  onSave,
-  onDelete,
-}: {
-  initial: Question;
-  groupBy: "none" | "league" | "country" | "club";
-  onGroupBy: (g: "none" | "league" | "country" | "club") => void;
-  editing: Shortcut | null;
-  onRun: (q: Question) => void;
-  onSave: (name: string, q: Question) => void;
-  onDelete?: () => void;
-}) {
-  const [q, setQ] = useState<Question>(initial);
-  const [name, setName] = useState(editing?.name || "");
-  useEffect(() => {
-    setQ(initial);
-    setName(editing?.name || "");
-  }, [editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const num = (v: number | undefined, on: (n: number | undefined) => void, w = "w-14", ph = "") => (
-    <input
-      type="number"
-      value={v ?? ""}
-      placeholder={ph}
-      onChange={(e) => on(e.target.value === "" ? undefined : Number(e.target.value))}
-      className={`${w} h-9 border-b border-[var(--text-dim)] bg-transparent text-center font-num text-[16px] outline-none focus:border-[var(--paper)]`}
-    />
-  );
-  const tiers = ["T1", "T2", "T3", "T4", "T5", "T6", "T7"];
-  return (
-    <div className="space-y-4 border-t border-[var(--rule)] px-5 py-5">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-3 text-[17px] leading-relaxed">
-        <span>Show</span>
-        <Dropdown value={q.positions?.length ? q.positions.map(groupCode).join(" · ") : "every position"} pill width={240}>
-          {() => (
-            <div>
-              {POSITION_GROUPS.map((g) => {
-                const on = !!q.positions?.includes(g.id);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => setQ({ ...q, positions: on ? q.positions!.filter((x) => x !== g.id) : [...(q.positions || []), g.id] })}
-                    className={`block w-full px-2 py-1.5 text-left text-[13.5px] hover:bg-[var(--hi)] ${on ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}
-                  >
-                    {on ? "✓ " : ""}
-                    {g.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </Dropdown>
-        <span>aged</span>
-        {num(q.ageMin, (n) => setQ({ ...q, ageMin: n }), "w-12", "15")}
-        <span>–</span>
-        {num(q.ageMax, (n) => setQ({ ...q, ageMax: n }), "w-12", "40")}
-        <span>in the top</span>
-        {num(q.topPct, (n) => setQ({ ...q, topPct: n }), "w-12", "all")}
-        <span>% for</span>
-        <Dropdown value={metricOf(q.metric).short} pill width={340}>
-          {(close) => (
-            <MetricPicker
-              value={q.metric}
-              onPick={(k) => {
-                setQ({ ...q, metric: k });
-                close();
-              }}
-            />
-          )}
-        </Dropdown>
-        <span>with at least</span>
-        {num(q.minMinutes, (n) => setQ({ ...q, minMinutes: n }), "w-16", "0")}
-        <span>minutes.</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <label className="flex items-center gap-2 text-[14px] text-[var(--text-muted)]">
-          <input type="checkbox" checked={!!q.freeNextWindow} onChange={(e) => setQ({ ...q, freeNextWindow: e.target.checked || undefined })} />
-          Contract ends before the next window
-        </label>
-        <label className="flex items-center gap-2 text-[14px] text-[var(--text-muted)]">
-          <input type="checkbox" checked={q.peers === "age"} onChange={(e) => setQ({ ...q, peers: e.target.checked ? "age" : undefined })} />
-          Top % for her age
-        </label>
-        <span className="flex items-center gap-1.5">
-          <span className={`${mono} text-[11px] text-[var(--text-muted)]`}>Club tier</span>
-          {tiers.map((t) => {
-            const on = !!q.clubTiers?.includes(t);
-            return (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setQ({ ...q, clubTiers: on ? q.clubTiers!.filter((x) => x !== t) : [...(q.clubTiers || []), t].sort() })}
-                className={`h-7 w-8 border font-mono text-[11px] font-bold ${on ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text-muted)]"}`}
-              >
-                {t}
-              </button>
-            );
-          })}
-        </span>
-        <span className="flex items-center gap-2">
-          <span className={`${mono} text-[11px] text-[var(--text-muted)]`}>Group by</span>
-          <Segmented
-            value={groupBy}
-            options={[
-              { id: "none", label: "None" },
-              { id: "league", label: "League" },
-              { id: "country", label: "Country" },
-              { id: "club", label: "Club" },
-            ]}
-            onChange={onGroupBy}
-          />
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => onRun(q)} className={`${mono} h-10 bg-[var(--paper)] px-5 text-[11.5px] font-bold text-[var(--ink)]`}>
-          Show players
-        </button>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Shortcut name"
-          className="h-10 w-48 border border-[var(--rule-strong)] bg-black/30 px-3 text-[14px] outline-none focus:border-[var(--text-muted)]"
-        />
-        <button type="button" disabled={!name.trim()} onClick={() => onSave(name.trim(), q)} className={`${mono} h-10 border border-[var(--rule-strong)] px-4 text-[11.5px] disabled:opacity-40`}>
-          {editing ? "Save changes" : "Save as shortcut"}
-        </button>
-        {onDelete && (
-          <button type="button" onClick={onDelete} className={`${mono} h-10 px-3 text-[11.5px] text-[var(--alert)]`}>
-            Delete shortcut
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}

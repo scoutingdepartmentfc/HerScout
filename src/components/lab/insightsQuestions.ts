@@ -1,4 +1,7 @@
 import type { LabPlayer } from "./labData";
+import { nextWindowStart, passesAsked, standOutFilter } from "./askKeywords";
+
+export { nextWindowStart };
 
 /**
  * Insights shortcuts are saved questions (SPEC v3.8 §5d), not fixed labels. A question is plain data so it can be
@@ -24,6 +27,28 @@ export interface Question {
   rise?: number;
   /** built-in id when it came from the defaults */
   builtin?: string;
+  // ── v3.9 §5: Ask a question (askKeywords.ts) ──
+  /** the words the user wrote; reopening the question shows them again */
+  text?: string;
+  foot?: "left" | "right";
+  /** STANDS_OUT ids: top 20 % of her league (same position group) in each of its metrics */
+  standsOut?: string[];
+  scoreMin?: number;
+  scoreMax?: number;
+  scoreScope?: "league" | "world";
+  /** average rating 7.0+ over her last 5 matches */
+  inForm?: boolean;
+  /** league levels L1–L5 */
+  levels?: string[];
+  leagueCountries?: string[];
+  compNames?: string[];
+  clubs?: string[];
+  nationalities?: string[];
+  /** contract already ended or ends before her league's next window */
+  freeAgent?: boolean;
+  /** contract ends within N months */
+  contractMonths?: number;
+  maxValue?: number;
 }
 
 export interface Shortcut {
@@ -43,14 +68,6 @@ export const DEFAULT_SHORTCUTS: { id: string; name: string; icon: string; questi
   { id: "free_window", name: "Free next window", icon: "calendar", question: { freeNextWindow: true, metric: "@ovr", minMinutes: 900 } },
   { id: "long_range", name: "Long-range", icon: "target", question: { metric: "of_disparos_fuera_area_p90", topPct: 10, minMinutes: 900 } },
 ];
-
-/** First day of the next main window of a league: summer leagues → 1 July, winter / calendar-year → 1 January. */
-export function nextWindowStart(window: string | null, now = new Date()): Date {
-  const y = now.getFullYear();
-  if (window === "winter" || window === "calendar") return new Date(y + 1, 0, 1);
-  const jul = new Date(y, 6, 1);
-  return now < jul ? jul : new Date(y + 1, 6, 1);
-}
 
 export function freeNextWindow(p: LabPlayer, now = new Date()): boolean {
   if (!p.contractUntil) return false;
@@ -86,8 +103,10 @@ export function answer(q: Question, data: LabPlayer[], pcts: Map<string, Record<
     if (q.clubTiers?.length && !q.clubTiers.includes(p.clubTier || "")) return false;
     if (q.freeNextWindow && !freeNextWindow(p)) return false;
     if (q.rise != null && !((rise.get(p.id) ?? -99) >= q.rise)) return false;
+    if (!passesAsked(q, p)) return false; // v3.9 §5
     return p.v[k] != null;
   });
+  if (q.standsOut?.length) base = base.filter(standOutFilter(q.standsOut, data, q.minMinutes ?? 450));
   const scope = base.length;
 
   if (q.likeTier) {

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /** App-wide user preferences (v3.9 §1C score_mode, §4 lab_roles…) in user_view_prefs, view_key 'app'. */
 const VIEW_KEY = "app";
-const ALLOWED = new Set(["score_mode", "lab_roles"]);
+const ALLOWED = new Set(["score_mode", "lab_roles", "ask_history"]);
 
 export async function GET(req: NextRequest) {
   const key = req.nextUrl.searchParams.get("key") || "score_mode";

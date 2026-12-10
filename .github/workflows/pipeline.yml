@@ -283,7 +283,7 @@ jobs:
         run: |
           NOW_MS=$(( $(date +%s) * 1000 ))
           curl -sS -o /dev/null -w "Invalidar listado: HTTP %{http_code}\n" -X POST \
-            "$SUPABASE_URL/storage/v1/object/app-cache/players/_invalidated.json" \
+            "$SUPABASE_URL/storage/v1/object/app-cache/players-v39/_invalidated.json" \
             -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
             -H "x-upsert: true" -H "Content-Type: application/json" \
             --data "{\"at\": $NOW_MS}" || true

@@ -143,3 +143,12 @@ for (let i = 0; i < updates.length; i += 500) {
   done += Math.min(500, updates.length - i);
 }
 console.log(`Guardadas ${done} filas en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+
+// The web keeps the players list already built (src/lib/playersSnapshot.ts, folder players-v39): with new scores
+// it is no longer valid. Same marker the app writes after a position change.
+const inv = await fetch(`${URL_}/storage/v1/object/app-cache/players-v39/_invalidated.json`, {
+  method: "POST",
+  headers: { ...H, "x-upsert": "true", "cache-control": "0" },
+  body: JSON.stringify({ at: Date.now() }),
+}).catch((e) => ({ ok: false, status: String(e) }));
+console.log(`Listado de la web invalidado: ${inv.ok ? "sí" : `no (${inv.status})`}`);

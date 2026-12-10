@@ -4,6 +4,11 @@ import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 import { getPositionGroup, normalizeClubKey } from "@/lib/clubTiers";
 import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
 import { getContractStatus } from "@/lib/scorePalette";
+import { coefFor } from "@/lib/positionalScoring";
+import { computeRatingTrend } from "@/lib/ratingTrend";
+import { isLowSample } from "@/lib/sampleSize";
+
+const LEVEL_RE = /^L[1-5]$/;
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const db = supabaseAdmin as any;
@@ -36,14 +41,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     // Competition info
     let comp: any = null;
     if (team.competition_id) {
-      const cRes = await db.from("competitions").select("id, name, country, logo_url, tier").eq("id", team.competition_id).maybeSingle();
+      const cRes = await db.from("competitions").select("id, name, country, logo_url, tier, strength_coef").eq("id", team.competition_id).maybeSingle();
       if (!cRes.error) comp = cRes.data;
       else {
         const fb = await db.from("competitions").select("id, name, country, logo_url").eq("id", team.competition_id).maybeSingle();
         comp = fb.data;
       }
     } else if (team.league_name) {
-      const cRes = await db.from("competitions").select("id, name, country, logo_url, tier").ilike("name", team.league_name).maybeSingle();
+      const cRes = await db.from("competitions").select("id, name, country, logo_url, tier, strength_coef").ilike("name", team.league_name).maybeSingle();
       if (!cRes.error) comp = cRes.data;
     }
 
@@ -120,10 +125,11 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       squadIds.length
         ? db
             .from("player_match_scores")
-            .select("player_id, score_general, match_id, matches(match_date)")
+            .select("player_id, score_general, match_date")
             .in("player_id", squadIds)
-            .order("created_at", { ascending: false })
-            .limit(squadIds.length * 6)
+            .not("score_general", "is", null)
+            .order("match_date", { ascending: false })
+            .limit(squadIds.length * 15)
         : { data: [] },
     ]);
 
@@ -134,14 +140,29 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       statsByPlayer.set(r.player_id, arr);
     }
 
-    const formByPlayer = new Map<string, number[]>();
+    // Last 5 ratings and the 3-month trend, as in Player Database (/api/players fetchTrends)
+    const scoresByPlayer = new Map<string, Array<{ date: string; score: number }>>();
     for (const ms of matchScoresRes.data || []) {
-      const arr = formByPlayer.get(ms.player_id) || [];
-      if (arr.length < 5 && ms.score_general != null) {
-        arr.push(Number(ms.score_general));
-        formByPlayer.set(ms.player_id, arr);
-      }
+      if (ms.score_general == null || !ms.match_date) continue;
+      const arr = scoresByPlayer.get(ms.player_id) || [];
+      arr.push({ date: ms.match_date, score: Number(ms.score_general) });
+      scoresByPlayer.set(ms.player_id, arr);
     }
+    const trendFrom = new Date();
+    trendFrom.setMonth(trendFrom.getMonth() - 3);
+    const trendFromDate = trendFrom.toISOString().split("T")[0];
+    const formByPlayer = new Map<string, number[]>();
+    const trendByPlayer = new Map<string, "up" | "neutral" | "down">();
+    for (const [pid, matches] of Array.from(scoresByPlayer.entries())) {
+      matches.sort((a, b) => a.date.localeCompare(b.date));
+      const recent3m = matches.filter((m) => m.date >= trendFromDate);
+      const trend = computeRatingTrend((recent3m.length > 0 ? recent3m : matches.slice(-8)).map((m) => m.score));
+      if (trend) trendByPlayer.set(pid, trend);
+      formByPlayer.set(pid, matches.slice(-5).map((m) => Number(m.score.toFixed(2))));
+    }
+    const leagueName = comp?.name || team.league_name || null;
+    const leagueLevel = comp?.tier && LEVEL_RE.test(String(comp.tier).trim().toUpperCase()) ? String(comp.tier).trim().toUpperCase() : null;
+    const leagueCoef = comp ? coefFor(comp) : null;
 
     const squad = (squadRaw || []).map((p: any) => {
       const rows = (statsByPlayer.get(p.id) || []).sort((a, b) =>
@@ -151,6 +172,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       const minsByPos = new Map<string, number>();
       let ovrSum = 0;
       let ovrMins = 0;
+      let wldSum = 0;
+      let wldMins = 0;
       let mp = 0;
       let min = 0;
       let gls = 0;
@@ -167,6 +190,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
             ovrSum += Number(r.nota_global) * Math.max(1, m);
             ovrMins += Math.max(1, m);
           }
+          if (Number(r.ovr_world) > 0) {
+            wldSum += Number(r.ovr_world) * Math.max(1, m);
+            wldMins += Math.max(1, m);
+          }
         }
       }
       let bestPos = p.primary_position || "Midfielder";
@@ -179,6 +206,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       }
       const posRow = rows.find((r) => (r.demarcacion || p.primary_position) === bestPos && r.radar_data?.perfil) || rows[0];
       const ovr = ovrMins > 0 ? Math.round(ovrSum / ovrMins) : null;
+      const ovrWorld = wldMins > 0 ? Math.round(wldSum / wldMins) : null;
       const age = p.birth_date
         ? Math.floor((Date.now() - new Date(p.birth_date).getTime()) / (365.25 * 24 * 3600 * 1000))
         : null;
@@ -201,15 +229,36 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         matchesPlayed: mp || null,
         minutesPlayed: min || null,
         goals: gls,
-        form: (formByPlayer.get(p.id) || []).reverse(),
+        // v3.9 §3: the fields of the Player Database row (PlayerListRow)
+        birthDate: p.birth_date || null,
+        perfil: posRow?.radar_data?.perfil || null,
+        teamId: team.id,
+        teamName: team.name,
+        badgeUrl: team.badge_url || null,
+        leagueName,
+        leagueCountry: comp?.country || team.country || null,
+        leagueLevel,
+        leagueCoef,
+        notaGlobal: ovr,
+        notaWorld: ovrWorld,
+        ovrWorld,
+        lowSample: ovr != null && isLowSample(min, mp),
+        recentSeason: latestSeasonName,
+        recentMatches: mp || null,
+        recentMinutes: min || null,
+        recentGoals: gls,
+        trend: trendByPlayer.get(p.id) ?? null,
+        last5Ratings: formByPlayer.get(p.id) || [],
+        form: formByPlayer.get(p.id) || [],
       };
     });
 
     // KPIs
     const ages = squad.map((s: any) => s.age).filter((x: any): x is number => x != null);
     const ovrs = squad.map((s: any) => s.ovr).filter((x: any): x is number => x != null);
+    const wlds = squad.map((s: any) => s.ovrWorld).filter((x: any): x is number => x != null);
     const squadValue = squad.reduce((sum: number, s: any) => sum + (s.marketValue || 0), 0);
-    const contractsExpiring12m = squad.filter((s: any) => s.monthsLeft != null && s.monthsLeft < 12).length;
+    const contractsExpiring12m = squad.filter((s: any) => s.monthsLeft != null && s.monthsLeft <= 12).length;
 
     // 3. Club matches (recent & upcoming)
     const { data: matchesRaw } = await db
@@ -367,6 +416,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         squadCount: squad.length,
         avgAge: ages.length ? Number((ages.reduce((a: number, b: number) => a + b, 0) / ages.length).toFixed(1)) : null,
         avgOvr: ovrs.length ? Math.round(ovrs.reduce((a: number, b: number) => a + b, 0) / ovrs.length) : null,
+        avgWorld: wlds.length ? Math.round(wlds.reduce((a: number, b: number) => a + b, 0) / wlds.length) : null,
         squadValue,
         contractsExpiring12m,
       },

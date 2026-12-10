@@ -19,9 +19,17 @@ import {
 } from "@/lib/clubTiers";
 import { getPositionBadge } from "@/lib/positions";
 import { scoreColor } from "@/lib/scorePalette";
+import { Table, TableHeader, TableBody, TableRow, TableCell } from "@/components/ui/Table";
+import { ScoreModeSwitch } from "@/components/scouting/ScoreModeSwitch";
+import { useScoreMode } from "@/context/ScoreModeContext";
+import {
+  PlayerListHeader,
+  PlayerListRow,
+  playerListColumnCount,
+  type PlayerListSortKey,
+} from "@/components/players/PlayerListRow";
 
 type TabKey = "squad" | "matches" | "recommended";
-type SquadSortKey = "player" | "age" | "ovr" | "value" | "contract" | "mp" | "min" | "gls";
 type RecSortKey = "player" | "age" | "ovr" | "value" | "contract";
 
 const fmtValue = (v: number | null | undefined) =>
@@ -68,9 +76,10 @@ export default function ClubDetailPage() {
   const [savingTier, setSavingTier] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
-  // Squad sort (default Value DESC)
-  const [squadSort, setSquadSort] = useState<{ key: SquadSortKey; dir: "asc" | "desc" }>({
-    key: "value",
+  const { scoreMode } = useScoreMode();
+  // Squad sort (default Value DESC), same columns and keys as Player Database
+  const [squadSort, setSquadSort] = useState<{ key: PlayerListSortKey; dir: "asc" | "desc" }>({
+    key: "market_value",
     dir: "desc",
   });
 
@@ -147,7 +156,7 @@ export default function ClubDetailPage() {
     }
   };
 
-  const toggleSquadSort = (key: SquadSortKey) => {
+  const toggleSquadSort = (key: PlayerListSortKey) => {
     setSquadSort((cur) => (cur.key === key ? { key, dir: cur.dir === "desc" ? "asc" : "desc" } : { key, dir: "desc" }));
   };
 
@@ -166,23 +175,24 @@ export default function ClubDetailPage() {
     const dir = squadSort.dir === "asc" ? 1 : -1;
     const cmp = (a: any, b: any) => {
       switch (squadSort.key) {
-        case "player":
-          return a.matchName.localeCompare(b.matchName) * dir;
         case "age":
           return ((a.age ?? -1) - (b.age ?? -1)) * dir;
-        case "ovr":
-          return ((a.ovr ?? -1) - (b.ovr ?? -1)) * dir;
-        case "value":
+        case "nota_global":
+          return ((a.notaGlobal ?? -1) - (b.notaGlobal ?? -1)) * dir;
+        case "nota_world":
+          return ((a.notaWorld ?? -1) - (b.notaWorld ?? -1)) * dir;
+        case "market_value":
           return ((a.marketValue ?? -1) - (b.marketValue ?? -1)) * dir;
         case "contract":
           return ((a.monthsLeft ?? 9999) - (b.monthsLeft ?? 9999)) * dir;
-        case "mp":
-          return ((a.matchesPlayed ?? -1) - (b.matchesPlayed ?? -1)) * dir;
-        case "min":
-          return ((a.minutesPlayed ?? -1) - (b.minutesPlayed ?? -1)) * dir;
-        case "gls":
-          return ((a.goals ?? -1) - (b.goals ?? -1)) * dir;
+        case "recent_matches":
+          return ((a.recentMatches ?? -1) - (b.recentMatches ?? -1)) * dir;
+        case "recent_minutes":
+          return ((a.recentMinutes ?? -1) - (b.recentMinutes ?? -1)) * dir;
+        case "recent_goals":
+          return ((a.recentGoals ?? -1) - (b.recentGoals ?? -1)) * dir;
       }
+      return 0;
     };
     return POSITION_GROUP_ORDER.map((g) => ({
       group: g,
@@ -353,12 +363,23 @@ export default function ClubDetailPage() {
             <div className="font-score text-[22px] font-bold text-[var(--text)] tabular-nums mt-0.5">{kpis.avgAge ?? "—"}</div>
           </div>
           <div>
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">AVG OVR</div>
+            <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">AVG LGE</div>
             <div
               className="font-score text-[22px] font-bold tabular-nums mt-0.5"
               style={{ color: kpis.avgOvr != null ? scoreColor(kpis.avgOvr, 100) : "var(--text-dim)" }}
+              title="Average League score of the squad"
             >
               {kpis.avgOvr ?? "—"}
+            </div>
+          </div>
+          <div>
+            <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">AVG WLD</div>
+            <div
+              className="font-score text-[22px] font-bold tabular-nums mt-0.5"
+              style={{ color: kpis.avgWorld != null ? scoreColor(kpis.avgWorld, 100) : "var(--text-dim)" }}
+              title="Average World score of the squad (adjusted by league strength)"
+            >
+              {kpis.avgWorld ?? "—"}
             </div>
           </div>
           <div>
@@ -366,7 +387,7 @@ export default function ClubDetailPage() {
             <div className="font-score text-[22px] font-bold text-[var(--text)] tabular-nums mt-0.5">{fmtValue(kpis.squadValue)}</div>
           </div>
           <div>
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">CONTRACTS &lt; 12 MO</div>
+            <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">CONTRACTS ≤ 12 M</div>
             <div
               className="font-score text-[22px] font-bold tabular-nums mt-0.5"
               style={{ color: kpis.contractsExpiring12m > 0 ? "#D21F12" : "var(--text)" }}
@@ -418,131 +439,55 @@ export default function ClubDetailPage() {
           })}
         </div>
 
-        <span className="hidden sm:inline font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)] pb-2">
+        <div className="flex items-center gap-4 pb-2">
+        <span className="hidden sm:inline font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
           {tab === "squad"
             ? "GROUPED BY POSITION · CLICK A COLUMN HEADER TO SORT"
             : tab === "recommended"
               ? "PLAYERS WHOSE LATEST FULL REPORT FITS THIS CLUB'S TIER"
               : `${matches.length} MATCHES`}
         </span>
+        <ScoreModeSwitch />
+        </div>
       </div>
 
       {/* TAB 1: SQUAD */}
       {tab === "squad" && (
         <div className="pn overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-[var(--rule)] font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)] bg-[#0E0E0D]">
-                <th className="px-3.5 py-2.5 cursor-pointer hover:text-white" onClick={() => toggleSquadSort("player")}>
-                  Player <SortIndicator active={squadSort.key === "player"} dir={squadSort.dir} />
-                </th>
-                <th className="px-2 py-2.5">Nat</th>
-                <th className="px-2 py-2.5 text-right cursor-pointer hover:text-white" onClick={() => toggleSquadSort("age")}>
-                  Age <SortIndicator active={squadSort.key === "age"} dir={squadSort.dir} />
-                </th>
-                <th className="px-2 py-2.5">Position</th>
-                <th className="px-2 py-2.5 text-right cursor-pointer hover:text-white" onClick={() => toggleSquadSort("ovr")}>
-                  OVR <SortIndicator active={squadSort.key === "ovr"} dir={squadSort.dir} />
-                </th>
-                <th className="px-2 py-2.5 text-right cursor-pointer hover:text-white" onClick={() => toggleSquadSort("value")}>
-                  Value <SortIndicator active={squadSort.key === "value"} dir={squadSort.dir} />
-                </th>
-                <th className="px-2 py-2.5 cursor-pointer hover:text-white" onClick={() => toggleSquadSort("contract")}>
-                  Contract <SortIndicator active={squadSort.key === "contract"} dir={squadSort.dir} />
-                </th>
-                <th className="px-2 py-2.5 text-right cursor-pointer hover:text-white" onClick={() => toggleSquadSort("mp")}>
-                  MP <SortIndicator active={squadSort.key === "mp"} dir={squadSort.dir} />
-                </th>
-                <th className="px-2 py-2.5 text-right cursor-pointer hover:text-white" onClick={() => toggleSquadSort("min")}>
-                  Min <SortIndicator active={squadSort.key === "min"} dir={squadSort.dir} />
-                </th>
-                <th className="px-2 py-2.5 text-right cursor-pointer hover:text-white" onClick={() => toggleSquadSort("gls")}>
-                  Gls <SortIndicator active={squadSort.key === "gls"} dir={squadSort.dir} />
-                </th>
-                <th className="px-2 py-2.5">Form</th>
-                <th className="px-2 py-2.5 w-6" />
-              </tr>
-            </thead>
-            <tbody className="text-[12px]">
+          <Table>
+            <TableHeader>
+              <PlayerListHeader
+                scoreMode={scoreMode}
+                sortBy={squadSort.key}
+                sortOrder={squadSort.dir}
+                onSort={toggleSquadSort}
+              />
+            </TableHeader>
+            <TableBody className="divide-y divide-[var(--rule)]">
               {squadGrouped.map(({ group, rows }) => (
                 <React.Fragment key={group}>
-                  <tr className="bg-[#0E0E0D] border-y border-[var(--rule)]">
-                    <td colSpan={12} className="px-4 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                  <TableRow className="bg-[#0E0E0D] border-y border-[var(--rule)] hover:bg-[#0E0E0D]">
+                    <TableCell
+                      colSpan={playerListColumnCount(scoreMode)}
+                      className="px-4 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]"
+                    >
                       {group} · {rows.length}
-                    </td>
-                  </tr>
-                  {rows.map((p: any) => {
-                    const pFlag = getFlagUrl(p.country, 40);
-                    const badge = getPositionBadge(p.position);
-                    const expiring = p.monthsLeft != null && p.monthsLeft < 12;
-                    return (
-                      <tr
-                        key={p.id}
-                        onClick={() => router.push(`/players/${p.id}`)}
-                        className="border-b border-[var(--rule)] hover:bg-white/[0.025] cursor-pointer transition-colors"
-                      >
-                        <td className="px-3.5 py-2 whitespace-nowrap">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-full border border-white/15 bg-[#1B1B1A] overflow-hidden shrink-0">
-                              {p.photoUrl && <img src={p.photoUrl} alt={p.matchName} className="w-full h-full object-cover object-top" />}
-                            </div>
-                            <span className="font-semibold text-[var(--text)]">{p.matchName}</span>
-                          </div>
-                        </td>
-                        <td className="px-2 py-2">
-                          {pFlag ? <img src={pFlag} alt={p.country || ""} className="w-4 h-3 rounded-[2px] object-cover" /> : "—"}
-                        </td>
-                        <td className="px-2 py-2 text-right tabular-nums text-[var(--text)]">{p.age ?? "—"}</td>
-                        <td className="px-2 py-2 leading-tight">
-                          <div className="font-bold text-[var(--text)]">{badge.code}</div>
-                          {p.positionalProfile && <div className="text-[10px] text-[var(--text-muted)]">{p.positionalProfile}</div>}
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono font-extrabold tabular-nums">
-                          {p.ovr != null ? <span style={{ color: scoreColor(p.ovr, 100) }}>{p.ovr}</span> : <span className="text-[var(--text-dim)]">—</span>}
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--text)]">{fmtValue(p.marketValue)}</td>
-                        <td className="px-2 py-2 leading-tight whitespace-nowrap">
-                          <div className={expiring ? "text-[#F05252] font-semibold" : "text-[var(--text)]"}>
-                            {expiring && <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#F05252] mr-1.5 align-middle" />}
-                            {fmtDate(p.contractUntil)}
-                          </div>
-                          {p.monthsLeft != null && (
-                            <div className={`text-[10px] ${expiring ? "text-[#F05252]" : "text-[var(--text-muted)]"}`}>
-                              {p.monthsLeft < 0 ? "expired" : `${p.monthsLeft} months left`}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--text)]">{p.matchesPlayed ?? "—"}</td>
-                        <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--text)]">
-                          {p.minutesPlayed != null ? `${p.minutesPlayed}'` : "—"}
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--text)]">{p.goals}</td>
-                        <td className="px-2 py-2">
-                          <div className="flex items-end gap-[2px] h-3.5">
-                            {(p.form.length ? p.form : [0, 0, 0, 0, 0]).map((r: number, idx: number) => (
-                              <span
-                                key={idx}
-                                className="w-1 rounded-[1px] bg-[#8796b3]/70"
-                                style={{ height: r > 0 ? `${Math.max(25, Math.min(100, r * 10))}%` : "20%", opacity: r > 0 ? 1 : 0.25 }}
-                              />
-                            ))}
-                          </div>
-                        </td>
-                        <td className="px-2 py-2 w-6" />
-                      </tr>
-                    );
-                  })}
+                    </TableCell>
+                  </TableRow>
+                  {rows.map((p: any) => (
+                    <PlayerListRow key={p.id} player={p} scoreMode={scoreMode} />
+                  ))}
                 </React.Fragment>
               ))}
               {squadGrouped.length === 0 && (
-                <tr>
-                  <td colSpan={12} className="px-4 py-10 text-center text-[var(--text-muted)]">
+                <TableRow>
+                  <TableCell colSpan={playerListColumnCount(scoreMode)} className="px-4 py-10 text-center text-[var(--text-muted)]">
                     No squad players found for this club.
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               )}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
 

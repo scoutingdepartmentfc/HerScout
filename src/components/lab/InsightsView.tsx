@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Eye, EyeOff, Gem, Hand, Pencil, Plus, Sparkles, Star, Target, TrendingUp, LucideIcon } from "lucide-react";
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Eye, EyeOff, Gem, Hand, MoreHorizontal, Pencil, Plus, Sparkles, Star, Target, Trash2, TrendingUp, LucideIcon } from "lucide-react";
 import { Bandera } from "@/components/scouting/Bandera";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { WorldMap } from "@/components/maps/WorldMap";
@@ -100,6 +100,43 @@ export function InsightsView() {
       setMsg(e.message);
     }
   };
+  const editShortcut = (s: Shortcut) => {
+    setEditId(s.id);
+    setCustom({ ...s.question });
+    setBuilderOpen(true);
+  };
+  // v3.9 §4: ⋯ menu actions
+  const duplicate = async (s: Shortcut) => {
+    try {
+      const { builtin: _b, ...question } = s.question as Question & { builtin?: string };
+      const j = await call<{ shortcut: Shortcut }>("/api/lab/shortcuts", {
+        method: "POST",
+        body: { name: `${s.name} (copy)`.slice(0, 80), icon: s.icon, question },
+      });
+      // Place the copy right after the original
+      const fresh = await call<{ shortcuts: Shortcut[] }>("/api/lab/shortcuts");
+      const ids = fresh.shortcuts.map((x) => x.id).filter((x) => x !== j.shortcut.id);
+      const at = fresh.shortcuts.findIndex((x) => x.id === s.id || (x.question as any)?.builtin === s.id);
+      ids.splice(at >= 0 ? at + 1 : ids.length, 0, j.shortcut.id);
+      await call("/api/lab/shortcuts", { method: "PATCH", body: { order: ids } });
+      load();
+    } catch (e: any) {
+      setMsg(e.message);
+    }
+  };
+  const remove = async (s: Shortcut) => {
+    try {
+      await call(`/api/lab/shortcuts?id=${encodeURIComponent(s.id)}`, { method: "DELETE" });
+      if (editId === s.id) {
+        setEditId(null);
+        setCustom(null);
+      }
+      if (active === s.id) setActive(null);
+      load();
+    } catch (e: any) {
+      setMsg(e.message);
+    }
+  };
   const move = (id: string, dir: -1 | 1) => {
     const ids = (shortcuts || []).map((s) => s.id);
     const i = ids.indexOf(id);
@@ -115,7 +152,7 @@ export function InsightsView() {
       {/* Shortcuts row */}
       <div className="flex flex-wrap items-center gap-2">
         {!shortcuts && <span className={`${mono} text-[11px] text-[var(--text-dim)]`}>Loading shortcuts…</span>}
-        {visible.map((s) => {
+        {visible.map((s, idx) => {
           const Icon = ICONS[s.icon] || Sparkles;
           const on = !custom && current?.id === s.id;
           return (
@@ -141,27 +178,20 @@ export function InsightsView() {
                 {s.name}
                 <span className="font-num text-[12px] font-normal opacity-60">{loading ? "" : counts.get(s.id) ?? 0}</span>
               </button>
+              <ShortcutMenu
+                name={s.name}
+                first={idx === 0}
+                last={idx === visible.length - 1}
+                onEdit={() => editShortcut(s)}
+                onDuplicate={() => duplicate(s)}
+                onHide={() => patch({ id: s.id, hidden: true })}
+                onMove={(d) => move(s.id, d)}
+                onDelete={() => remove(s)}
+              />
               {editing && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditId(s.id);
-                      setCustom({ ...s.question });
-                      setBuilderOpen(true);
-                    }}
-                    className="px-1 text-[var(--text-dim)] hover:text-[var(--text)]"
-                    aria-label="Edit"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button type="button" onClick={() => patch({ id: s.id, hidden: true })} className="px-1 text-[var(--text-dim)] hover:text-[var(--text)]" aria-label="Hide">
-                    <EyeOff className="h-3.5 w-3.5" />
-                  </button>
-                  <button type="button" onClick={() => move(s.id, 1)} className="px-1 text-[var(--text-dim)] hover:text-[var(--text)]" aria-label="Move right">
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </>
+                <button type="button" onClick={() => move(s.id, 1)} className="px-1 text-[var(--text-dim)] hover:text-[var(--text)]" aria-label="Move right">
+                  <ChevronRight className="h-4 w-4" />
+                </button>
               )}
             </div>
           );
@@ -190,7 +220,7 @@ export function InsightsView() {
           </span>
         )}
         <button type="button" onClick={() => setEditing((e) => !e)} className="hover:text-[var(--text)]">
-          {editing ? "Done" : "Shortcuts = saved questions · Edit, hide or reorder"}
+          {editing ? "Done" : hidden.length ? `Shortcuts = saved questions · ${hidden.length} hidden · Show / reorder` : "Shortcuts = saved questions · Reorder"}
         </button>
       </div>
       {msg && <p className="text-[12.5px] text-[var(--alert)]">{msg}</p>}
@@ -298,6 +328,110 @@ export function InsightsView() {
 }
 
 // ── Result pieces ─────────────────────────────────────────────────────────────────────────────────
+/** v3.9 §4: ⋯ menu of a shortcut: Edit question · Duplicate · Hide from the bar · Reorder · Delete (with confirm). */
+function ShortcutMenu({
+  name,
+  first,
+  last,
+  onEdit,
+  onDuplicate,
+  onHide,
+  onMove,
+  onDelete,
+}: {
+  name: string;
+  first: boolean;
+  last: boolean;
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onHide: () => void;
+  onMove: (dir: -1 | 1) => void;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const d = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setConfirm(false);
+      }
+    };
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        setConfirm(false);
+      }
+    };
+    document.addEventListener("mousedown", d);
+    document.addEventListener("keydown", k);
+    return () => {
+      document.removeEventListener("mousedown", d);
+      document.removeEventListener("keydown", k);
+    };
+  }, [open]);
+  const run = (fn: () => void) => () => {
+    setOpen(false);
+    setConfirm(false);
+    fn();
+  };
+  const item = "flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13.5px] text-[var(--text-muted)] hover:bg-[var(--hi)] hover:text-[var(--text)] disabled:opacity-35 disabled:hover:bg-transparent";
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-11 w-7 items-center justify-center text-[var(--text-dim)] hover:text-[var(--text)]"
+        aria-label={`${name}: more actions`}
+        title="More actions"
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-[calc(100%+4px)] z-50 w-[220px] border border-[var(--rule-strong)] bg-[var(--panel)] py-1 shadow-2xl">
+          <button type="button" className={item} onClick={run(onEdit)}>
+            <Pencil className="h-3.5 w-3.5" /> Edit question
+          </button>
+          <button type="button" className={item} onClick={run(onDuplicate)}>
+            <Copy className="h-3.5 w-3.5" /> Duplicate
+          </button>
+          <button type="button" className={item} onClick={run(onHide)}>
+            <EyeOff className="h-3.5 w-3.5" /> Hide from the bar
+          </button>
+          <div className="flex items-center">
+            <button type="button" className={item} disabled={first} onClick={run(() => onMove(-1))}>
+              <ChevronLeft className="h-3.5 w-3.5" /> Move left
+            </button>
+            <button type="button" className={item} disabled={last} onClick={run(() => onMove(1))}>
+              Move right <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="my-1 border-t border-[var(--rule)]" />
+          {confirm ? (
+            <div className="px-3 py-2">
+              <p className="text-[12.5px] text-[var(--text)]">Delete “{name}”? This can’t be undone.</p>
+              <div className="mt-2 flex gap-2">
+                <button type="button" onClick={run(onDelete)} className="h-7 bg-[#D21F12] px-3 font-mono text-[11px] font-bold uppercase text-white hover:bg-[#b01a0f]">
+                  Delete
+                </button>
+                <button type="button" onClick={() => setConfirm(false)} className="h-7 border border-[var(--rule-strong)] px-3 font-mono text-[11px] uppercase text-[var(--text-muted)] hover:text-[var(--text)]">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className={`${item} !text-[#D21F12]`} onClick={() => setConfirm(true)}>
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PlayerCard({ p, selected, onToggle, extra }: { p: LabPlayer; selected: boolean; onToggle: () => void; extra?: string }) {
   return (
     <div className={`flex gap-3 border p-3 ${selected ? "border-[var(--paper)]" : "border-[var(--rule-strong)]"}`}>

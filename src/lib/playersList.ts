@@ -14,6 +14,7 @@ export interface PlayerListRow {
   birthDate?: string | null;
   position: string;
   grupoDemarcacion: string;
+  perfil?: string | null;
   teamId?: string;
   teamName: string;
   badgeUrl?: string;

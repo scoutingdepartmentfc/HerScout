@@ -10,6 +10,7 @@ import { RADAR_TEMPLATES, RadarTemplateId } from "@/lib/positionRadar";
 import { scoreColor } from "@/lib/scorePalette";
 import { Dropdown, MetricPicker, Segmented, mono } from "./controls";
 import { FilterBar } from "./FilterBar";
+import { getPositionBadge } from "@/lib/positions";
 import { LabPlayer, METRIC_BY_KEY, fmtMetric, metricOf, percentiles, useLabData } from "./labData";
 import { LabMetricDrawer } from "./MetricDrawer";
 import { applyFilters, useLab, useViewState } from "./labState";
@@ -174,6 +175,7 @@ export function RankingsView() {
                 <tr className={`${mono} border-b border-[var(--rule-strong)] text-[11px] text-[var(--text-dim)]`}>
                   <th className="w-8 py-2.5 text-left font-normal">#</th>
                   <th className="py-2.5 pl-2 text-left font-normal">Player</th>
+                  <th className="px-2 py-2.5 text-center font-normal">Position</th>
                   {display.overall && head("@ovr", "Ovr")}
                   {head("@age", "Age")}
                   {head("@minutes", "Min")}
@@ -229,6 +231,10 @@ export function RankingsView() {
                           </span>
                         </span>
                       </button>
+                    </td>
+                    <td className="px-2 text-center whitespace-nowrap leading-tight">
+                      <span className="block font-mono text-[12px] font-bold uppercase text-[var(--text)]">{getPositionBadge(p.position).code}</span>
+                      {p.row.perfil && <span className="block font-mono text-[10.5px] uppercase text-[var(--text-muted)]">{p.row.perfil}</span>}
                     </td>
                     {display.overall && (
                       <td className="text-center font-num text-[17px]" style={{ color: scoreColor(p.ovr, 100) }}>

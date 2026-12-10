@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
@@ -11,30 +11,46 @@ import { FilterBar } from "./FilterBar";
 import { LabPlayer, fmtMetric, mean, metricOf, percentiles, useLabData } from "./labData";
 import { applyFilters, useLab, useViewState } from "./labState";
 import { useWatchedIds } from "./Tray";
+import { DEFAULT_ROLE_IDS, ROLE_BY_ID, ROLE_GROUPS, ROLE_PRESETS, RolePreset, cleanRoleIds } from "./rolePresets";
 
 type Chart = "scatter" | "bars" | "heatmap" | "beeswarm";
 
-interface Preset {
-  id: string;
-  label: string;
-  positions: string[];
-  x: string;
-  y: string;
-  size?: string;
-  /** quadrant names: top-left, top-right, bottom-left, bottom-right */
-  q: [string, string, string, string];
-}
+type Preset = RolePreset;
 
-export const PRESETS: Preset[] = [
-  { id: "gk_shot", label: "GK shot-stopping", positions: ["Porteros"], x: "def_paradas_pct", y: "@goals_prevented", size: "def_paradas_p90", q: ["Lucky", "Elite shot-stoppers", "Below average", "Good save %, few prevented"] },
-  { id: "gk_sweeper", label: "GK sweeper", positions: ["Porteros"], x: "def_salidas_libero_p90", y: "def_blocajes_p90", q: ["Claims crosses", "Commanding", "Stays on her line", "Sweeper"] },
-  { id: "gk_dist", label: "GK distribution", positions: ["Porteros"], x: "of_pases_pct", y: "of_envios_largos_pct", q: ["Long-ball accurate", "Complete distributor", "Below average", "Safe short passer"] },
-  { id: "cb_duels", label: "CB aerial vs ground", positions: ["Centrales"], x: "def_duelos_ganados_pct", y: "def_aereos_ganados_pct", q: ["Aerial specialists", "Dominant in both", "Below average", "Ground duellers"] },
-  { id: "fb_prog", label: "FB progression vs crosses", positions: ["Laterales"], x: "of_progresivos_p90", y: "of_centros_buenos_p90", q: ["Crossers", "Complete full-backs", "Below average", "Progressors"] },
-  { id: "cm_win", label: "CM ball-winning vs progression", positions: ["Medios"], x: "def_recuperaciones_p90", y: "of_progresivos_p90", q: ["Progressors", "Box-to-box", "Below average", "Ball-winners"] },
-  { id: "am_create", label: "10 creation", positions: ["Mediapuntas", "Extremos"], x: "of_asistencias_p90", y: "of_xA_p90", q: ["Quality over volume", "Elite creators", "Below average", "High volume"] },
-  { id: "cf_finish", label: "9 finishing", positions: ["Delanteros"], x: "of_xG_p90", y: "of_goles_menos_xg_p90", q: ["Clinical, few chances", "Elite finishers", "Below average", "Gets chances, misses"] },
-];
+/** v3.9 §4: the roles in the Explore bar, per user (user_view_prefs 'app'.lab_roles, cached in localStorage). */
+const ROLES_STORE = "herscout:lab-roles";
+function useRoleIds(): [string[], (ids: string[]) => void] {
+  const [ids, setIds] = useState<string[]>(DEFAULT_ROLE_IDS);
+  useEffect(() => {
+    try {
+      const local = cleanRoleIds(JSON.parse(localStorage.getItem(ROLES_STORE) || "null"));
+      if (local) setIds(local);
+    } catch {}
+    fetch("/api/user/prefs?key=lab_roles")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        const server = cleanRoleIds(j?.value?.ids);
+        if (!server) return;
+        setIds(server);
+        try {
+          localStorage.setItem(ROLES_STORE, JSON.stringify(server));
+        } catch {}
+      })
+      .catch(() => {});
+  }, []);
+  const save = useCallback((next: string[]) => {
+    setIds(next);
+    try {
+      localStorage.setItem(ROLES_STORE, JSON.stringify(next));
+    } catch {}
+    fetch("/api/user/prefs", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "lab_roles", value: { ids: next } }),
+    }).catch(() => {});
+  }, []);
+  return [ids, save];
+}
 
 const DEFAULTS = { chart: "scatter" as Chart, x: "of_xG_p90", y: "of_xA_p90", colour: "@ovr", size: "@minutes", lines: "avg", preset: "" };
 
@@ -50,14 +66,18 @@ export function ExploreView() {
   const pcts = useMemo(() => percentiles(data, keys), [data, keys]);
   const pass = useMemo(() => applyFilters(data, pcts, filters), [data, pcts, filters]);
   const watched = useWatchedIds();
-  const preset = PRESETS.find((p) => p.id === s.preset && p.x === s.x && p.y === s.y);
+  const [roleIds, setRoleIds] = useRoleIds();
+  const roles = roleIds.map((id) => ROLE_BY_ID.get(id)!).filter(Boolean);
+  const activeRole = ROLE_BY_ID.get(s.preset);
+  // Quadrant names only while the axes are still the role's
+  const preset = activeRole && activeRole.x === s.x && activeRole.y === s.y ? activeRole : undefined;
 
   // Grey context = same positions (if any), with values; coloured = passing every filter
   const pool = useMemo(() => data.filter((p) => !filters.positions.length || filters.positions.includes(p.grupo)), [data, filters.positions]);
   const passing = useMemo(() => pool.filter((p) => pass.has(p.id)), [pool, pass]);
 
   const applyPreset = (p: Preset) => {
-    set({ preset: p.id, x: p.x, y: p.y, size: p.size || "@minutes", chart: "scatter" });
+    set({ preset: p.id, x: p.x, y: p.y, colour: p.colour, size: p.size || "@minutes", chart: "scatter" });
     setFilters((f) => ({ ...f, positions: p.positions }));
   };
 
@@ -94,20 +114,66 @@ export function ExploreView() {
     <div className="space-y-3">
       <FilterBar pool={data} pcts={pcts} count={passing.length} />
 
-      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
-        <span className={`${mono} shrink-0 text-[11px] text-[var(--text-dim)]`}>Presets</span>
-        {PRESETS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => applyPreset(p)}
-            className={`h-8 shrink-0 border px-3 text-[13px] whitespace-nowrap transition-colors ${
-              preset?.id === p.id ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`${mono} shrink-0 text-[11px] text-[var(--text-dim)]`}>Roles</span>
+        {roles.map((p) => {
+          const on = activeRole?.id === p.id;
+          return (
+            <span
+              key={p.id}
+              className={`inline-flex h-8 shrink-0 items-center border text-[13px] whitespace-nowrap transition-colors ${
+                on ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              <button type="button" onClick={() => applyPreset(p)} className="h-full pl-3 pr-1.5" title={`${metricOf(p.x).short} × ${metricOf(p.y).short} · colour ${metricOf(p.colour).short}`}>
+                {p.label}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleIds(roleIds.filter((id) => id !== p.id))}
+                className={`h-full pr-2 pl-0.5 text-[12px] ${on ? "text-[var(--ink)]/60 hover:text-[var(--ink)]" : "text-[var(--text-dim)] hover:text-[var(--text)]"}`}
+                title={`Remove ${p.label}`}
+                aria-label={`Remove ${p.label}`}
+              >
+                ✕
+              </button>
+            </span>
+          );
+        })}
+        <Dropdown value="+ Add role" pill={false} width={300}>
+          {(close) => (
+            <div className="max-h-[360px] overflow-y-auto">
+              {ROLE_GROUPS.map((g) => (
+                <div key={g.id} className="py-1">
+                  <div className={`${mono} px-2 py-1 text-[10.5px] text-[var(--text-dim)]`}>
+                    {g.id} · {g.label}
+                  </div>
+                  {ROLE_PRESETS.filter((r) => r.group === g.id).map((r) => {
+                    const added = roleIds.includes(r.id);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        disabled={added}
+                        onClick={() => {
+                          setRoleIds([...roleIds, r.id]);
+                          applyPreset(r);
+                          close();
+                        }}
+                        className={`flex w-full items-center justify-between px-2 py-1.5 text-left text-[13.5px] ${
+                          added ? "cursor-default text-[var(--text-dim)]" : "text-[var(--text-muted)] hover:bg-[var(--hi)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        <span>{r.label}</span>
+                        <span className={`${mono} text-[10px] text-[var(--text-dim)]`}>{added ? "Added ✓" : `${metricOf(r.x).short} × ${metricOf(r.y).short}`}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+        </Dropdown>
       </div>
 
       <div className={`pn p-4 ${full ? "fixed inset-2 z-[60] overflow-auto" : ""}`}>

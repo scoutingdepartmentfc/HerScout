@@ -221,7 +221,7 @@ class TestScoring(unittest.TestCase):
             self.assertTrue(df_temp[col].between(0, 10).all())
         self.assertTrue(df_temp['nota_global'].between(0, 100).all())
         self.assertAlmostEqual(df_temp.iloc[0]['score_general'], df_temp.iloc[0]['nota_global'] / 10, places=1)
-        self.assertTrue(df_temp['percentile_general'].between(0, 99).all())
+        self.assertTrue(df_temp['percentile_general'].between(0, 100).all())  # v3.9 §1A.1: la mejor = 100
         met = df_temp.iloc[0]['radar_data']['metricas']
         self.assertIn('_cat_ataque', met)
         self.assertIn('_sub_finalizacion', met)

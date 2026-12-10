@@ -1,5 +1,6 @@
 "use client";
 
+import { useScoreMode, formatCompactScore } from "@/context/ScoreModeContext";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUp, Bell, Circle, GitCompare, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
@@ -90,6 +91,8 @@ function AlertIcon({ alert, unread }: { alert: Item["alert"]; unread: boolean })
 }
 
 export default function WatchlistPage() {
+  const { scoreMode } = useScoreMode();
+  const scoreOf = (q: { ovr?: number | null; ovrWorld?: number | null }) => (scoreMode === "world" ? q.ovrWorld : q.ovr) ?? null;
   const { call, orgId, scoutId } = useScopedFetch();
   const { scouts } = useCurrentScout();
   const statuses = useWatchlistStatuses();
@@ -175,6 +178,7 @@ export default function WatchlistPage() {
       clubTier: it.player?.clubTier,
       contractUntil: p?.contractUntil || it.player?.contractUntil,
       ovr: p?.notaGlobal ?? null,
+      ovrWorld: p?.notaWorld ?? null,
       last5: p?.last5Ratings,
       pillars: [
         { label: "Attack", value: (p?.notaAtaque as number) ?? null },
@@ -585,8 +589,8 @@ export default function WatchlistPage() {
                               </td>
                               <td className="font-mono text-[13px] text-[var(--text)]">{getPositionBadge(q.position).code}</td>
                               <td className="font-mono text-[13px] text-[var(--text)]">{ageFrom(q.birthDate) ?? "—"}</td>
-                              <td className="pr-3 text-right font-num text-[19px]" style={{ color: q.ovr != null ? scoreColor(q.ovr, 100) : "var(--text-dim)" }}>
-                                {q.ovr != null ? Math.round(q.ovr) : "—"}
+                              <td className="pr-3 text-right font-num text-[19px]" style={{ color: scoreOf(q) != null ? scoreColor(scoreOf(q)!, 100) : "var(--text-dim)" }}>
+                                {formatCompactScore(q.ovr, q.ovrWorld, scoreMode)}
                               </td>
                               <td>
                                 <FormBars ratings={q.last5} />
@@ -728,6 +732,8 @@ function BoardView({
   onOpen: (id: string) => void;
   onMove: (itemId: string, statusId: string) => void;
 }) {
+  const { scoreMode } = useScoreMode();
+  const scoreOf = (q: { ovr?: number | null; ovrWorld?: number | null }) => (scoreMode === "world" ? q.ovrWorld : q.ovr) ?? null;
   const [over, setOver] = useState<string | null>(null);
   const drag = useRef<string | null>(null);
   return (
@@ -774,8 +780,8 @@ function BoardView({
                           {getPositionBadge(q.position).code} · {q.teamName || "—"}
                         </div>
                       </div>
-                      <span className="font-num text-[17px]" style={{ color: q.ovr != null ? scoreColor(q.ovr, 100) : "var(--text-dim)" }}>
-                        {q.ovr != null ? Math.round(q.ovr) : "—"}
+                      <span className="font-num text-[17px]" style={{ color: scoreOf(q) != null ? scoreColor(scoreOf(q)!, 100) : "var(--text-dim)" }}>
+                        {formatCompactScore(q.ovr, q.ovrWorld, scoreMode)}
                       </span>
                     </div>
                     <div className="mt-2 flex items-center justify-between">

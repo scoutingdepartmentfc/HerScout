@@ -113,7 +113,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       squadIds.length
         ? fetchSeasonStatsRows(
             db,
-            "player_id, demarcacion, nota_global, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date)",
+            "player_id, demarcacion, nota_global:ovr_league, ovr_world, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date)",
             (q) => q.in("player_id", squadIds)
           )
         : [],
@@ -264,8 +264,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
             .in("id", recIds),
           fetchSeasonStatsRows(
             db,
-            "player_id, demarcacion, nota_global, minutes_played, radar_data, seasons(start_date)",
-            (q) => q.in("player_id", recIds).gt("nota_global", 0)
+            "player_id, demarcacion, nota_global:ovr_league, ovr_world, minutes_played, radar_data, seasons(start_date)",
+            (q) => q.in("player_id", recIds).gt("ovr_league", 0)
           ),
         ]);
 

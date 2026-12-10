@@ -39,6 +39,7 @@
     "supabase/functions",
     "tests/matchReport",
     "tests/lab",
-    "tests/hub"
+    "tests/hub",
+    "tests/scoring"
   ]
 }

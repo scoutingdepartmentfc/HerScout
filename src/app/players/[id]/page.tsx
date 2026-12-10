@@ -1,5 +1,6 @@
 "use client";
 
+import { useScoreMode } from "@/context/ScoreModeContext";
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { useThemeContext } from "@/context/ThemeContext";
@@ -50,7 +51,11 @@ interface PositionalApiResponse {
   available: boolean;
   template?: { id: string; shortCode: string; name: string; grupo: string };
   season?: string | null;
-  competition?: { id: string; name: string | null };
+  competition?: { id: string; name: string | null; coef?: number };
+  ovrLeague?: number | null;
+  ovrWorld?: number | null;
+  poolWidened?: boolean;
+  poolLabel?: string | null;
   stats?: PositionalStatItem[];
   similarPlayers?: SimilarPlayerItem[];
   comparePlayer?: { id: string; name: string; percentiles: (number | null)[] } | null;
@@ -252,6 +257,24 @@ export default function PlayerProfilePage() {
     return { matches, minutes, goals, assists, overallScore, avgRating, availNote };
   }, [filteredHeaderRows, seasonStats]);
 
+  // Header OVERALL (v3.9 §1) = media de los percentiles de Positional Stats: League en su liga y World ajustada por
+  // el coeficiente de la liga (mismo cálculo que player_season_stats.ovr_league / ovr_world, src/lib/positionalScoring).
+  const positionalOverall = posData?.ovrLeague ?? null;
+  // Positional radar follows the League | World | Both switch (Both = League, as Positional Stats by default)
+  const { scoreMode } = useScoreMode();
+  const radarStats = useMemo(
+    () =>
+      scoreMode === "world"
+        ? (posData?.stats || []).map((st) => ({
+            ...st,
+            leaguePercentile: st.worldPercentile ?? null,
+            leagueAvgPercentile: st.worldMedianPercentile ?? 50,
+          }))
+        : posData?.stats || [],
+    [posData, scoreMode]
+  );
+  const positionalWorld = posData?.ovrWorld ?? null;
+
   // Block 7: Season Stats rows by competition
   const seasonTableRows: SeasonCompRow[] = useMemo(() => {
     const byComp = new Map<string, SeasonCompRow & { passW: number; passM: number; rtW: number; rtM: number }>();
@@ -419,6 +442,8 @@ export default function PlayerProfilePage() {
         stats={posData?.stats || []}
         metricMode={metricMode}
         loading={posLoading}
+        poolWidened={posData?.poolWidened}
+        poolLabel={posData?.poolLabel}
       />
     );
     const strengthsBlock = (
@@ -440,7 +465,7 @@ export default function PlayerProfilePage() {
         playerName={p.matchName || p.name}
         shortCode={posData?.template?.shortCode || p.primaryPosition || "POS"}
         leagueName={posData?.competition?.name || p.leagueName || null}
-        stats={posData?.stats || []}
+        stats={radarStats}
         comparePlayer={posData?.comparePlayer || null}
         compareCandidates={posData?.compareCandidates || []}
         selectedCompareId={comparePlayerId}
@@ -508,7 +533,10 @@ export default function PlayerProfilePage() {
         {/* BLOCK 1: Header */}
         <PlayerHeaderBlock
           player={p}
-          overallScore={headerAgg.overallScore}
+          overallScore={posLoading ? null : positionalOverall ?? headerAgg.overallScore}
+          worldScore={posLoading ? null : positionalWorld}
+          leagueCoef={posData?.competition?.coef ?? null}
+          scoreLeagueName={posData?.competition?.name ?? null}
           matchesCount={headerAgg.matches || null}
           minutesCount={headerAgg.minutes || null}
           goalsCount={headerAgg.goals}

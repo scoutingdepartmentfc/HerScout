@@ -2,6 +2,7 @@
 
 import React from "react";
 import { ExternalLink } from "lucide-react";
+import { ScoreModeSwitch } from "@/components/scouting/ScoreModeSwitch";
 
 export interface FilterCompetition {
   id: string;
@@ -131,6 +132,9 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
           Totals
         </button>
       </div>
+
+      {/* Score League | World | Both (v3.9 §1C): app-wide, saved per user */}
+      <ScoreModeSwitch />
 
       {/* Right Data Source Info */}
       <div className="ml-auto flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { Big_Shoulders_Display, Unbounded, Space_Mono, Space_Grotesk } from "next/font/google";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { ScoreModeProvider } from "@/context/ScoreModeContext";
 import { AppShell } from "@/components/layout/AppShell";
 
 const headFont = Big_Shoulders_Display({
@@ -54,7 +55,9 @@ export default function RootLayout({
     >
       <body className="bg-[var(--bg)] text-[var(--text)]">
         <ThemeProvider>
-          <AppShell>{children}</AppShell>
+          <ScoreModeProvider>
+            <AppShell>{children}</AppShell>
+          </ScoreModeProvider>
         </ThemeProvider>
       </body>
     </html>

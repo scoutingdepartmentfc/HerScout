@@ -86,6 +86,8 @@ export const POSITIONAL_CONFIGS: Record<PositionalGroupId, PositionalConfig> = {
       m("of_toques_area_rival_p90", "Touches opp. box /90", "Box touches"),
       m("of_regates_p90", "Dribbles /90", "Dribbles"),
       m("of_progresivos_p90", "Progressive passes /90", "Prog. passes"),
+      m("of_ga_p90", "Goals + assists /90", "G+A"),
+      m("of_participacion_gol_pct", "Share of team G+A %", "Team G+A %", { isPct: true }),
     ],
   },
   CB: {
@@ -134,6 +136,8 @@ export const POSITIONAL_CONFIGS: Record<PositionalGroupId, PositionalConfig> = {
       m("of_regates_p90", "Dribbles /90", "Dribbles"),
       m("of_centros_buenos_p90", "Accurate crosses /90", "Crosses"),
       m("of_toques_area_rival_p90", "Touches opp. box /90", "Box touches"),
+      m("of_ga_p90", "Goals + assists /90", "G+A"),
+      m("of_participacion_gol_pct", "Share of team G+A %", "Team G+A %", { isPct: true }),
     ],
   },
   CF: {
@@ -150,6 +154,8 @@ export const POSITIONAL_CONFIGS: Record<PositionalGroupId, PositionalConfig> = {
       m("of_xA_p90", "xA /90", "xA"),
       m("of_toques_area_rival_p90", "Touches opp. box /90", "Box touches"),
       m("def_aereos_ganados_pct", "Aerial duels %", "Aerial %", { isPct: true }),
+      m("of_ga_p90", "Goals + assists /90", "G+A"),
+      m("of_participacion_gol_pct", "Share of team G+A %", "Team G+A %", { isPct: true }),
     ],
   },
   GK: {

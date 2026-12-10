@@ -31,7 +31,7 @@ on:
         required: false
         default: false
       pasos:
-        description: 'todo | soccerdonna | opta | fotmob (varias con comas: soccerdonna,fotmob) | partidos | recalcular | catalogo'
+        description: 'todo | soccerdonna | opta | fotmob (varias con comas: soccerdonna,fotmob) | partidos | recalcular | catalogo | puntuar (solo notas League/World)'
         required: false
         default: todo
       liga:
@@ -105,7 +105,7 @@ jobs:
             [ "$CRON" = "17 4 * * 0,1,3,4,6" ] && PASOS=partidos || PASOS=todo
           fi
           PASOS="$(echo "${PASOS:-todo}" | tr -d ' ')"
-          if ! echo "$PASOS" | grep -Eq '^(todo|partidos|recalcular|catalogo|(soccerdonna|opta|fotmob)(,(soccerdonna|opta|fotmob))*)$'; then
+          if ! echo "$PASOS" | grep -Eq '^(todo|partidos|recalcular|catalogo|puntuar|(soccerdonna|opta|fotmob)(,(soccerdonna|opta|fotmob))*)$'; then
             echo "::error::Pasos no válidos: $PASOS"; exit 1
           fi
           echo "pasos=$PASOS" >> "$GITHUB_OUTPUT"
@@ -164,7 +164,7 @@ jobs:
           python -m pipeline.sd_ligas catalogo
 
       - name: Descarga (${{ needs.plan.outputs.pasos }})
-        if: needs.plan.outputs.pasos != 'catalogo'
+        if: needs.plan.outputs.pasos != 'catalogo' && needs.plan.outputs.pasos != 'puntuar'
         env:
           PASOS: ${{ needs.plan.outputs.pasos }}
           LIGA: ${{ matrix.liga || inputs.liga }}
@@ -259,6 +259,18 @@ jobs:
         if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' }}
         continue-on-error: true
         run: python -m pipeline.movimientos
+
+      # Notas League y World (v3.9 §1): media de los percentiles de las Positional Stats de cada jugadora, en su
+      # liga y ajustada por el coeficiente de la liga. Mismo código que la ficha (src/lib/positionalScoring.ts).
+      - uses: actions/setup-node@v5
+        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' }}
+        with:
+          node-version: '24'
+
+      - name: Notas League y World
+        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' }}
+        continue-on-error: true
+        run: node --no-warnings scripts/recompute_scores.mjs
 
       # El listado de jugadoras de la web se guarda ya calculado (Supabase Storage, src/lib/playersSnapshot.ts):
       # con datos nuevos deja de valer. Si están los secretos APP_URL y PLAYERS_WARM_SECRET, además se

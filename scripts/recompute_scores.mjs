@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+/**
+ * Sponda v3.9 §1 — recompute League and World scores (player_season_stats.ovr_league, ovr_world, pct_league,
+ * pct_world) with src/lib/positionalScoring.ts, the same code the profile uses. Runs after every import (GitHub
+ * Action "cierre") and from Administration › Leagues (after a coefficient change).
+ *
+ * Node ≥ 22.6 (TypeScript type stripping), no npm dependencies: Supabase REST with fetch.
+ *   node scripts/recompute_scores.mjs                 all seasons, writes
+ *   node scripts/recompute_scores.mjs --dry "Irene Guerrero" "Bramblett"   no writes; before/after of those players
+ * Env: SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY (.env.local is read if present).
+ */
+import { readFileSync, existsSync } from "node:fs";
+import { computeScores, coefFor } from "../src/lib/positionalScoring.ts";
+import { positionalConfigFor } from "../src/lib/positionalStatsConfig.ts";
+
+if (existsSync(".env.local")) {
+  for (const line of readFileSync(".env.local", "utf8").split("\n")) {
+    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+}
+const URL_ = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
+const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+if (!URL_ || !KEY) {
+  console.error("Faltan SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY");
+  process.exit(1);
+}
+const args = process.argv.slice(2);
+const dry = args.includes("--dry");
+const names = args.filter((a) => !a.startsWith("--")).map((n) => n.toLowerCase());
+const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
+
+async function get(path, page = 1000) {
+  if (/[?&]limit=/.test(path)) page = Infinity; // caller paginates
+  const out = [];
+  for (let from = 0; ; from += page) {
+    let res;
+    for (let attempt = 1; ; attempt++) {
+      const range = Number.isFinite(page) ? { Range: `${from}-${from + page - 1}` } : {};
+      res = await fetch(`${URL_}/rest/v1/${path}`, { headers: { ...H, ...range } });
+      if (res.ok || attempt >= 3) break;
+      await new Promise((r) => setTimeout(r, 2000 * attempt));
+    }
+    if (!res.ok) throw new Error(`${path.split("?")[0]}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+    const data = await res.json();
+    out.push(...data);
+    if (data.length < page) break;
+  }
+  return out;
+}
+
+const t0 = Date.now();
+let comps;
+try {
+  comps = await get("competitions?select=id,name,tier,strength_coef");
+} catch {
+  comps = await get("competitions?select=id,name,tier"); // migration not applied yet: coefficients from the level
+}
+const coefMap = new Map(comps.map((c) => [c.id, coefFor(c)]));
+const coefOf = (id) => coefMap.get(id) ?? coefFor(null);
+
+/** Keyset pagination (id > last): offsets over the big radar_data column time out. */
+async function getStats() {
+  const out = [];
+  let last = "";
+  const cols = "id,player_id,competition_id,season_id,team_id,grupo_demarcacion,minutes_played,nota_global,metricas:radar_data->metricas";
+  for (;;) {
+    const page = await get(`player_season_stats?select=${cols}&order=id&limit=200${last ? `&id=gt.${last}` : ""}`, 200);
+    const fetched = page.length;
+    out.push(...page.filter((r) => r.metricas));
+    if (fetched < 200) break;
+    last = page[page.length - 1].id;
+  }
+  return out;
+}
+
+const [raw, seasons, players] = await Promise.all([
+  getStats(),
+  get("seasons?select=id,name&order=id"),
+  get("players?select=id,name,match_name,primary_position&order=id"),
+]);
+const seasonName = new Map(seasons.map((s) => [s.id, s.name]));
+const playerById = new Map(players.map((p) => [p.id, p]));
+const rows = raw.map((r) => {
+  const p = playerById.get(r.player_id);
+  return { ...r, players: p, season_name: seasonName.get(r.season_id) ?? null, primary_position: p?.primary_position ?? null };
+});
+const updates = computeScores(rows, positionalConfigFor, coefOf);
+console.log(`Calculadas ${updates.length} filas (${rows.length} con métricas) en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+
+if (names.length) {
+  const byId = new Map(updates.map((u) => [u.id, u]));
+  const compName = new Map(comps.map((c) => [c.id, c.name]));
+  for (const r of rows) {
+    const nm = `${r.players?.name || ""} ${r.players?.match_name || ""}`.toLowerCase();
+    if (!names.some((n) => nm.includes(n))) continue;
+    const u = byId.get(r.id);
+    console.log(
+      `${(r.players?.match_name || r.players?.name || "").padEnd(22)} ${String(r.season_name).padEnd(10)} ${String(compName.get(r.competition_id)).slice(0, 26).padEnd(26)} ` +
+        `${String(Math.round(r.minutes_played || 0)).padStart(5)}′  antes ${r.nota_global == null ? "—" : Math.round(r.nota_global)}  ` +
+        `→ League ${u?.ovr_league == null ? "—" : Math.round(u.ovr_league)} · World ${u?.ovr_world == null ? "—" : Math.round(u.ovr_world)} (×${coefOf(r.competition_id).toFixed(2)})`
+    );
+  }
+}
+if (dry) process.exit(0);
+
+let done = 0;
+for (let i = 0; i < updates.length; i += 500) {
+  const res = await fetch(`${URL_}/rest/v1/rpc/apply_season_scores`, {
+    method: "POST",
+    headers: H,
+    body: JSON.stringify({ rows: updates.slice(i, i + 500) }),
+  });
+  if (!res.ok) throw new Error(`apply_season_scores: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+  done += Math.min(500, updates.length - i);
+}
+console.log(`Guardadas ${done} filas en ${((Date.now() - t0) / 1000).toFixed(1)} s`);

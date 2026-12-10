@@ -12,6 +12,7 @@ import { fetchSeasonStatsRows, perfilSelect } from "@/lib/seasonStatsRows";
 import { cdnCacheHeaders } from "@/lib/cdnCache";
 import { readPlayersSnapshot, writePlayersSnapshot } from "@/lib/playersSnapshot";
 import { encodeRows } from "@/lib/compactRows";
+import { coefFor } from "@/lib/positionalScoring";
 
 /** Country shown for international competitions in the league filter (grouped apart from countries) */
 const INTERNATIONAL_COUNTRY = "Internacional";
@@ -182,7 +183,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
         season_id,
         competition_id,
         seasons:season_id ( name, is_active, start_date, end_date ),
-        competitions:competition_id ( name, country, logo_url ),
+        competitions:competition_id ( name, country, logo_url, tier, strength_coef ),
         demarcacion,
         grupo_demarcacion,
         matches_played,
@@ -190,6 +191,8 @@ async function loadBaseData(db: any): Promise<BaseData> {
         goals_p90,
         starter_pct,
         nota_global,
+        ovr_league,
+        ovr_world,
         nota_ataque,
         nota_construccion,
         nota_defensa,
@@ -450,10 +453,12 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         : playerRows.filter((r: any) => (r.seasons?.name || null) === recentSeason);
       const recentSum = (k: string) => recentRows.reduce((n: number, r: any) => n + (Number(r[k]) || 0), 0);
 
-      const ratedRecent = recentRows.filter((r: any) => Number(r.nota_global) > 0);
-      const ratingRows = ratedRecent.length ? ratedRecent : playerRows.filter((r: any) => Number(r.nota_global) > 0);
+      // OVR (v3.9 §1): League = mean of the positional-stat percentiles; World = same, adjusted by league strength
+      const ratedRecent = recentRows.filter((r: any) => Number(r.ovr_league) > 0);
+      const ratingRows = ratedRecent.length ? ratedRecent : playerRows.filter((r: any) => Number(r.ovr_league) > 0);
       const getScopeRating = (k: string) => competitionWeighted(ratingRows, k);
-      const latestNotaGlobal = getScopeRating("nota_global");
+      const latestNotaGlobal = getScopeRating("ovr_league");
+      const latestNotaWorld = getScopeRating("ovr_world");
 
       // No current club (Soccerdonna / current_team_id): club of her latest match, only if within the last 3 months
       const fallbackTeam = !p.teams && !p.fm_team_name ? recentTeamByPlayer.get(p.id) || null : null;
@@ -516,12 +521,14 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         leagueCountry,
         isCurrentSeasonPlayer,
         leagueTier,
+        leagueCoef: latestRow.competitions ? coefFor(latestRow.competitions) : null,
         seasonName: season !== "all" ? season : playerRows.length > 1 ? `All seasons (${playerRows.length})` : playerRows[0]?.seasons?.name || null,
         competitions,
         isAccumulated: playerRows.length > 1,
         minutesPlayed: totalMins,
         matchesPlayed: totalMatches,
         notaGlobal: latestNotaGlobal,
+        notaWorld: latestNotaWorld,
         notaAtaque: getScopeRating("nota_ataque"),
         notaConstruccion: getScopeRating("nota_construccion"),
         notaDefensa: getScopeRating("nota_defensa"),
@@ -596,6 +603,7 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
       minutesPlayed: 0,
       matchesPlayed: 0,
       notaGlobal: null,
+      notaWorld: null,
       notaAtaque: null,
       notaConstruccion: null,
       notaDefensa: null,
@@ -753,6 +761,7 @@ export async function GET(req: NextRequest) {
 
     const validScores = [
       "nota_global",
+      "nota_world",
       "nota_ataque",
       "nota_construccion",
       "nota_defensa",
@@ -843,6 +852,7 @@ export async function GET(req: NextRequest) {
     // Sorting (nulls last)
     const key: Record<string, string> = {
       nota_global: "notaGlobal",
+      nota_world: "notaWorld",
       nota_ataque: "notaAtaque",
       nota_construccion: "notaConstruccion",
       nota_defensa: "notaDefensa",

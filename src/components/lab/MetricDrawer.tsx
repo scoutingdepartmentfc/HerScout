@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { scoreColor } from "@/lib/scorePalette";
 import { mono } from "./controls";
-import { LabPlayer, fmtMetric, groupCode, mean, metricOf } from "./labData";
+import { LabPlayer, fmtMetric, groupCode, median, metricOf } from "./labData";
 
 /**
  * Metric drawer (DESIGN §8a) for The Lab: distribution of one metric in the player's position group among the
@@ -41,7 +41,7 @@ export function LabMetricDrawer({
     [rows, player.grupo, metric, pcts]
   );
   const rank = peers.findIndex((p) => p.id === player.id) + 1;
-  const avg = mean(peers.map((p) => p.v[metric] as number));
+  const avg = median(peers.map((p) => p.v[metric] as number)); // v3.9 §1A.2: median, not mean
   const myPct = pcts.get(player.id)?.[metric] ?? null;
 
   return (
@@ -79,7 +79,7 @@ export function LabMetricDrawer({
         <div className="pn mb-4 shrink-0 p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className={`${mono} text-[11px] text-[var(--text-muted)]`}>Distribution (percentile vs position)</span>
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">Avg {fmtMetric(metric, avg)}</span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">Med {fmtMetric(metric, avg)}</span>
           </div>
           <div className="relative h-8 border border-[var(--rule)] bg-[var(--bg)]">
             {peers.map((p) => {

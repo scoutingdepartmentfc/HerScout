@@ -10,7 +10,9 @@
     "datos": "scripts/descargar_datos.sh",
     "datos:cero": "scripts/descargar_datos.sh --desde-cero",
     "test:match": "node --test tests/matchReport/*.test.ts",
-    "test:hub": "node --test tests/hub/*.test.ts"
+    "test:hub": "node --test tests/hub/*.test.ts",
+    "test:scoring": "node --test tests/scoring/*.test.ts",
+    "scores": "node --no-warnings scripts/recompute_scores.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

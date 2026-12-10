@@ -6,24 +6,23 @@ import { positionalConfigFor } from "@/lib/positionalStatsConfig";
 import { computeRatingTrend } from "@/lib/ratingTrend";
 import { getPositionBadge } from "@/lib/positions";
 import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
+import { PoolStats, ScoreRow, addTeamShare, choosePools, coefFor, broaderGroups, exactPercentile as exactPct } from "@/lib/positionalScoring";
 
 /**
  * Positional Stats (Block 3), Similar Players (Block 4), and Positional Radar (Block 5)
  * GET /api/players/[id]/radar?competition=&season=&seasonName=&position=&comparePlayerId=
  *
- * SPEC §6.6: Percentile pool = same position group, same league, season, min. 450 minutes.
+ * SPEC §6.6 / v3.9 §1: Percentile pool = same position, same league, season, min. 450 minutes (widened to the
+ * position group if < 20); League and World percentiles and OVR from src/lib/positionalScoring.ts (same numbers as
+ * player_season_stats.ovr_league / ovr_world).
  * SPEC §2.4: Similar players = percentile-gap similarity (100 - RMS) of percentile vectors of block 3 metrics,
  *            same position group, min. 600 minutes.
  */
 
-const MIN_PERCENTILE_MINUTES = 450;
-const FALLBACK_PERCENTILE_MINUTES = 200;
 const MIN_SIMILAR_MINUTES = 600;
 const FALLBACK_SIMILAR_MINUTES = 300;
 
-type Row = {
-  player_id: string;
-  competition_id: string;
+type Row = ScoreRow & {
   season_id: string;
   minutes_played: number | null;
   demarcacion?: string | null;
@@ -44,9 +43,9 @@ type Row = {
 
 const poolCache = new Map<string, { at: number; rows: Row[] }>();
 
-async function loadPool(db: any, seasonIds: string[], grupo: string): Promise<Row[]> {
+async function loadPool(db: any, seasonIds: string[], grupos: string[]): Promise<Row[]> {
   const resetAt = (globalThis as { __herscoutRadarCacheResetAt?: number }).__herscoutRadarCacheResetAt ?? 0;
-  const key = `${grupo}|${[...seasonIds].sort().join(",")}`;
+  const key = `${grupos.slice().sort().join(",")}|${[...seasonIds].sort().join(",")}`;
   const hit = poolCache.get(key);
   if (hit && hit.at >= resetAt && Date.now() - hit.at < 10 * 60 * 1000) return hit.rows;
   const rows: Row[] = [];
@@ -54,10 +53,10 @@ async function loadPool(db: any, seasonIds: string[], grupo: string): Promise<Ro
     const { data, error } = await db
       .from("player_season_stats")
       .select(
-        "player_id, competition_id, season_id, minutes_played, demarcacion, metricas:radar_data->metricas, players ( id, name, match_name, photo_url, fotmob_photo_url, country, birth_date, primary_position ), teams ( name, badge_url ), competitions ( name )"
+        "id, player_id, competition_id, season_id, team_id, grupo_demarcacion, minutes_played, demarcacion, metricas:radar_data->metricas, players ( id, name, match_name, photo_url, fotmob_photo_url, country, birth_date, primary_position ), teams ( name, badge_url ), competitions ( name )"
       )
       .in("season_id", seasonIds)
-      .eq("grupo_demarcacion", grupo)
+      .in("grupo_demarcacion", grupos)
       .not("radar_data", "is", null)
       .range(from, from + 999);
     if (error) throw new Error(error.message);
@@ -68,48 +67,31 @@ async function loadPool(db: any, seasonIds: string[], grupo: string): Promise<Ro
   return rows;
 }
 
-/** Percentile (0-100) of v within vals (mid-rank for ties; invert=true when lower is better) */
+/** Percentile (0-100) of v within vals: best = 100, last = 0, ties share higher (§1A.1) */
 function percentile(vals: number[], v: number, invert = false): number | null {
-  if (!vals.length) return null;
-  let better = 0;
-  let equal = 0;
-  for (const x of vals) {
-    if (invert ? x > v : x < v) better++;
-    else if (x === v) equal++;
-  }
-  return ((better + equal / 2) / vals.length) * 100;
+  return exactPct([...vals].sort((a, b) => a - b), v, invert);
 }
 
-/** One row per player (the one with most minutes if she appears in multiple competitions) */
-function perPlayer(rows: Row[]): Row[] {
-  const best = new Map<string, Row>();
-  for (const r of rows) {
-    const prev = best.get(r.player_id);
-    if (!prev || (Number(r.minutes_played) || 0) > (Number(prev.minutes_played) || 0)) {
-      best.set(r.player_id, r);
-    }
+/** Goals of every team in these seasons (all positions), for the "share of team G+A" metric. */
+const teamCache = new Map<string, { at: number; rows: ScoreRow[] }>();
+async function loadTeamRows(db: any, seasonIds: string[]): Promise<ScoreRow[]> {
+  const key = [...seasonIds].sort().join(",");
+  const hit = teamCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.rows;
+  const rows: ScoreRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("player_season_stats")
+      .select("id, player_id, competition_id, season_id, team_id, minutes_played, g:radar_data->metricas->of_goles_p90")
+      .in("season_id", seasonIds)
+      .not("team_id", "is", null)
+      .range(from, from + 999);
+    if (error) throw new Error(error.message);
+    for (const r of data || []) rows.push({ ...r, metricas: r.g ? { of_goles_p90: r.g } : null });
+    if (!data || data.length < 1000) break;
   }
-  return Array.from(best.values());
-}
-
-/** Position of v in rows for one stat (1 = best; ties share the rank) */
-function metricRank(rows: Row[], key: string, v: number | null, invert = false) {
-  const vals = rows.map((r) => statValue(r.metricas, key)).filter((x): x is number => x != null);
-  if (v == null) return { rank: null, total: vals.length };
-  return { rank: 1 + vals.filter((x) => (invert ? x < v : x > v)).length, total: vals.length };
-}
-
-function weightedAvg(rows: Row[], key: string): number | null {
-  let s = 0;
-  let w = 0;
-  for (const r of rows) {
-    const v = statValue(r.metricas, key);
-    if (v == null) continue;
-    const m = Math.max(1, Number(r.minutes_played) || 0);
-    s += v * m;
-    w += m;
-  }
-  return w > 0 ? s / w : null;
+  teamCache.set(key, { at: Date.now(), rows });
+  return rows;
 }
 
 /**
@@ -195,71 +177,79 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       if (ss?.length) seasonIds = ss.map((s: any) => s.id);
     }
 
-    // 3. Load position pool for this season
-    const all = await loadPool(db, seasonIds, cfg.grupo);
-    const league450 = all.filter(
-      (r) => r.competition_id === mine.competition_id && (Number(r.minutes_played) || 0) >= MIN_PERCENTILE_MINUTES
-    );
-    const effectiveMinMinutes = league450.length >= 6 ? MIN_PERCENTILE_MINUTES : FALLBACK_PERCENTILE_MINUTES;
-    const pool = all.filter((r) => (Number(r.minutes_played) || 0) >= effectiveMinMinutes || r.player_id === playerId);
+    // 3. Pools of this season (v3.9 §1: ≥ 450′, widened to the position group if < 20 in her league)
+    let { data: compRows, error: compErr } = await db.from("competitions").select("id, tier, strength_coef");
+    if (compErr) ({ data: compRows } = await db.from("competitions").select("id, tier")); // before the v3.9 migration
+    const compCoefMap = new Map<string, number>();
+    for (const c of (compRows || []) as any[]) compCoefMap.set(c.id, coefFor(c));
+    const coefOf = (id: string) => compCoefMap.get(id) ?? coefFor(null);
+    const myCoef = coefOf(mine.competition_id);
 
-    const meRow: Row =
-      pool.find((r) => r.player_id === playerId && r.competition_id === mine.competition_id) ||
-      (mine as Row);
-    if (!pool.includes(meRow)) pool.push(meRow);
+    const [loaded, teamRows] = await Promise.all([
+      loadPool(db, seasonIds, broaderGroups(cfg.grupo).groups),
+      loadTeamRows(db, seasonIds),
+    ]);
+    // Copies: the share-of-team metric is added to metricas without touching the cached rows
+    const all: Row[] = loaded.map((r) => ({ ...r }));
+    const ownRow: Row = all.find((r) => r.player_id === playerId && r.competition_id === mine.competition_id && r.season_id === mine.season_id) ||
+      ({ ...mine, grupo_demarcacion: cfg.grupo } as Row);
+    if (!all.includes(ownRow)) all.push(ownRow);
+    addTeamShare(all, teamRows);
 
-    const leaguePool = perPlayer(pool.filter((r) => r.competition_id === mine.competition_id));
-    const overallPool = perPlayer(pool);
+    const pools = choosePools(all, cfg.grupo, mine.competition_id);
+    const poolStats = new PoolStats(pools, coefOf);
+    const meRow = ownRow;
+    const scored = poolStats.score(meRow, cfg.metrics);
+    const effectiveMinMinutes = pools.minMinutes;
+    const poolWidened = pools.widened;
+    const poolLabel = pools.label;
+    const leaguePool = pools.league;
+    const overallPool = pools.world.some((r) => r.player_id === playerId) ? pools.world : [...pools.world, meRow];
 
-    // 4. Block 3 & Block 5 stats (with league percentile, league avg percentile, rank, and distribution)
-    const stats = cfg.metrics.map((st) => {
-      const allVals = overallPool
-        .map((r) => statValue(r.metricas, st.key))
-        .filter((v): v is number => v != null)
-        .sort((a, b) => a - b);
-      const leagueEntries = leaguePool
+    // 4. Block 3 & Block 5 stats (league/world percentile, median reference, rank, distribution)
+    const stats = cfg.metrics.map((st, i) => {
+      const sc = scored.metrics[i];
+      const leagueVals = leaguePool
+        .map((r) => statValue(r.metricas as any, st.key))
+        .filter((v): v is number => v != null);
+      const distribution = (leaguePool.some((r) => r.player_id === playerId) ? leaguePool : [...leaguePool, meRow])
         .map((r) => {
-          const val = statValue(r.metricas, st.key);
+          const val = statValue(r.metricas as any, st.key);
           return val == null
             ? null
             : {
                 playerId: r.player_id,
                 name: r.players?.match_name || r.players?.name || "Player",
                 teamName: r.teams?.name || "",
+                badgeUrl: r.teams?.badge_url || null,
                 value: val,
+                minutes: Number(r.minutes_played) || 0,
+                percentile: Math.round(percentile(leagueVals, val, st.invert) ?? 0),
               };
         })
-        .filter((x): x is { playerId: string; name: string; teamName: string; value: number } => x !== null);
-
-      const leagueVals = leagueEntries.map((e) => e.value).sort((a, b) => a - b);
-      const v = statValue(meRow.metricas, st.key);
-      const leagueAvg = weightedAvg(leaguePool, st.key);
-      const lr = metricRank(leaguePool, st.key, v, st.invert);
-      const or = metricRank(overallPool, st.key, v, st.invert);
-
-      const leaguePct = v == null ? null : percentile(leagueVals, v, st.invert);
-      const leagueAvgPct = leagueAvg == null ? 50 : percentile(leagueVals, leagueAvg, st.invert) ?? 50;
-
-      // Distribution sorted best->worst for the click-row modal
-      const distribution = leagueEntries
-        .map((e) => ({
-          ...e,
-          percentile: Math.round(percentile(leagueVals, e.value, st.invert) ?? 0),
-        }))
+        .filter((e): e is NonNullable<typeof e> => e != null)
         .sort((a, b) => (st.invert ? a.value - b.value : b.value - a.value));
 
       return {
         ...st,
-        value: v,
+        value: sc.value,
+        worldValue: sc.worldValue,
         playerMinutes: Number(meRow.minutes_played) || 0,
-        leagueRank: lr.rank,
-        leagueTotal: lr.total,
-        overallRank: or.rank,
-        overallTotal: or.total,
-        leagueAvg,
-        leagueAvgPercentile: Math.round(leagueAvgPct),
-        leaguePercentile: leaguePct != null ? Math.round(leaguePct) : null,
-        overallPercentile: v == null ? null : Math.round(percentile(allVals, v, st.invert) ?? 0),
+        leagueRank: sc.leagueRank,
+        leagueTotal: sc.leagueTotal,
+        overallRank: sc.worldRank,
+        overallTotal: sc.worldTotal,
+        worldRank: sc.worldRank,
+        worldTotal: sc.worldTotal,
+        leagueAvg: sc.leagueMedian,
+        leagueMedian: sc.leagueMedian,
+        leagueAvgPercentile: sc.leagueMedianPct,
+        leagueMedianPercentile: sc.leagueMedianPct,
+        leaguePercentile: sc.leaguePct,
+        overallPercentile: sc.worldPct,
+        worldPercentile: sc.worldPct,
+        worldMedian: sc.worldMedian,
+        worldMedianPercentile: sc.worldMedianPct,
         distribution,
       };
     });
@@ -388,8 +378,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         grupo: cfg.grupo,
       },
       season: seasonName,
-      competition: { id: mine.competition_id, name: mine.competitions?.name || null },
+      competition: { id: mine.competition_id, name: mine.competitions?.name || null, coef: myCoef },
+      ovrLeague: scored.ovrLeague,
+      ovrWorld: scored.ovrWorld,
       minMinutes: effectiveMinMinutes,
+      poolWidened,
+      poolLabel,
       playerMinutes: Number(meRow.minutes_played) || 0,
       stats,
       similarPlayers,

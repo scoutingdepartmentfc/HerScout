@@ -26,6 +26,7 @@ export interface QuickPlayer {
   clubTier?: string | null;
   contractUntil?: string | null;
   ovr?: number | null;
+  ovrWorld?: number | null; // v3.9 World score
   last5?: number[];
   pillars?: { label: string; value: number | null }[];
 }

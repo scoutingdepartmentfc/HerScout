@@ -21,7 +21,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       .from("player_season_stats")
       .select(
         `season_id, competition_id, matches_played, starts, minutes_played, goals_p90, assists_p90, demarcacion,
-         nota_global, nota_ataque, nota_construccion, nota_defensa, score_general,
+         nota_global, ovr_league, ovr_world, nota_ataque, nota_construccion, nota_defensa, score_general,
          seasons ( name, start_date ), competitions ( name, logo_url )`
       )
       .eq("player_id", params.id),
@@ -76,7 +76,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
             minutes: season.minutes_played ?? null,
             goals: goals(season),
             assists: assists(season),
-            rating: season.nota_global ?? (season.score_general != null ? season.score_general * 10 : null),
+            rating: season.ovr_league ?? null,
+            ratingWorld: season.ovr_world ?? null,
             attack: season.nota_ataque ?? null,
             buildUp: season.nota_construccion ?? null,
             defence: season.nota_defensa ?? null,

@@ -81,7 +81,7 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
               {hovStat.leaguePercentile != null ? `P${hovStat.leaguePercentile}` : "—"}
             </span>
             <span className="text-[#8796b3] font-mono">
-              avg {hovStat.leagueAvgPercentile != null ? `P${Math.round(hovStat.leagueAvgPercentile)}` : "P50"}
+              Med {hovStat.leagueAvgPercentile != null ? `P${Math.round(hovStat.leagueAvgPercentile)}` : "P50"}
             </span>
             {comparePlayer && (
               <span className="text-[#f5b942] font-mono font-bold">
@@ -267,7 +267,7 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
       </span>
       <span className="inline-flex items-start gap-1.5 leading-tight">
         <i className="w-2.5 h-2.5 rounded-[2px] inline-block border border-dashed border-white shrink-0 mt-0.5" />
-        <span>{shortCode} avg {leagueName ? leagueName.split(" ").slice(0, 2).join(" ") : "League"}</span>
+        <span>{shortCode} Med {leagueName ? leagueName.split(" ").slice(0, 2).join(" ") : "League"}</span>
       </span>
       <label className="flex flex-col gap-1 w-full">
         <span className="inline-flex items-center gap-1.5 text-[10px] text-[#8796b3]">

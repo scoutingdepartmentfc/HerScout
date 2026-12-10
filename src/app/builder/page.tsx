@@ -1,5 +1,6 @@
 "use client";
 
+import { useScoreMode } from "@/context/ScoreModeContext";
 import React, { useEffect, useState, useMemo, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -612,10 +613,13 @@ function BuilderContent() {
     })();
   }, [neededKeys]);
 
+  const { scoreMode } = useScoreMode();
   const getVal = (p: any, key: string): number | null => {
     const basic = BASIC_BY_KEY[key];
     if (basic) return basic.get(p);
     const nf = NOTE_FIELD[key];
+    // Overall follows the League | World | Both switch (v3.9 §1C; Both picks by League)
+    if (key === "nota_global" && scoreMode === "world") return p.notaWorld ?? null;
     if (nf) return p[nf] ?? null;
     const col = remote[key];
     return col ? col[p.id] ?? null : null;

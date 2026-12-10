@@ -16,6 +16,9 @@ import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { Search, SlidersHorizontal, Bookmark, Eye, X, Check, ChevronDown, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { notaClases } from "@/lib/notaColor";
 import { SCORE_BANDS, scoreColor } from "@/lib/scorePalette";
+import { ScoreModeSwitch } from "@/components/scouting/ScoreModeSwitch";
+import { useScoreMode } from "@/context/ScoreModeContext";
+import { scoreTooltip } from "@/lib/worldScoring";
 import { getPositionBadge } from "@/lib/positions";
 import { OptaLogo } from "@/components/scouting/OptaLogo";
 import { guessLeagueCountry, sortLeaguesByCountryAndTier } from "@/lib/leagueCountry";
@@ -69,6 +72,8 @@ interface PlayerRow {
   goals?: number;
   matchesPlayed?: number;
   notaGlobal?: number | null;
+  notaWorld?: number | null;
+  leagueCoef?: number | null;
   /** Too few minutes/matches: per-90 rating shown with a warning and sorted after the rest */
   lowSample?: boolean;
   notaAtaque?: number | null;
@@ -416,6 +421,11 @@ function PlayersDirectoryContent() {
   const [leagueTierFilter, setLeagueTierFilter] = useState<string>("all");
   const [seasonFilter, setSeasonFilter] = useState("all");
   const [minRatingFilter, setMinRatingFilter] = useState<string>("all");
+  // v3.9 §1C: League | World | Both (app-wide). The Min score filter works on the visible score; in Both, on the
+  // one picked inside the filter.
+  const { scoreMode } = useScoreMode();
+  const [minRatingScope, setMinRatingScope] = useState<"league" | "world">("league");
+  const minScope: "league" | "world" = scoreMode === "both" ? minRatingScope : scoreMode;
   const [minAge, setMinAge] = useState<number>(15);
   const [minValue, setMinValue] = useState<string>("");
   const [maxValue, setMaxValue] = useState<string>("");
@@ -601,7 +611,7 @@ const EDITABLE_POSITIONS = [
         teams: selectedTeams.join(","),
         leagues: selectedLeagues.join(","),
         season: seasonFilter,
-        minRating: minRatingFilter,
+        minRating: minScope === "league" ? minRatingFilter : "all",
         minAge: minAge > 15 ? String(minAge) : "",
         maxAge: maxAge < 42 ? String(maxAge) : "",
         sortBy,
@@ -610,7 +620,7 @@ const EDITABLE_POSITIONS = [
     }, 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, selectedPositions, selectedTeams, selectedLeagues, seasonFilter, minRatingFilter, minAge, maxAge, sortBy, sortOrder]);
+  }, [searchTerm, selectedPositions, selectedTeams, selectedLeagues, seasonFilter, minRatingFilter, minScope, minAge, maxAge, sortBy, sortOrder]);
 
   const deferredSearch = useDeferredValue(searchTerm);
 
@@ -663,11 +673,12 @@ const EDITABLE_POSITIONS = [
 
     if (minRatingFilter !== "all") {
       const minR = Number(minRatingFilter);
-      if (!isNaN(minR)) list = list.filter((p) => (p.notaGlobal || 0) >= minR);
+      if (!isNaN(minR)) list = list.filter((p) => ((minScope === "world" ? p.notaWorld : p.notaGlobal) || 0) >= minR);
     }
 
     const fieldMap: Record<string, keyof PlayerRow> = {
       nota_global: "notaGlobal",
+      nota_world: "notaWorld",
       nota_ataque: "notaAtaque",
       nota_construccion: "notaConstruccion",
       nota_defensa: "notaDefensa",
@@ -721,7 +732,7 @@ const EDITABLE_POSITIONS = [
       });
     }
     return sorted;
-  }, [allPlayers, deferredSearch, selectedPositions, selectedTeams, selectedLeagues, leagueTierFilter, minAge, maxAge, minRatingFilter, minValue, maxValue, minMinutes, maxMinutes, minGoals, maxGoals, sortBy, sortOrder]);
+  }, [allPlayers, deferredSearch, selectedPositions, selectedTeams, selectedLeagues, leagueTierFilter, minAge, maxAge, minRatingFilter, minScope, minValue, maxValue, minMinutes, maxMinutes, minGoals, maxGoals, sortBy, sortOrder]);
 
   // Dynamically adapt available teams based on selected leagues, and available leagues based on selected teams
   const filteredAvailableTeams = useMemo(() => {
@@ -918,6 +929,7 @@ const EDITABLE_POSITIONS = [
           </p>
         </div>
         <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.04em]">
+          <ScoreModeSwitch className="mr-3" />
           <span className="text-[var(--text-muted)]">Scoring</span>
           {SCORE_BANDS.map((b) => (
             <span key={b.label} style={{ color: b.color }} className="font-bold">
@@ -1058,8 +1070,22 @@ const EDITABLE_POSITIONS = [
                 {/* Rating Threshold (Min OVR) */}
                 <div>
                   <label className="text-[10px] font-semibold text-slate-300 uppercase tracking-wider block mb-1">
-                    Min Rating (OVR)
+                    Min Rating (OVR{scoreMode === "world" ? " · World" : scoreMode === "league" ? " · League" : ""})
                   </label>
+                  {scoreMode === "both" && (
+                    <div className="mb-1 inline-flex border border-[var(--rule-strong)] rounded-[2px] p-0.5">
+                      {(["league", "world"] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setMinRatingScope(m)}
+                          className={`px-1.5 py-0.5 font-mono text-[9.5px] uppercase rounded-[1px] ${minRatingScope === m ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "text-[var(--text-muted)]"}`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <Select
                     value={minRatingFilter}
                     onChange={(e) => setMinRatingFilter(e.target.value)}
@@ -1420,13 +1446,16 @@ const EDITABLE_POSITIONS = [
                       </TableHead>
                       <TableHead className="font-normal text-[var(--text-muted)] text-center">POS</TableHead>
                       <TableHead className="font-normal text-[var(--text-muted)]">Club</TableHead>
-                      <TableHead
-                        onClick={() => handleSort("nota_global")}
-                        className={`cursor-pointer text-center font-normal select-none ${sortBy === "nota_global" ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
-                        title="Sort by Overall OVR"
-                      >
-                        OVR {sortBy === "nota_global" && (sortOrder === "desc" ? "↓" : "↑")}
-                      </TableHead>
+                      {(scoreMode === "both" ? (["nota_global", "nota_world"] as const) : ([scoreMode === "world" ? "nota_world" : "nota_global"] as const)).map((k) => (
+                        <TableHead
+                          key={k}
+                          onClick={() => handleSort(k)}
+                          className={`cursor-pointer text-center font-normal select-none whitespace-nowrap ${sortBy === k ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+                          title={k === "nota_world" ? "World score: same stats, adjusted by league strength" : "League score: positional percentiles inside her league"}
+                        >
+                          {scoreMode === "both" ? (k === "nota_world" ? "WLD" : "LGE") : `OVR · ${k === "nota_world" ? "World" : "League"}`} {sortBy === k && (sortOrder === "desc" ? "↓" : "↑")}
+                        </TableHead>
+                      ))}
                       <TableHead
                         onClick={() => handleSort("market_value")}
                         className={`cursor-pointer text-center font-normal select-none whitespace-nowrap ${sortBy === "market_value" ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
@@ -1476,7 +1505,7 @@ const EDITABLE_POSITIONS = [
                       const posCode = getPositionBadge(player.position).code;
                       const initial = (player.matchName || player.name || "?").slice(0, 1).toUpperCase();
                       return (
-                      <TableRow key={player.id} className="h-[58px] hover:bg-[var(--hi)]/60 transition-colors">
+                      <TableRow key={player.id} className="group h-[58px] hover:bg-[var(--hi)]/60 transition-colors">
                         <TableCell className="py-2 pl-2 pr-2">
                           <Link href={`/players/${player.id}`} className="flex items-center gap-3 group">
                             <div className="relative w-[52px] h-[52px] -my-1.5 rounded-full bg-[var(--panel)] border border-[#3A3A38] flex items-center justify-center overflow-hidden shrink-0">
@@ -1595,20 +1624,32 @@ const EDITABLE_POSITIONS = [
                           </div>
                         </TableCell>
 
-                        {/* OVR in Unbounded scale colour (no box) */}
-                        <TableCell className="text-center">
-                          <div className="inline-flex flex-col items-center" title={player.lowSample ? LOW_SAMPLE_LABEL : undefined}>
-                            <span
-                              className="font-num text-[20px] font-medium leading-none tabular-nums"
-                              style={{ color: player.notaGlobal != null ? scoreColor(Math.round(player.notaGlobal), 100) : "#5A5A57" }}
-                            >
-                              {player.notaGlobal != null ? Math.round(player.notaGlobal) : "—"}
-                            </span>
-                            {player.lowSample && player.notaGlobal != null && (
-                              <span className="mt-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]">Low sample</span>
-                            )}
-                          </div>
-                        </TableCell>
+                        {/* OVR in Unbounded scale colour (no box) · League | World | Both (v3.9 §1C) */}
+                        {(scoreMode === "both" ? (["league", "world"] as const) : ([scoreMode] as const)).map((m) => {
+                          const v = m === "world" ? player.notaWorld : player.notaGlobal;
+                          const other = m === "world" ? player.notaGlobal : player.notaWorld;
+                          const tip = scoreTooltip({ leagueScore: player.notaGlobal, worldScore: player.notaWorld, leagueName: player.leagueName, coef: player.leagueCoef });
+                          return (
+                            <TableCell key={m} className="text-center">
+                              <div className="inline-flex flex-col items-center" title={player.lowSample ? `${LOW_SAMPLE_LABEL} · ${tip}` : tip}>
+                                <span
+                                  className="font-num text-[20px] font-medium leading-none tabular-nums"
+                                  style={{ color: v != null ? scoreColor(Math.round(v), 100) : "#5A5A57" }}
+                                >
+                                  {v != null ? Math.round(v) : "—"}
+                                </span>
+                                {scoreMode !== "both" && other != null && (
+                                  <span className="mt-0.5 font-mono text-[9.5px] uppercase text-[var(--text-dim)] opacity-0 group-hover:opacity-100 transition-opacity">
+                                    {m === "world" ? "LGE" : "WLD"} {Math.round(other)}
+                                  </span>
+                                )}
+                                {player.lowSample && v != null && (
+                                  <span className="mt-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]">Low sample</span>
+                                )}
+                              </div>
+                            </TableCell>
+                          );
+                        })}
                         <TableCell className="text-center font-mono text-[13px] text-[var(--text)] whitespace-nowrap">
                           {fmtMarketValue(player.marketValue)}
                         </TableCell>

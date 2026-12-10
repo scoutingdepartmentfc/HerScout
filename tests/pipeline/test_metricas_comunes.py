@@ -39,6 +39,14 @@ class TestMetricasComunes(unittest.TestCase):
             txt = (RAIZ / f).read_text(encoding='utf-8')
             cuerpo = txt[txt.index('RADAR_TEMPLATES' if 'positionRadar' in f else 'POSITIONAL_CONFIGS'):]
             claves = set(re.findall(r'"((?:of|def|abp|comp)_[a-zA-Z0-9_]+)"', cuerpo))
+            # Derivadas en la web (src/lib/positionalScoring.ts) de métricas comunes: goles + asistencias /90 y
+            # % de los goles + asistencias del equipo (v3.9)
+            derivadas = {'of_ga_p90': {'of_goles_p90', 'of_asistencia_gol_p90'},
+                         'of_participacion_gol_pct': {'of_goles_p90', 'of_asistencia_gol_p90'}}
+            for d, base in derivadas.items():
+                if d in claves:
+                    self.assertEqual(base - comunes, set(), d)
+                    claves.discard(d)
             self.assertEqual(claves - comunes, set(), f)
 
     def test_obligatorias_siempre(self):

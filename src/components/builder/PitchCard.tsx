@@ -1,5 +1,6 @@
 "use client";
 
+import { useScoreMode, formatCompactScore } from "@/context/ScoreModeContext";
 import React from "react";
 import { Bandera } from "@/components/scouting/Bandera";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
@@ -21,6 +22,7 @@ export interface PitchCardPlayer {
   leagueName?: string | null;
   leagueLogoUrl?: string | null;
   notaGlobal?: number | null;
+  notaWorld?: number | null;
   score_general?: number | null;
   notaAtaque?: number | null;
   notaConstruccion?: number | null;
@@ -109,7 +111,12 @@ export const PitchCard: React.FC<PitchCardProps> = ({
 }) => {
   const opts = { ...DEFAULT_CARD_DISPLAY, ...display };
   const isLight = Boolean(opts.lightMode);
-  const ovr = to100(player.notaGlobal ?? player.score_general);
+  // v3.9 §1C compact score: one number (League or World), "95 / 79" in Both
+  const { scoreMode } = useScoreMode();
+  const lge = to100(player.notaGlobal ?? player.score_general);
+  const wld = to100(player.notaWorld);
+  const ovr = scoreMode === "world" ? wld : lge;
+  const ovrText = scoreMode === "both" ? formatCompactScore(lge, wld, "both") : ovr ?? "—";
   const scale = usePitchScale();
   const ovrColor = scoreColor(ovr, 100);
   const isGk = /^(GK|POR)$/i.test(assignedRole) || /goalkeeper|portera/i.test(player.position || "");
@@ -221,7 +228,7 @@ export const PitchCard: React.FC<PitchCardProps> = ({
                   }`}
                 >
                   <div className="font-num text-[17px] font-bold tabular-nums leading-none tracking-tight" style={{ color: ovrColor }}>
-                    {ovr ?? "—"}
+                    {ovrText}
                   </div>
                   {opts.showRole && (
                     <div className="flex items-center gap-[2px]">

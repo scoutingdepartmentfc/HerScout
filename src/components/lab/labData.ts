@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { GOALKEEPER_HIERARCHY, METRICS_HIERARCHY } from "@/lib/metricsHierarchy";
 import { PlayerListRow, usePlayersList } from "@/lib/playersList";
+import { exactPercentile, median as medianOf } from "@/lib/positionalScoring";
 
 // ── Metric catalogue ──────────────────────────────────────────────────────────────────────────────
 export interface LabMetric {
@@ -269,7 +270,11 @@ export function percentiles(data: LabPlayer[], keys: string[]): Map<string, Reco
     const inv = !!metricOf(k).invert;
     for (const [, ps] of Array.from(byGroup.entries())) {
       let pool = ps.filter((p) => p.minutes >= PCT_MIN_MINUTES && p.v[k] != null).map((p) => p.v[k] as number);
-      if (pool.length < 10) pool = ps.filter((p) => p.v[k] != null).map((p) => p.v[k] as number);
+      let byMinutes = true; // pool = only players with ≥ 450'
+      if (pool.length < 10) {
+        pool = ps.filter((p) => p.v[k] != null).map((p) => p.v[k] as number);
+        byMinutes = false;
+      }
       pool.sort((a, b) => a - b);
       for (const p of ps) {
         const v = p.v[k];
@@ -277,22 +282,14 @@ export function percentiles(data: LabPlayer[], keys: string[]): Map<string, Reco
           out.get(p.id)![k] = null;
           continue;
         }
-        // mid-rank percentile
-        let lo = 0;
-        let hi = pool.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (pool[mid] < v) lo = mid + 1;
-          else hi = mid;
-        }
-        let eq = lo;
-        while (eq < pool.length && pool[eq] === v) eq++;
-        const pct = ((lo + (eq - lo) / 2) / pool.length) * 100;
-        out.get(p.id)![k] = Math.round(inv ? 100 - pct : pct);
+        // v3.9 §1A.1: best = 100, last = 0, ties share the higher value
+        const pct = exactPercentile(pool, v, inv, byMinutes && p.minutes < PCT_MIN_MINUTES) ?? 0;
+        out.get(p.id)![k] = Math.round(pct);
       }
     }
   }
   return out;
 }
 
+export const median = (xs: number[]) => medianOf(xs);
 export const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);

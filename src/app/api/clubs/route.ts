@@ -76,8 +76,8 @@ export async function GET(req: NextRequest) {
       // 4. Latest OVR per player (and team_id for national team rosters) from season stats
       fetchSeasonStatsRows(
         db,
-        "id, player_id, team_id, nota_global, minutes_played, seasons(start_date)",
-        (q) => q.gt("nota_global", 0)
+        "id, player_id, team_id, nota_global:ovr_league, minutes_played, seasons(start_date)",
+        (q) => q.gt("ovr_league", 0)
       ),
     ]);
     // Same order as the old `.order("name")` query

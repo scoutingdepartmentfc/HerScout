@@ -6,6 +6,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { ExpandableCard } from "./ExpandableCard";
 import { LEAGUE_AVG_COLOR, SCORE_BANDS, scoreColor } from "@/lib/scorePalette";
+import { useScoreMode } from "@/context/ScoreModeContext";
 
 export interface PositionalStatItem {
   key: string;
@@ -20,6 +21,12 @@ export interface PositionalStatItem {
   leagueAvg: number | null;
   leagueAvgPercentile: number;
   leaguePercentile: number | null;
+  worldPercentile?: number | null;
+  worldMedian?: number | null;
+  worldMedianPercentile?: number | null;
+  worldRank?: number | null;
+  worldTotal?: number | null;
+  worldValue?: number | null;
   distribution: {
     playerId: string;
     name: string;
@@ -37,6 +44,8 @@ interface PositionalStatsBlockProps {
   stats: PositionalStatItem[];
   metricMode: "per90" | "totals";
   loading?: boolean;
+  poolWidened?: boolean;
+  poolLabel?: string | null;
 }
 
 export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
@@ -47,8 +56,14 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
   stats,
   metricMode,
   loading = false,
+  poolWidened = false,
+  poolLabel = null,
 }) => {
   const [selectedMetric, setSelectedMetric] = useState<PositionalStatItem | null>(null);
+  const { scoreMode } = useScoreMode();
+  const [bothScope, setBothScope] = useState<"league" | "world">("league");
+  const effectiveScope: "league" | "world" =
+    scoreMode === "world" ? "world" : scoreMode === "both" ? bothScope : "league";
 
   useEffect(() => {
     if (!selectedMetric) return;
@@ -77,11 +92,15 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
   const renderRows = (compact = true) => (
     <div className={`flex flex-col ${compact ? "gap-[4px]" : "gap-[5px]"}`}>
       {stats.map((st) => {
-        const pct = st.leaguePercentile ?? 0;
-        const col = st.leaguePercentile != null ? scoreColor(pct, 100) : "#5a6884";
-        const valText = displayValue(st.value, st.isPct, st.playerMinutes);
-        const avgText = displayValue(st.leagueAvg, st.isPct, st.playerMinutes);
-        const avgPos = Math.max(4, Math.min(92, st.leagueAvgPercentile ?? 50));
+        const useWorld = effectiveScope === "world" && st.worldPercentile != null;
+        const pct = (useWorld ? st.worldPercentile : st.leaguePercentile) ?? 0;
+        const hasPct = (useWorld ? st.worldPercentile : st.leaguePercentile) != null;
+        const col = hasPct ? scoreColor(pct, 100) : "#5a6884";
+        const valText = displayValue(useWorld ? (st.worldValue ?? st.value) : st.value, st.isPct, st.playerMinutes);
+        const medVal = useWorld ? (st.worldMedian ?? st.leagueAvg) : st.leagueAvg;
+        const avgText = displayValue(medVal, st.isPct, st.playerMinutes);
+        const avgPos = Math.max(4, Math.min(92, (useWorld ? st.worldMedianPercentile : st.leagueAvgPercentile) ?? 50));
+        const rankNum = useWorld ? (st.worldRank ?? st.leagueRank) : st.leagueRank;
 
         return (
           <button
@@ -96,10 +115,10 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
               className={`${compact ? "h-[28px] text-[15px]" : "h-[31px] text-[16px]"} font-num flex items-center justify-end pr-1 font-bold tabular-nums shrink-0`}
               style={{ color: col }}
             >
-              {st.leaguePercentile != null ? pct : "—"}
+              {hasPct ? pct : "—"}
             </div>
 
-            {/* Label + Value + Ø Avg + Rank + Thin 2px Bar (DESIGN_MONO §8) */}
+            {/* Label + Value + Med + Rank + Thin 2px Bar (DESIGN_MONO §8) */}
             <div className="min-w-0">
               <div className="flex justify-between items-baseline text-[12px] mb-[4px] leading-tight">
                 <span className="text-[var(--text)] truncate pr-2">
@@ -107,13 +126,13 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                   <strong className="font-semibold text-[var(--text)] tabular-nums">{valText}</strong>
                 </span>
                 <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
-                  {st.leagueAvg != null ? `Ø ${avgText} · ` : ""}
-                  {st.leagueRank != null ? `#${st.leagueRank}` : "NO DATA"}
+                  {medVal != null ? `Med ${avgText} · ` : ""}
+                  {rankNum != null ? `#${rankNum}` : "NO DATA"}
                 </span>
               </div>
 
               <div className="h-[2px] bg-[var(--track)] relative">
-                {st.leaguePercentile != null && (
+                {hasPct && (
                   <div
                     className="absolute inset-y-0 left-0 transition-all duration-300"
                     style={{
@@ -123,8 +142,8 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                   />
                 )}
 
-                {/* 1x8px League Average Marker */}
-                {st.leagueAvg != null && (
+                {/* 1x8px League Median Marker */}
+                {medVal != null && (
                   <div
                     className="absolute -top-[3px] w-[1px] h-[8px] z-10"
                     style={{ left: `${avgPos}%`, backgroundColor: LEAGUE_AVG_COLOR }}
@@ -146,7 +165,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
         ))}
         <span className="inline-flex items-center gap-1">
           <i className="w-[3px] h-2.5 rounded-[1px] inline-block" style={{ backgroundColor: LEAGUE_AVG_COLOR }} />
-          League avg
+          {effectiveScope === "world" ? "All leagues med" : "League med"}
         </span>
       </div>
     </div>
@@ -156,8 +175,26 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
     <>
       <ExpandableCard
         title="Positional Stats"
-        tag={`vs ${shortCode} · ${leagueName || "League"}`}
+        tag={effectiveScope === "world" ? `vs ${shortCode} · All leagues (adj.)` : `vs ${shortCode} · ${leagueName || "League"}`}
         tagTone="purple"
+        headerRight={
+          scoreMode === "both" ? (
+            <div className="inline-flex border border-[#3A3A38] bg-[#0B0B0A] rounded-[2px] p-0.5">
+              {(["league", "world"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setBothScope(m)}
+                  className={`px-1.5 py-0.5 font-mono text-[9.5px] uppercase rounded-[1px] ${
+                    bothScope === m ? "bg-[#F4F4F1] text-[#050505] font-bold" : "text-[#9C9C98] hover:text-[#F4F4F1]"
+                  }`}
+                >
+                  {m === "league" ? "League" : "All leagues (adj.)"}
+                </button>
+              ))}
+            </div>
+          ) : undefined
+        }
         className="flex-none"
         expandedContent={renderRows(false)}
       >
@@ -192,6 +229,9 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                 </div>
                 <div className="font-mono text-[11.5px] uppercase tracking-[0.04em] text-[var(--text-muted)] mt-1.5 flex flex-wrap items-center gap-2">
                   <span>{shortCode} · {leagueName || "League"} ({selectedMetric.leagueTotal} players)</span>
+                  {poolWidened && poolLabel && (
+                    <span className="text-[#F4C35C]">· Widened to {poolLabel} (&lt; 20 at position)</span>
+                  )}
                   <span>·</span>
                   <span>{playerName}: <strong className="text-[var(--text)]">{displayValue(selectedMetric.value, selectedMetric.isPct, selectedMetric.playerMinutes)}</strong></span>
                   <span style={{ color: scoreColor(selectedMetric.leaguePercentile ?? 0, 100) }} className="font-bold">
@@ -218,7 +258,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                   League Distribution (0–100 Percentile)
                 </span>
                 <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  Avg {displayValue(selectedMetric.leagueAvg, selectedMetric.isPct, selectedMetric.playerMinutes)}
+                  Med {displayValue(selectedMetric.leagueAvg, selectedMetric.isPct, selectedMetric.playerMinutes)}
                 </span>
               </div>
               <div className="relative h-8 bg-[var(--bg)] border border-[var(--rule)] rounded-[2px]">

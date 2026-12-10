@@ -1,5 +1,6 @@
 "use client";
 
+import { useScoreMode, formatCompactScore } from "@/context/ScoreModeContext";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, RotateCcw, X } from "lucide-react";
@@ -69,6 +70,7 @@ const DEFAULTS = { preset: "categories", metrics: PRESETS[0].metrics, shape: "ra
 
 /** The Lab · Compare (SPEC v3.7 §5d · 10f). Up to 4 players; the first one is the reference. */
 export function CompareView() {
+  const { scoreMode } = useScoreMode();
   const router = useRouter();
   const { filters, setTray } = useLab();
   const [s, set] = useViewState("compare", DEFAULTS);
@@ -195,8 +197,8 @@ export function CompareView() {
                     {name}
                   </button>
                   <div className="shrink-0 text-right">
-                    <div className="chrome-text font-num text-[32px] font-black leading-none">{r?.notaGlobal != null ? Math.round(r.notaGlobal) : "—"}</div>
-                    <div className={`${mono} text-[10.5px] text-[var(--text-muted)]`}>Ovr</div>
+                    <div className="chrome-text font-num text-[32px] font-black leading-none">{formatCompactScore(r?.notaGlobal, r?.notaWorld, scoreMode)}</div>
+                    <div className={`${mono} text-[10.5px] text-[var(--text-muted)]`}>{scoreMode === "both" ? "Lge / Wld" : scoreMode === "world" ? "Wld" : "Lge"}</div>
                   </div>
                 </div>
                 <div className={`${mono} mt-1 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]`}>

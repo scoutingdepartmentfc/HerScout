@@ -1,0 +1,91 @@
+// Run: node --test tests/scoring/*.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  addTeamShare,
+  adjustForWorld,
+  choosePools,
+  coefFor,
+  computeScores,
+  exactPercentile,
+  metricValue,
+  ovrOf,
+  type RecomputeRow,
+} from "../../src/lib/positionalScoring.ts";
+
+test("§1A.1 percentile: best 100, last 0, ties share the higher value", () => {
+  const vals = [0.1, 0.2, 0.32, 0.32, 0.6, 1.49];
+  assert.equal(exactPercentile(vals, 1.49), 100);
+  assert.equal(exactPercentile(vals, 0.1), 0);
+  assert.equal(exactPercentile(vals, 0.32), 60); // rank 3 of 6 → 100·3/5
+  assert.equal(exactPercentile(vals, 0.6), 80);
+});
+
+test("percentile of inverted metrics and of a player outside the pool", () => {
+  assert.equal(exactPercentile([1, 2, 3], 1, true), 100); // lower is better
+  assert.equal(exactPercentile([1, 2, 3], 3, true), 0);
+  assert.equal(exactPercentile([1, 2, 3], 4, false, true), 100); // she is not in the pool: n = 4
+  assert.equal(exactPercentile([1, 2, 3], 0, false, true), 0);
+});
+
+test("§1B world adjustment: volume × coef, % towards the world median", () => {
+  assert.equal(adjustForWorld(1, 0.78, false, null), 0.78);
+  assert.equal(adjustForWorld(80, 0.5, true, 60), 70);
+  assert.equal(coefFor({ tier: "L2" }), 0.88);
+  assert.equal(coefFor({ tier: "L1", strength_coef: 0.95 }), 0.95);
+  assert.equal(coefFor(null), 0.7);
+});
+
+test("OVR = mean of the percentiles, at least 3 metrics", () => {
+  assert.equal(ovrOf([88, 76, 99, 62, 99, 79, 86, 92]), 85.1);
+  assert.equal(ovrOf([90, null, 80]), null);
+});
+
+test("G+A /90 and share of team G+A", () => {
+  assert.equal(metricValue({ of_goles_p90: [0.32, 0], of_asistencia_gol_p90: [0.08, 0] }, "of_ga_p90"), 0.4);
+  const rows = [
+    { id: "a", player_id: "a", competition_id: "c", season_id: "s", team_id: "t", minutes_played: 900, metricas: { of_goles_p90: [0.4, 0], of_asistencia_gol_p90: [0.1, 0] } },
+    { id: "b", player_id: "b", competition_id: "c", season_id: "s", team_id: "t", minutes_played: 900, metricas: { of_goles_p90: [0.6, 0] } },
+  ];
+  addTeamShare(rows as any);
+  // team goals = 4 + 6 = 10; a: 4 goals + 1 assist = 5 → 50 %
+  assert.equal(Math.round((rows[0].metricas as any).of_participacion_gol_pct[0]), 50);
+});
+
+const mk = (i: number, comp: string, grupo: string, minutes: number, v: number): RecomputeRow => ({
+  id: `${comp}-${grupo}-${i}`,
+  player_id: `${comp}-${grupo}-${i}`,
+  competition_id: comp,
+  season_id: `s-${comp}`,
+  season_name: "2026",
+  team_id: `${comp}-t${i % 4}`,
+  grupo_demarcacion: grupo,
+  minutes_played: minutes,
+  metricas: { m1: [v, 0], m2: [v * 2, 0], m3: [v * 3, 0] },
+});
+
+test("§1A.3 pools: widen to the position group under 20 players", () => {
+  const rows = [
+    ...Array.from({ length: 8 }, (_, i) => mk(i, "A", "Delanteros", 900, i)),
+    ...Array.from({ length: 15 }, (_, i) => mk(i, "A", "Extremos", 900, i)),
+  ];
+  const p = choosePools(rows, "Delanteros", "A");
+  assert.equal(p.widened, true);
+  assert.equal(p.league.length, 23);
+  assert.equal(p.minMinutes, 450);
+});
+
+test("same stats: same League score, lower World score in a weaker league", () => {
+  const rows = [
+    ...Array.from({ length: 25 }, (_, i) => mk(i, "L1", "Medios", 900, i / 10)),
+    ...Array.from({ length: 25 }, (_, i) => mk(i, "L3", "Medios", 900, i / 10)),
+  ];
+  const cfg = { grupo: "Medios", metrics: [{ key: "m1" }, { key: "m2" }, { key: "m3" }] };
+  const coef = (c: string) => (c === "L1" ? 1 : 0.78);
+  const out = new Map(computeScores(rows, () => cfg, coef).map((u) => [u.id, u]));
+  const top1 = out.get("L1-Medios-24")!;
+  const top3 = out.get("L3-Medios-24")!;
+  assert.equal(top1.ovr_league, 100);
+  assert.equal(top3.ovr_league, 100);
+  assert.ok(top3.ovr_world! < top1.ovr_world!, `${top3.ovr_world} < ${top1.ovr_world}`);
+});

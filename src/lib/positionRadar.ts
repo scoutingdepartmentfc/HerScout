@@ -36,6 +36,12 @@ const s = (key: string, label: string, ref: string, weight: number, isPct = fals
 
 /** Metrics not stored by the pipeline, computed from stored ones */
 export const DERIVED: Record<string, (m: Record<string, [number, number]>) => number | null> = {
+  // Goals + assists /90 (v3.9)
+  of_ga_p90: (m) => {
+    const g = m.of_goles_p90?.[0];
+    const a = m.of_asistencia_gol_p90?.[0];
+    return g == null && a == null ? null : (Number(g) || 0) + (Number(a) || 0);
+  },
   // Goal conversion %: goals / shots
   goal_conversion_pct: (m) => {
     const g = m.of_goles_p90?.[0];

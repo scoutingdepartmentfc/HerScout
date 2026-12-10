@@ -135,7 +135,7 @@ export async function GET(
       .select(`
         *,
         seasons ( name, start_date, end_date, is_active ),
-        competitions ( name, logo_url, country ),
+        competitions ( name, logo_url, country, tier, strength_coef ),
         teams ( id, name, badge_url, league_name, league_logo_url, sd_team_id, sd_name )
       `)
       .eq("player_id", playerId)
@@ -320,6 +320,11 @@ export async function GET(
           : null;
       return {
         ...s,
+        // v3.9 §1: the OVR is the mean of the positional-stat percentiles (ovr_league); the pipeline's z-score
+        // note stays available as nota_global_z
+        nota_global: s.ovr_league != null ? Number(s.ovr_league) : null,
+        nota_global_z: s.nota_global,
+        ovr_world: s.ovr_world != null ? Number(s.ovr_world) : null,
         goals: cov?.goals ?? (s.goals_p90 != null && mins > 0 ? Math.round((Number(s.goals_p90) * mins) / 90) : 0),
         assists: cov?.assists ?? (s.assists_p90 != null && mins > 0 ? Math.round((Number(s.assists_p90) * mins) / 90) : 0),
         starts: cov?.starts ?? s.starts ?? 0,

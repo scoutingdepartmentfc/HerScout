@@ -372,15 +372,16 @@ def agregar_temporada(df_partidos: pd.DataFrame, df_scores_partido: pd.DataFrame
     return pd.DataFrame(records)
 
 
-def _percentil_0_100(serie: pd.Series, invert: bool = False, rank_method: str = 'average') -> pd.Series:
-    """Percentil 0-100 entre los valores no nulos; rank_method='min' para no inflar empates a 0. NaN se queda NaN."""
+def _percentil_0_100(serie: pd.Series, invert: bool = False, rank_method: str = 'min') -> pd.Series:
+    """Percentil 0-100 entre los valores no nulos: mejor = 100, último = 0, empates comparten el valor mayor."""
     validos = serie.dropna()
-    if len(validos) == 0:
+    n = len(validos)
+    if n == 0:
         return serie * np.nan
-    if len(validos) == 1:
+    if n == 1:
         return serie.where(serie.isna(), 50.0)
-    r = validos.rank(method=rank_method, ascending=not invert)
-    return ((r - 1) / (len(validos) - 1) * 100).reindex(serie.index)
+    r = validos.rank(method=rank_method, ascending=invert)
+    return ((n - r) / (n - 1) * 100).reindex(serie.index)
 
 
 def _nota_desde_z(z, nivel: float):
@@ -657,11 +658,12 @@ def puntuar_temporada(df_temp: pd.DataFrame, nivel: float = NOTA_MEDIA_LIGA, gen
             fiables_pool = mask_pool
         for sc in SCORE_COLS:
             ref_vals = np.sort(df_temp.loc[fiables_pool, sc].to_numpy(dtype=float))
-            if len(ref_vals) > 1:
+            n_ref = len(ref_vals)
+            if n_ref > 1:
                 vals_pool = df_temp.loc[mask_pool, sc].to_numpy(dtype=float)
-                lo = np.searchsorted(ref_vals, vals_pool, side='left')
                 hi = np.searchsorted(ref_vals, vals_pool, side='right')
-                df_temp.loc[mask_pool, sc.replace('score_', 'percentile_')] = np.round((lo + hi) / 2 / len(ref_vals) * 99, 2)
+                rank = np.maximum(1, n_ref - hi + 1)
+                df_temp.loc[mask_pool, sc.replace('score_', 'percentile_')] = np.round((n_ref - rank) / (n_ref - 1) * 100, 2)
         for c in cols:
             notas.loc[mask_pool, c] = scale_0_10(df_temp.loc[mask_pool, c], invert=c in MALUS_METRICS)
             puestos.loc[fiables_pool, c] = df_temp.loc[fiables_pool, c].rank(ascending=c in MALUS_METRICS, method='min')

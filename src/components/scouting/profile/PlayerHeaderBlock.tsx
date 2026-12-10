@@ -24,10 +24,16 @@ import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { getPositionBadge } from "@/lib/positions";
 import { getContractStatus, scoreColor, SCORE_ON_TEXT } from "@/lib/scorePalette";
 import { getTeamColors } from "@/lib/teamColors";
+import { useScoreMode } from "@/context/ScoreModeContext";
+import { scoreTooltip } from "@/lib/worldScoring";
 
 interface PlayerHeaderBlockProps {
   player: any;
   overallScore: number | null;
+  /** v3.9 §1: World score and the league strength coefficient used for it */
+  worldScore?: number | null;
+  leagueCoef?: number | null;
+  scoreLeagueName?: string | null;
   matchesCount: number | null;
   minutesCount: number | null;
   goalsCount: number;
@@ -89,6 +95,9 @@ const getProfileIcon = (name: string) => {
 export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   player,
   overallScore,
+  worldScore = null,
+  leagueCoef = null,
+  scoreLeagueName = null,
   matchesCount,
   minutesCount,
   goalsCount,
@@ -222,6 +231,14 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
             {player.leagueName && (
               <span className="text-[var(--text-muted)]">{player.leagueName}</span>
             )}
+            {player.leagueName && leagueCoef != null && (
+              <span
+                className="font-mono text-[10.5px] px-1 border border-[var(--border)] text-[var(--text-muted)] rounded-[2px]"
+                title="League strength used by the World score"
+              >
+                ×{leagueCoef.toFixed(2)}
+              </span>
+            )}
           </div>
 
           {/* Contract & quick meta line */}
@@ -317,15 +334,13 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
           </div>
         )}
 
-        {/* Chrome Overall */}
-        <div className="flex flex-col items-center shrink-0 px-1">
-          <div className="font-num font-black text-[56px] leading-none chrome-text tabular-nums">
-            {overallScore != null ? Math.round(overallScore) : "—"}
-          </div>
-          <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] mt-1">
-            Overall · {primaryBadge.code}
-          </div>
-        </div>
+        {/* Chrome Overall · League | World | Both (v3.9 §1C) */}
+        <OverallScore
+          league={overallScore}
+          world={worldScore}
+          code={primaryBadge.code}
+          tooltip={scoreTooltip({ leagueScore: overallScore, worldScore, leagueName: scoreLeagueName || player.leagueName, coef: leagueCoef })}
+        />
 
         {/* Actions */}
         <div className="flex flex-col gap-2 shrink-0 w-[112px]">
@@ -357,3 +372,40 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
     </div>
   );
 };
+
+/** Profile hero score: one big number (League or World) with the other below, or both side by side. */
+function OverallScore({ league, world, code, tooltip }: { league: number | null; world: number | null; code: string; tooltip: string }) {
+  const { scoreMode, setScoreMode } = useScoreMode();
+  const big = (v: number | null, label: string) => (
+    <div className="flex flex-col items-center px-1">
+      <div className="font-num font-black text-[56px] leading-none chrome-text tabular-nums">{v != null ? Math.round(v) : "—"}</div>
+      <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] mt-1">
+        {label} · {code}
+      </div>
+    </div>
+  );
+  if (scoreMode === "both") {
+    return (
+      <div className="flex items-stretch shrink-0" title={tooltip}>
+        {big(league, "League")}
+        <div className="w-px bg-[var(--border)] mx-2" />
+        {big(world, "World")}
+      </div>
+    );
+  }
+  const isWorld = scoreMode === "world";
+  const other = isWorld ? league : world;
+  return (
+    <div className="flex flex-col items-center shrink-0 px-1" title={tooltip}>
+      {big(isWorld ? world : league, isWorld ? "World" : "League")}
+      <button
+        type="button"
+        onClick={() => setScoreMode(isWorld ? "league" : "world")}
+        className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-dim)] hover:text-[var(--text)] mt-1"
+        title={`Show the ${isWorld ? "League" : "World"} score`}
+      >
+        {isWorld ? "League" : "World"} {other != null ? Math.round(other) : "—"}
+      </button>
+    </div>
+  );
+}

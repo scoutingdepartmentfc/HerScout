@@ -14,6 +14,7 @@
     "test:scoring": "node --test tests/scoring/*.test.ts",
     "test:players": "node --test tests/players/*.test.ts",
     "test:lab": "node --test tests/lab/*.test.ts",
+    "test:builder": "node --test tests/builder/*.test.ts",
     "scores": "node --no-warnings scripts/recompute_scores.mjs"
   },
   "dependencies": {

@@ -6,7 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { StadiumPitch, EmptyPitchSlot, PitchScaleContext, usePitchScale } from "@/components/builder/StadiumPitch";
-import { PitchCard, CardDisplayOptions, DEFAULT_CARD_DISPLAY } from "@/components/builder/PitchCard";
+import { PitchCard } from "@/components/builder/PitchCard";
+import {
+  type CardDisplayOptions, type ViewMode, DEFAULT_CARD_DISPLAY, DEFAULT_LIST_DISPLAY, mergeDisplay, listDetails, listRowH, listH, modeScore, to100,
+} from "@/components/builder/builderDisplay";
 import { scoreColor } from "@/lib/scorePalette";
 import { Bandera } from "@/components/scouting/Bandera";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
@@ -103,19 +106,7 @@ function shortPlayerName(name: string): string {
   if (first.length <= 2 && first.endsWith(".")) return parts.join(" ");
   return `${first[0]}. ${parts.slice(1).join(" ")}`;
 }
-/** Filas visibles de cada lista (las 10 se ven desplazándose dentro de la lista) */
-const LIST_VISIBLE_ROWS = 5;
-/** v3.9 §7: Top 10 rows are 36 px, 44 px with Details (club · age) */
-const listDetails = (o: CardDisplayOptions) => Boolean(o.showClub || o.showAge);
-const listRowH = (o: CardDisplayOptions) => (listDetails(o) || o.showStats ? 44 : 36);
-const listH = (o: CardDisplayOptions) => LIST_VISIBLE_ROWS * listRowH(o) + 30 + 6;
 
-type ViewMode = "starters" | "lists";
-/** Top 10 default (9c): crest, no photo, no details, no flag */
-const DEFAULT_LIST_DISPLAY: Required<CardDisplayOptions> = { ...DEFAULT_CARD_DISPLAY, showPhoto: false, showCrest: true, showClub: false, showAge: false, showFlag: false, showStats: false };
-function mergeDisplay(v: Partial<Record<ViewMode, CardDisplayOptions>>): Record<ViewMode, Required<CardDisplayOptions>> {
-  return { starters: { ...DEFAULT_CARD_DISPLAY, ...(v.starters || {}) }, lists: { ...DEFAULT_LIST_DISPLAY, ...(v.lists || {}) } };
-}
 type ZoneId = "all" | "def" | "mid" | "att" | GroupId;
 const ZONES: { id: ZoneId; label: string }[] = [
   { id: "all", label: "All" },
@@ -196,15 +187,6 @@ const toTeamPlayer = (p: any): TeamPlayer => ({
   badgeUrl: p.badgeUrl, country: p.country ?? null, position: p.position, leagueName: p.leagueName ?? null,
   leagueLogoUrl: p.leagueLogoUrl ?? null, notaGlobal: p.notaGlobal ?? null, notaWorld: p.notaWorld ?? null,
 });
-/** v3.9 §7: score text for League | World | Both (compact "95 / 79") and the value that sets the colour */
-function modeScore(p: { notaGlobal?: number | null; notaWorld?: number | null }, mode: string): { text: string; v: number | null } {
-  const r = (x: number | null | undefined) => (x == null ? null : Math.round(x > 10 ? x : x * 10));
-  const l = r(p.notaGlobal);
-  const w = r(p.notaWorld);
-  if (mode === "both") return { text: `${l ?? "—"}${w != null ? ` / ${w}` : ""}`, v: l };
-  const v = mode === "world" ? w : l;
-  return { text: v == null ? "—" : String(v), v };
-}
 
 const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -2101,7 +2083,6 @@ function RoleList({
     const d = readTeamDrag(e);
     if (d) onDropPlayer(d.role, d.id, index);
   };
-  const to100 = (v: number | null | undefined) => (v == null ? null : Math.round(v > 10 ? v : v * 10));
   const muted = isLight ? "text-[#8A8780]" : "text-[var(--text-dim)]";
 
   return (
@@ -2160,10 +2141,7 @@ function RoleList({
         ) : (
           <ol className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain pr-0.5 [scrollbar-width:thin]">
             {list.map((p, i) => {
-              const lge = to100(p.notaGlobal);
-              const wld = to100(p.notaWorld);
-              const v = scoreMode === "world" ? wld : lge;
-              const text = scoreMode === "both" ? `${lge ?? "—"}${wld != null ? ` / ${wld}` : ""}` : v ?? "—";
+              const { text, v } = modeScore(p, scoreMode);
               const disp = shortPlayerName(p.matchName || p.name);
               const cats = [
                 ["ATT", to100(p.notaAtaque)],

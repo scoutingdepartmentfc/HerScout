@@ -41,6 +41,7 @@
     "tests/lab",
     "tests/hub",
     "tests/scoring",
-    "tests/players"
+    "tests/players",
+    "tests/builder"
   ]
 }

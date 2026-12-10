@@ -89,3 +89,15 @@ test("same stats: same League score, lower World score in a weaker league", () =
   assert.equal(top3.ovr_league, 100);
   assert.ok(top3.ovr_world! < top1.ovr_world!, `${top3.ovr_world} < ${top1.ovr_world}`);
 });
+
+test("§1B league coefficient: level default L1–L5, an explicit strength_coef wins (clamped)", () => {
+  assert.equal(coefFor({ tier: "L1" }), 1.0);
+  assert.equal(coefFor({ tier: "L2" }), 0.88);
+  assert.equal(coefFor({ tier: "L3" }), 0.78);
+  assert.equal(coefFor({ tier: "l4 " }), 0.7);
+  assert.equal(coefFor({ tier: "L5" }), 0.62);
+  assert.equal(coefFor({ tier: "L2", strength_coef: "0.95" }), 0.95);
+  assert.equal(coefFor({ strength_coef: 3 }), 1);
+  assert.equal(coefFor({ strength_coef: 0 }), 0.1);
+  assert.equal(coefFor(null), 0.7);
+});

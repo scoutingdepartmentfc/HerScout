@@ -7,6 +7,7 @@ import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { scoreColor } from "@/lib/scorePalette";
 import { usePitchScale, PITCH_CARD_W, PITCH_CARD_H } from "./StadiumPitch";
+import { DEFAULT_CARD_DISPLAY, type CardDisplayOptions } from "./builderDisplay";
 
 export interface PitchCardPlayer {
   id: string;
@@ -36,30 +37,8 @@ export interface PitchCardPlayer {
 
 export const PLAYER_DRAG_TYPE = "application/x-herscout-player";
 
-export interface CardDisplayOptions {
-  photoOnly?: boolean;
-  showPhoto?: boolean;
-  showStats?: boolean;
-  showRole?: boolean;
-  showCrest?: boolean;
-  showClub?: boolean;
-  showAge?: boolean;
-  /** v3.9 §7: nationality flag */
-  showFlag?: boolean;
-  lightMode?: boolean;
-}
-
-export const DEFAULT_CARD_DISPLAY: Required<CardDisplayOptions> = {
-  photoOnly: false,
-  showPhoto: true,
-  showStats: true,
-  showRole: true,
-  showCrest: true,
-  showClub: true,
-  showAge: true,
-  showFlag: true,
-  lightMode: false,
-};
+export { DEFAULT_CARD_DISPLAY } from "./builderDisplay";
+export type { CardDisplayOptions } from "./builderDisplay";
 
 interface PitchCardProps {
   player: PitchCardPlayer;

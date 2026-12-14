@@ -27,6 +27,8 @@ export interface PositionalStatItem {
   worldRank?: number | null;
   worldTotal?: number | null;
   worldValue?: number | null;
+  /** RATING_SPEC: weight of the metric in the rating of the position (the 8 add up to 100) */
+  weight?: number;
   distribution: {
     playerId: string;
     name: string;
@@ -126,6 +128,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                   <strong className="font-semibold text-[var(--text)] tabular-nums">{valText}</strong>
                 </span>
                 <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                  {st.weight != null ? <span title="Weight in the rating">{st.weight}% · </span> : null}
                   {medVal != null ? `Med ${avgText} · ` : ""}
                   {rankNum != null ? `#${rankNum}` : "NO DATA"}
                 </span>

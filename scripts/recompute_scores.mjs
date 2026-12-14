@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Sponda v3.9 §1 — recompute League and World scores (player_season_stats.ovr_league, ovr_world, pct_league,
+ * Sponda v3.9 §1 + RATING_SPEC — recompute League and World scores (player_season_stats.ovr_league, ovr_world, pct_league,
  * pct_world) with src/lib/positionalScoring.ts, the same code the profile uses. Runs after every import (GitHub
  * Action "cierre") and from Administration › Leagues (after a coefficient change).
  *
@@ -11,7 +11,8 @@
  */
 import { readFileSync, existsSync } from "node:fs";
 import { computeScores, coefFor } from "../src/lib/positionalScoring.ts";
-import { positionalConfigFor } from "../src/lib/positionalStatsConfig.ts";
+import { positionalConfigFor, withWeights } from "../src/lib/positionalStatsConfig.ts";
+import { RATING_POSITIONS, validateWeights } from "../src/lib/ratingCatalogue.ts";
 
 if (existsSync(".env.local")) {
   for (const line of readFileSync(".env.local", "utf8").split("\n")) {
@@ -57,6 +58,18 @@ try {
   comps = await get("competitions?select=id,name,tier"); // migration not applied yet: coefficients from the level
 }
 const coefMap = new Map(comps.map((c) => [c.id, coefFor(c)]));
+// RATING_SPEC: official weights (Administration › Rating weights); no table / no version → Sponda default
+let weights = null;
+try {
+  const [cur] = await get("rating_weights?select=version,weights&org_id=is.null&is_current=eq.true&limit=1");
+  if (cur?.weights) {
+    weights = Object.fromEntries(RATING_POSITIONS.filter((p) => cur.weights[p] && !validateWeights(cur.weights[p])).map((p) => [p, cur.weights[p]]));
+    console.log(`Pesos del rating: versión ${cur.version}`);
+  } else console.log("Pesos del rating: Sponda default");
+} catch {
+  console.log("Pesos del rating: Sponda default (sin tabla rating_weights)");
+}
+const configFor = (position, grupo) => withWeights(positionalConfigFor(position, grupo), weights);
 const coefOf = (id) => coefMap.get(id) ?? coefFor(null);
 
 /** Keyset pagination (id > last): offsets over the big radar_data column time out. */
@@ -86,7 +99,7 @@ const rows = raw.map((r) => {
   return { ...r, players: p, season_name: seasonName.get(r.season_id) ?? null, primary_position: p?.primary_position ?? null };
 });
 const fmt = (v) => (v == null ? "—" : Math.round(v));
-const updates = computeScores(rows, positionalConfigFor, coefOf);
+const updates = computeScores(rows, configFor, coefOf);
 console.log(`Calculadas ${updates.length} filas (${rows.length} con métricas) en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
 if (names.length) {

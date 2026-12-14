@@ -1,6 +1,8 @@
 "use client";
 
 import { useScoreMode } from "@/context/ScoreModeContext";
+import { orderMetrics, useMetricOrder } from "@/lib/metricOrder";
+import { useCustomWeights } from "@/lib/customWeights";
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { useThemeContext } from "@/context/ThemeContext";
@@ -55,6 +57,11 @@ interface PositionalApiResponse {
   competition?: { id: string; name: string | null; coef?: number };
   ovrLeague?: number | null;
   ovrWorld?: number | null;
+  customWeights?: boolean;
+  bonusLeague?: number;
+  bonusWorld?: number;
+  lowSample?: boolean;
+  reliability?: 1 | 2 | 3;
   poolWidened?: boolean;
   poolLabel?: string | null;
   stats?: PositionalStatItem[];
@@ -80,7 +87,22 @@ export default function PlayerProfilePage() {
   const [metricMode, setMetricMode] = useState<"per90" | "totals">("per90");
 
   // Positional / Similar / Radar state (Blocks 3, 4, 5)
-  const [posData, setPosData] = useState<PositionalApiResponse | null>(null);
+  const [posRaw, setPosData] = useState<PositionalApiResponse | null>(null);
+  // RATING_SPEC: display order per user and position (By weight | Custom); stats and the compare overlay move together
+  const { order: metricOrder } = useMetricOrder();
+  const customWeights = useCustomWeights();
+  const posData = useMemo(() => {
+    if (!posRaw?.stats?.length || !posRaw.template) return posRaw;
+    const ordered = orderMetrics(posRaw.stats as (PositionalStatItem & { weight?: number })[], metricOrder, posRaw.template.id);
+    const idx = ordered.map((st) => posRaw.stats!.indexOf(st));
+    return {
+      ...posRaw,
+      stats: ordered,
+      comparePlayer: posRaw.comparePlayer
+        ? { ...posRaw.comparePlayer, percentiles: idx.map((i) => posRaw.comparePlayer!.percentiles[i] ?? null) }
+        : posRaw.comparePlayer,
+    };
+  }, [posRaw, metricOrder]);
   const [posLoading, setPosLoading] = useState(false);
   const [comparePlayerId, setComparePlayerId] = useState<string>("");
 
@@ -209,6 +231,7 @@ export default function PlayerProfilePage() {
     if (selectedSeasonName) qs.set("seasonName", selectedSeasonName);
     if (data.player.primaryPosition) qs.set("position", data.player.primaryPosition);
     if (comparePlayerId) qs.set("comparePlayerId", comparePlayerId);
+    if (customWeights) qs.set("tw", "1"); // "Try for me only" weights (RATING_SPEC)
 
     const url = `/api/players/${playerId}/radar?${qs.toString()}`;
     const cached = radarMemCache.get(url);
@@ -251,7 +274,7 @@ export default function PlayerProfilePage() {
       cancel = true;
       if (timer) clearTimeout(timer);
     };
-  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId, radarMemCache]);
+  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId, radarMemCache, customWeights]);
 
   // Filtered season rows driving Header facts (Block 1) and Season Stats table (Block 7)
   const seasonScopeRows = useMemo(() => {
@@ -575,6 +598,10 @@ export default function PlayerProfilePage() {
           worldScore={posLoading ? null : positionalWorld ?? headerAgg.worldScore}
           leagueCoef={posData?.competition?.coef ?? null}
           scoreLeagueName={posData?.competition?.name ?? null}
+          reliability={posLoading ? null : posData?.reliability ?? null}
+          lowSample={!posLoading && !!posData?.lowSample}
+          scoreBonus={posLoading ? null : posData?.bonusLeague || null}
+          customWeights={!!posData?.customWeights}
           matchesCount={headerAgg.matches || null}
           minutesCount={headerAgg.minutes || null}
           goalsCount={headerAgg.goals}

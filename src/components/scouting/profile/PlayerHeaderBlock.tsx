@@ -34,6 +34,11 @@ interface PlayerHeaderBlockProps {
   worldScore?: number | null;
   leagueCoef?: number | null;
   scoreLeagueName?: string | null;
+  /** RATING_SPEC: reliability of the score (●○○ < 450′ = Low sample), goal bonus, custom test weights */
+  reliability?: 1 | 2 | 3 | null;
+  lowSample?: boolean;
+  scoreBonus?: number | null;
+  customWeights?: boolean;
   matchesCount: number | null;
   minutesCount: number | null;
   goalsCount: number;
@@ -98,6 +103,10 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   worldScore = null,
   leagueCoef = null,
   scoreLeagueName = null,
+  reliability = null,
+  lowSample = false,
+  scoreBonus = null,
+  customWeights = false,
   matchesCount,
   minutesCount,
   goalsCount,
@@ -335,12 +344,37 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
         )}
 
         {/* Chrome Overall · League | World | Both (v3.9 §1C) */}
-        <OverallScore
-          league={overallScore}
-          world={worldScore}
-          code={primaryBadge.code}
-          tooltip={scoreTooltip({ leagueScore: overallScore, worldScore, leagueName: scoreLeagueName || player.leagueName, coef: leagueCoef })}
-        />
+        <div className="flex flex-col items-center gap-1 shrink-0">
+          <OverallScore
+            league={overallScore}
+            world={worldScore}
+            code={primaryBadge.code}
+            tooltip={scoreTooltip({ leagueScore: overallScore, worldScore, leagueName: scoreLeagueName || player.leagueName, coef: leagueCoef })}
+          />
+          {/* RATING_SPEC: reliability dots, Low sample, goal bonus, custom weights */}
+          {(reliability || customWeights) && overallScore != null && (
+            <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+              {reliability && (
+                <span
+                  title={
+                    reliability === 1
+                      ? "Low sample: under 450′, the score leans toward the league average"
+                      : reliability === 2
+                        ? "Medium sample: 450–899′"
+                        : "Reliable sample: 900′ or more"
+                  }
+                  className="tracking-[0.1em]"
+                >
+                  {"●".repeat(reliability)}
+                  {"○".repeat(3 - reliability)}
+                </span>
+              )}
+              {lowSample && <span className="border border-[var(--rule-strong)] px-1 text-[var(--text)]">Low sample</span>}
+              {scoreBonus ? <span title="Goal bonus: top 25 % in NP goals and NP xG /90">+{scoreBonus.toFixed(1)} goals</span> : null}
+              {customWeights && <span className="bg-[var(--paper)] text-[var(--ink)] px-1">Custom weights</span>}
+            </div>
+          )}
+        </div>
 
         {/* Actions */}
         <div className="flex flex-col gap-2 shrink-0 w-[112px]">

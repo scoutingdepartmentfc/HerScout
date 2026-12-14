@@ -4,6 +4,7 @@ import React, { useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Navbar } from "./Navbar";
 import { ScaleColorsLoader } from "./ScaleColorsLoader";
+import { CustomWeightsNotice } from "./CustomWeightsNotice";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -41,6 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </svg>
       <ScaleColorsLoader onChange={repaint} />
       <Navbar />
+      <CustomWeightsNotice />
       <main
         className={`flex-1 relative z-10 ${
           fullBleed

@@ -11,6 +11,7 @@ import { OptaRankingsImport } from "@/components/admin/OptaRankingsImport";
 import { TagLibraryManager } from "@/components/admin/TagLibraryManager";
 import { SoccerdonnaLeagues } from "@/components/admin/SoccerdonnaLeagues";
 import { WyscoutManualImport } from "@/components/admin/WyscoutManualImport";
+import { RatingWeightsManager } from "@/components/admin/RatingWeightsManager";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -57,6 +58,11 @@ export default function AdminPage() {
 
       {/* Manual league import from local Wyscout Excel */}
       <WyscoutManualImport />
+
+      {/* Rating weights per position (RATING_SPEC, mockup 14a) */}
+      <div id="rating-weights">
+        <RatingWeightsManager canEditOfficial />
+      </div>
 
     </div>
   );

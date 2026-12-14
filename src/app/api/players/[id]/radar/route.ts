@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { cdnCacheHeaders } from "@/lib/cdnCache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { statValue } from "@/lib/positionRadar";
-import { positionalConfigFor } from "@/lib/positionalStatsConfig";
+import { positionalConfigFor, withWeights } from "@/lib/positionalStatsConfig";
+import { loadOfficialWeights, normaliseWeights } from "@/lib/ratingWeightsServer";
+import { hubScope } from "@/lib/hub/server";
+import { getPrefs } from "@/lib/hub/prefs";
 import { computeRatingTrend } from "@/lib/ratingTrend";
 import { getPositionBadge } from "@/lib/positions";
 import { isDomesticRow, ratingRow } from "@/lib/internationalCompetitions";
@@ -233,7 +236,19 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       mine = latestDomestic ? ratingRow(allOwn.filter((r) => r.seasons?.name === latestDomestic.seasons?.name)) : allOwn[0];
     }
 
-    const cfg = positionalConfigFor(q.get("position"), mine.grupo_demarcacion);
+    // RATING_SPEC: official weights (Administration › Rating weights); `tw=1` = the user's "Try for me only" weights
+    const official = await loadOfficialWeights(db);
+    let weights: any = official.set;
+    let customWeights = false;
+    if (q.get("tw") === "1") {
+      const sc = hubScope(req);
+      const test = sc.db ? (await getPrefs(sc, "app"))?.rating_weights_test : null;
+      if (test?.active && test.weights) {
+        weights = normaliseWeights(test.weights);
+        customWeights = true;
+      }
+    }
+    const cfg = withWeights(positionalConfigFor(q.get("position"), mine.grupo_demarcacion), weights);
     const seasonName: string | null = mine.seasons?.name ?? null;
 
     // 2. Same season (by name) in every competition
@@ -446,6 +461,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       ovrLeague: scored.ovrLeague,
       ovrWorld: scored.ovrWorld,
       // RATING_SPEC: goal bonus (CB, FB, CDM), Low sample tag and reliability dots (●○○ / ●●○ / ●●●)
+      customWeights,
+      weightsVersion: official.version,
       bonusLeague: scored.bonusLeague,
       bonusWorld: scored.bonusWorld,
       lowSample: scored.lowSample,
@@ -458,7 +475,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       similarPlayers,
       comparePlayer,
       compareCandidates,
-    }, { headers: cdnCacheHeaders() });
+    }, { headers: customWeights ? { "Cache-Control": "private, no-store" } : cdnCacheHeaders() });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

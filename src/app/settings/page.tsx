@@ -22,6 +22,7 @@ import {
 import { SuccessBanner } from "@/components/ui/StatusStates";
 import { ScaleColorsEditor } from "@/components/settings/ScaleColorsEditor";
 import { WatchlistStatusesEditor } from "@/components/settings/WatchlistStatusesEditor";
+import { RatingWeightsManager } from "@/components/admin/RatingWeightsManager";
 
 export default function SettingsPage() {
   const { currentClub, setClub, userRole, isPlatformAdmin, clubs } = useThemeContext();
@@ -273,6 +274,11 @@ export default function SettingsPage() {
           </p>
         </CardContent>
       </Card>
+
+      {/* RATING_SPEC: "Try for me only" rating weights and metric display order */}
+      <div id="rating-weights">
+        <RatingWeightsManager />
+      </div>
     </div>
   );
 }

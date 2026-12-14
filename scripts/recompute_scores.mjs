@@ -61,17 +61,31 @@ try {
   comps = await get("competitions?select=id,name,tier"); // migration not applied yet: coefficients from the level
 }
 const coefMap = new Map(comps.map((c) => [c.id, coefFor(c)]));
-// RATING_SPEC: official weights (Administration › Rating weights); no table / no version → Sponda default
+// RATING_SPEC: official weights (Administration › Rating weights): table rating_weights, or the Storage file
+// app-cache/rating-weights/versions.json while the table does not exist; nothing → Sponda default
 let weights = null;
+const useWeights = (cur, from) => {
+  weights = Object.fromEntries(RATING_POSITIONS.filter((p) => cur.weights[p] && !validateWeights(cur.weights[p])).map((p) => [p, cur.weights[p]]));
+  console.log(`Pesos del rating: versión ${cur.version} (${from})`);
+};
+let cur = null;
 try {
-  const [cur] = await get("rating_weights?select=version,weights&org_id=is.null&is_current=eq.true&limit=1");
-  if (cur?.weights) {
-    weights = Object.fromEntries(RATING_POSITIONS.filter((p) => cur.weights[p] && !validateWeights(cur.weights[p])).map((p) => [p, cur.weights[p]]));
-    console.log(`Pesos del rating: versión ${cur.version}`);
-  } else console.log("Pesos del rating: Sponda default");
+  [cur] = await get("rating_weights?select=version,weights&org_id=is.null&is_current=eq.true&limit=1");
+  if (cur?.weights) useWeights(cur, "tabla");
 } catch {
-  console.log("Pesos del rating: Sponda default (sin tabla rating_weights)");
+  cur = null;
 }
+if (!weights) {
+  try {
+    const res = await fetch(`${URL_}/storage/v1/object/app-cache/rating-weights/versions.json`, { headers: H });
+    const file = res.ok ? await res.json() : null;
+    const v = (file?.versions || []).find((x) => x.is_current);
+    if (v?.weights) useWeights(v, "archivo");
+  } catch {
+    // no file: default
+  }
+}
+if (!weights) console.log("Pesos del rating: Sponda default");
 const configFor = (position, grupo) => withWeights(positionalConfigFor(position, grupo), weights);
 const coefOf = (id) => coefMap.get(id) ?? coefFor(null);
 

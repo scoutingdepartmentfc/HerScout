@@ -206,6 +206,22 @@ export function providerFactors(rows: { v: number; p: Provider }[]): Record<Prov
   return { opta: 1, wyscout: mo / mw };
 }
 
+/**
+ * Centered metrics (goals prevented) sit around 0, so a ratio of medians means nothing. Each provider is measured
+ * from its own median instead: Opta's goals prevented comes from our xG model (no xGOT) and Wyscout's from
+ * theirs, and their levels differ (≈ 5 World points for Opta goalkeepers before this). Same minimum pools.
+ */
+export function providerShifts(rows: { v: number; p: Provider }[]): Record<Provider, number> {
+  const zero = { opta: 0, wyscout: 0 };
+  const opta = rows.filter((x) => x.p === "opta").map((x) => x.v);
+  const wys = rows.filter((x) => x.p === "wyscout").map((x) => x.v);
+  if (opta.length < PROVIDER_MIN_PLAYERS || wys.length < PROVIDER_MIN_PLAYERS) return zero;
+  const mo = median(opta.sort((a, b) => a - b));
+  const mw = median(wys.sort((a, b) => a - b));
+  if (mo == null || mw == null) return zero;
+  return { opta: -mo, wyscout: -mw };
+}
+
 // ───────────────────────────── Pools ─────────────────────────────
 
 /** §1A.3: position group used when there are fewer than 20 players at her position in her league. */
@@ -387,7 +403,7 @@ export class PoolStats<T extends ScoreRow> {
   private league = new Map<string, { vals: number[]; ids: Set<string>; mean: number | null }>();
   private world = new Map<
     string,
-    { raw: number[]; adj: number[]; median: number | null; ids: Set<string>; factor: Record<Provider, number>; means: Map<string, number | null> }
+    { raw: number[]; adj: number[]; median: number | null; ids: Set<string>; factor: Record<Provider, number>; shift: Record<Provider, number>; means: Map<string, number | null> }
   >();
 
   private pools: Pools<T>;
@@ -438,12 +454,14 @@ export class PoolStats<T extends ScoreRow> {
         rows.push({ v, c: this.coefOf(r.competition_id), p: providerOf(r.competition_id) });
         ids.add(r.player_id);
       }
-      const factor = providerFactors(rows);
-      const raw = rows.map((x) => x.v * factor[x.p]).sort((a, b) => a - b);
+      const centeredKind = kindOf(def).kind === "centered";
+      const factor = centeredKind ? { opta: 1, wyscout: 1 } : providerFactors(rows);
+      const shift = centeredKind ? providerShifts(rows) : { opta: 0, wyscout: 0 };
+      const raw = rows.map((x) => x.v * factor[x.p] + shift[x.p]).sort((a, b) => a - b);
       const med = median(raw);
       const isCentered = kindOf(def).kind !== "volume";
-      const adj = rows.map((x) => adjustForWorld(x.v * factor[x.p], x.c, isCentered, med)).sort((a, b) => a - b);
-      d = { raw, adj, median: med, ids, factor, means };
+      const adj = rows.map((x) => adjustForWorld(x.v * factor[x.p] + shift[x.p], x.c, isCentered, med)).sort((a, b) => a - b);
+      d = { raw, adj, median: med, ids, factor, shift, means };
       this.world.set(def.key, d);
     }
     return d;
@@ -472,7 +490,8 @@ export class PoolStats<T extends ScoreRow> {
     const adjusted = adjustForSample(row, def, L.mean);
     const worldMean = W.means.get(row.competition_id) ?? L.mean;
     const forWorld = adjustForSample(row, def, worldMean) ?? value;
-    const worldValue = adjustForWorld(forWorld * W.factor[providerOf(row.competition_id)], coef, kindOf(def).kind !== "volume", W.median);
+    const prov = providerOf(row.competition_id);
+    const worldValue = adjustForWorld(forWorld * W.factor[prov] + W.shift[prov], coef, kindOf(def).kind !== "volume", W.median);
     const inL = L.ids.has(row.player_id);
     const inW = W.ids.has(row.player_id);
     const zero = zeroProduction(def, value);

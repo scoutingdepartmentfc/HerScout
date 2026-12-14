@@ -90,12 +90,16 @@ def _homogeneo(rows: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
 
 class IngestionPipeline:
     def __init__(self, dry_run: bool = False, max_matches_per_comp: Optional[int] = None,
-                 skip_photos: bool = False, refresh_photos: bool = False, rebuild: bool = False):
+                 skip_photos: bool = False, refresh_photos: bool = False, rebuild: bool = False,
+                 reprocesar: bool = False):
         self.dry_run = dry_run
         self.max_matches_per_comp = max_matches_per_comp
         self.skip_photos = skip_photos
         self.refresh_photos = refresh_photos
-        self.rebuild = rebuild
+        # --reprocesar: como --rebuild (ignora la caché y vuelve a procesar todos los partidos) pero sin borrar
+        # antes: las filas se sobrescriben y la web no se queda sin datos mientras dura.
+        self.rebuild = rebuild or reprocesar
+        self.borrar_al_rehacer = rebuild
         self.adapter = OptaSDAPIAdapter()
         self.fotmob = FotMobClient()
         self.sd = SDClient()
@@ -562,7 +566,7 @@ class IngestionPipeline:
 
         if not only_photos:
             jugados = [m for m in fixtures if m.get('liveData', {}).get('matchDetails', {}).get('matchStatus') == 'Played']
-            if self.rebuild and self.store.online:
+            if self.rebuild and self.borrar_al_rehacer and self.store.online:
                 logger.info("  --rebuild: borrando estadísticas y scores previos de la temporada")
                 self.store.delete('player_season_stats', season_id=sid)
                 self.store.delete('player_match_stats', season_id=sid)
@@ -676,12 +680,14 @@ def main():
     parser.add_argument("--only-photos", action="store_true", help="Solo plantillas, fotos y escudos")
     parser.add_argument("--refresh-photos", action="store_true", help="Volver a descargar todas las fotos")
     parser.add_argument("--rebuild", action="store_true", help="Ignorar la caché y reprocesar todos los partidos jugados")
+    parser.add_argument("--reprocesar", action="store_true",
+                        help="Como --rebuild pero sin borrar antes: reprocesa todos los partidos y sobrescribe")
     parser.add_argument("--solo-similares", action="store_true", help="Solo recalcular jugadores similares con los datos de BD")
     args = parser.parse_args()
 
     pipeline = IngestionPipeline(dry_run=args.dry_run, max_matches_per_comp=args.max_matches,
                                  skip_photos=args.skip_photos, refresh_photos=args.refresh_photos,
-                                 rebuild=args.rebuild)
+                                 rebuild=args.rebuild, reprocesar=args.reprocesar)
     if args.solo_similares:
         pipeline.actualizar_similares()
         sys.exit(0)

@@ -116,3 +116,15 @@ test("weights: validation and proportional auto-balance with locks", () => {
   assert.equal(out.find((m) => m.key === "rt_box_touches_p90")!.weight, 10);
   assert.equal(validateWeights({ ...DEFAULT_WEIGHTS.CF, metrics: out }), null);
 });
+
+test("goals prevented: each provider measured from its own median in World", async () => {
+  const { providerShifts } = await import("../../src/lib/positionalScoring.ts");
+  const rows = [
+    ...Array.from({ length: 25 }, (_, i) => ({ v: -0.2 + i * 0.01, p: "opta" as const })), // median -0.08
+    ...Array.from({ length: 25 }, (_, i) => ({ v: 0.1 + i * 0.01, p: "wyscout" as const })), // median 0.22
+  ];
+  const s = providerShifts(rows);
+  assert.ok(Math.abs(s.opta - 0.08) < 1e-9);
+  assert.ok(Math.abs(s.wyscout + 0.22) < 1e-9);
+  assert.deepEqual(providerShifts(rows.slice(0, 30)), { opta: 0, wyscout: 0 }); // too few Wyscout goalkeepers
+});

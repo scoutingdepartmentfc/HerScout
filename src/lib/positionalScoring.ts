@@ -1,14 +1,18 @@
 /**
- * Sponda v3.9 §1 — League and World scores from the positional stats (pure, no imports: `node --test` and the
- * GitHub Action script run it directly).
+ * Sponda — League and World scores from the positional stats (pure: `node --test` and the GitHub Action script
+ * run it directly; its only import is the pure rating catalogue).
  *
- * The score of a player (OVR) = mean of the percentiles of the metrics of her position template
- * (src/lib/positionalStatsConfig.ts), the same numbers the profile shows in Positional Stats:
- *   · League: percentile inside her league (pool = same position, same season, ≥ 450′).
- *   · World: same metrics adjusted by league strength (volume × coef; % → median + (v − median) × coef),
- *     ranked among every loaded league.
- * Percentile (§1A.1): 100 × (n − rank) / (n − 1); best = 100, last = 0, ties share the higher value.
+ * RATING_SPEC.md (rating por posición, sobre la v3.9 §1):
+ *   · OVR = Σ percentil × peso / 100 de las 8 métricas de su posición (src/lib/ratingCatalogue.ts DEFAULT_WEIGHTS,
+ *     editables en Administration › Rating weights) + bonus de gol en CB/FB/CDM (0–3), máximo 100.
+ *   · League: percentil dentro de su liga (referencia = misma posición y temporada, ≥ 450′; si < 20 se amplía a la
+ *     línea). Todas reciben nota, también con menos minutos (etiqueta Low sample).
+ *   · World: mismas métricas ajustadas por el nivel de la liga (volumen × coef; % → mediana + (v − mediana) × coef),
+ *     comparadas con todas las ligas.
+ *   · Percentil: 100 × (n − puesto) / (n − 1); empates = puesto medio; 0 en métricas de producción con valor 0.
+ *   · Ajuste por muestra: % → (aciertos + k × media) / (intentos + k); por 90 → hacia la media con el peso de 3 partidos.
  */
+import { RATING_METRICS, providerOf as providerOfCatalogue, addRatingMetrics, type Provider as CatalogueProvider } from "./ratingCatalogue.ts";
 
 export type Metricas = Record<string, [number, number] | number[] | null | undefined>;
 
@@ -16,6 +20,15 @@ export interface ScoreMetricDef {
   key: string;
   isPct?: boolean;
   invert?: boolean;
+  /** Weight in the OVR (RATING_SPEC); without weights every metric counts the same. */
+  weight?: number;
+}
+
+/** Position config used to score: pool group, weighted metrics and goal bonus (CB, FB, CDM). */
+export interface ScoreConfig {
+  grupo: string;
+  metrics: ScoreMetricDef[];
+  bonus?: { enabled: boolean; max: number };
 }
 
 export interface ScoreRow {
@@ -34,6 +47,18 @@ export const FALLBACK_POOL_MINUTES = 200; // fewer than 6 players at 450′ even
 export const MIN_POOL_PLAYERS = 20; // §1A.3: fewer → widen to the position group
 export const MIN_METRICS_FOR_OVR = 3;
 export const DEFAULT_COEF = 0.7;
+/** Small-sample adjustment of per-90 metrics: weight of the league mean = 3 matches. */
+export const K90_MATCHES = 3;
+/** A weighted OVR needs metrics worth at least this share of the weights (the rest are re-scaled). */
+export const MIN_WEIGHT_SHARE = 0.6;
+export const BONUS_KEYS = { goals: "rt_np_goals_p90", xg: "rt_np_xg_p90" };
+export const BONUS_FROM_PCT = 75;
+
+/** Reliability of a score (RATING_SPEC «Muestra pequeña»): ●○○ < 450′ (Low sample) · ●●○ < 900′ · ●●● ≥ 900′. */
+export function reliabilityOf(minutes: number | string | null | undefined): { dots: 1 | 2 | 3; lowSample: boolean } {
+  const m = Number(minutes) || 0;
+  return { dots: m < MIN_POOL_MINUTES ? 1 : m < 900 ? 2 : 3, lowSample: m < MIN_POOL_MINUTES };
+}
 
 /** Derived metrics (not stored by the pipeline). */
 export const GA_KEY = "of_ga_p90";
@@ -115,15 +140,20 @@ function lowerBound(sorted: number[], v: number): number {
 }
 
 /**
- * §1A.1 percentile of v among `sortedAsc` (+ v itself when `includeSelf`, i.e. she is not in the pool):
- * 100 × (n − rank) / (n − 1), rank = 1 + players strictly better. Best = 100, last = 0, ties share the higher.
+ * Percentile of v among `sortedAsc` (+ v itself when `includeSelf`, i.e. she is not in the pool):
+ * 100 × (n − rank) / (n − 1). Best = 100, last = 0. RATING_SPEC: tied players get the MID-RANK of the tie
+ * (v3.9 gave them the higher one: with many players at 0 all of them came out high).
  */
 export function exactPercentile(sortedAsc: number[], v: number, invert = false, includeSelf = false): number | null {
   const n = sortedAsc.length + (includeSelf ? 1 : 0);
   if (n === 0) return null;
   if (n === 1) return 100;
-  const better = invert ? lowerBound(sortedAsc, v) : sortedAsc.length - upperBound(sortedAsc, v);
-  return (100 * (n - 1 - better)) / (n - 1);
+  const lo = lowerBound(sortedAsc, v);
+  const hi = upperBound(sortedAsc, v);
+  const better = invert ? lo : sortedAsc.length - hi;
+  const equal = hi - lo + (includeSelf ? 1 : 0);
+  const rank = better + (equal + 1) / 2;
+  return (100 * (n - rank)) / (n - 1);
 }
 
 /** Rank (1 = best) of v among sortedAsc (+ herself when includeSelf). */
@@ -150,10 +180,9 @@ export function adjustForWorld(value: number, coef: number, isPct: boolean, worl
 // ───────────────────────────── Providers ─────────────────────────────
 
 /** Data provider of a competition: Wyscout ids are prefixed ("wyscout-…"), the rest come from Opta. */
-export type Provider = "opta" | "wyscout";
-export function providerOf(competitionId: string | null | undefined): Provider {
-  return /^wyscout[-_]/i.test(competitionId || "") ? "wyscout" : "opta";
-}
+export type Provider = CatalogueProvider;
+export const providerOf = providerOfCatalogue;
+export { addRatingMetrics };
 
 /** Fewer players than this in either provider's pool: not enough to compare their scales. */
 export const PROVIDER_MIN_PLAYERS = 20;
@@ -236,7 +265,10 @@ export function choosePools<T extends ScoreRow>(seasonRows: T[], grupo: string, 
 
 export interface MetricScore {
   key: string;
+  weight: number;
   value: number | null;
+  /** Value after the small-sample adjustment (what is ranked). */
+  adjustedValue: number | null;
   worldValue: number | null;
   leaguePct: number | null; // rounded 0–100
   worldPct: number | null;
@@ -254,14 +286,108 @@ export interface RowScore {
   metrics: MetricScore[];
   ovrLeague: number | null;
   ovrWorld: number | null;
+  bonusLeague: number;
+  bonusWorld: number;
+  lowSample: boolean;
+  reliability: 1 | 2 | 3;
+}
+
+type Kind = "volume" | "pct" | "share" | "centered";
+function kindOf(def: ScoreMetricDef): { kind: Kind; k: number | null; production: boolean } {
+  const c = RATING_METRICS[def.key];
+  if (c) return { kind: c.kind, k: c.k ?? null, production: !!c.production };
+  return { kind: def.isPct ? "pct" : "volume", k: null, production: false };
+}
+
+/** [made, attempts] of a % rating metric (stored as metricas[key] = [value, note, made, attempts]). */
+function sampleOf(metricas: Metricas | null | undefined, key: string): [number, number] | null {
+  const a = metricas?.[key];
+  if (!a || a.length < 4) return null;
+  const made = Number(a[2]);
+  const att = Number(a[3]);
+  return Number.isFinite(made) && Number.isFinite(att) ? [made, att] : null;
+}
+
+/** League mean used by the small-sample adjustment: minute-weighted for per-90, pooled successes / attempts for %. */
+function sampleMean(rows: ScoreRow[], def: ScoreMetricDef): number | null {
+  const { kind, k } = kindOf(def);
+  if (kind === "volume" || kind === "centered") {
+    let s = 0;
+    let w = 0;
+    for (const r of rows) {
+      const v = metricValue(r.metricas, def.key);
+      if (v == null) continue;
+      s += v * minutes(r);
+      w += minutes(r);
+    }
+    return w > 0 ? s / w : null;
+  }
+  if (kind === "pct" && k != null) {
+    let made = 0;
+    let att = 0;
+    for (const r of rows) {
+      const sm = sampleOf(r.metricas, def.key);
+      if (!sm) continue;
+      made += sm[0];
+      att += sm[1];
+    }
+    return att > 0 ? (100 * made) / att : null;
+  }
+  return null;
+}
+
+/** RATING_SPEC small-sample adjustment of one value toward the league mean (no fixed minimum of minutes). */
+export function adjustForSample(row: ScoreRow, def: ScoreMetricDef, mean: number | null): number | null {
+  const v = metricValue(row.metricas, def.key);
+  if (v == null || mean == null) return v;
+  const { kind, k } = kindOf(def);
+  if (kind === "volume" || kind === "centered") {
+    const m = minutes(row);
+    const k90 = K90_MATCHES * 90;
+    return (v * m + mean * k90) / (m + k90);
+  }
+  if (kind === "pct" && k != null) {
+    const sm = sampleOf(row.metricas, def.key);
+    if (!sm) return v;
+    return (100 * (sm[0] + (k * mean) / 100)) / (sm[1] + k);
+  }
+  return v;
+}
+
+/** RATING_SPEC: production metrics (goals, assists) with a raw 0 → percentile 0. */
+function zeroProduction(def: ScoreMetricDef, value: number | null): boolean {
+  return value === 0 && kindOf(def).production;
+}
+
+/** Weighted OVR (+ bonus, max 100). Missing metrics: the rest is re-scaled if it holds ≥ 60 % of the weight. */
+export function weightedOvr(items: { pct: number | null; weight?: number }[], bonus = 0): number | null {
+  const ws = items.map((x) => (x.weight == null ? 1 : x.weight));
+  const total = ws.reduce((a, b) => a + b, 0);
+  let have = 0;
+  let sum = 0;
+  let n = 0;
+  items.forEach((x, i) => {
+    if (x.pct == null) return;
+    have += ws[i];
+    sum += ws[i] * x.pct;
+    n++;
+  });
+  if (n < MIN_METRICS_FOR_OVR || total <= 0 || have <= 0 || have < MIN_WEIGHT_SHARE * total) return null;
+  return Math.round(Math.min(100, sum / have + bonus) * 10) / 10;
+}
+
+/** Goal bonus (CB, FB, CDM): top 25 % in NP goals /90 AND NP xG /90 → max × (pct goals − 75) / 25. Only adds. */
+export function goalBonus(pctGoals: number | null, pctXg: number | null, max = 3): number {
+  if (pctGoals == null || pctXg == null || pctGoals < BONUS_FROM_PCT || pctXg < BONUS_FROM_PCT) return 0;
+  return Math.round(((max * (pctGoals - BONUS_FROM_PCT)) / (100 - BONUS_FROM_PCT)) * 100) / 100;
 }
 
 /** Sorted distributions of one pool, cached per metric (the recompute scores thousands of rows per pool). */
 export class PoolStats<T extends ScoreRow> {
-  private league = new Map<string, { vals: number[]; ids: Set<string> }>();
+  private league = new Map<string, { vals: number[]; ids: Set<string>; mean: number | null }>();
   private world = new Map<
     string,
-    { raw: number[]; adj: number[]; median: number | null; ids: Set<string>; factor: Record<Provider, number> }
+    { raw: number[]; adj: number[]; median: number | null; ids: Set<string>; factor: Record<Provider, number>; means: Map<string, number | null> }
   >();
 
   private pools: Pools<T>;
@@ -272,19 +398,21 @@ export class PoolStats<T extends ScoreRow> {
     this.coefOf = coefOf;
   }
 
-  leagueDist(key: string) {
-    let d = this.league.get(key);
+  leagueDist(def: ScoreMetricDef | string) {
+    const d0 = typeof def === "string" ? { key: def } : def;
+    let d = this.league.get(d0.key);
     if (!d) {
+      const mean = sampleMean(this.pools.league, d0);
       const ids = new Set<string>();
       const vals: number[] = [];
       for (const r of this.pools.league) {
-        const v = metricValue(r.metricas, key);
+        const v = adjustForSample(r, d0, mean);
         if (v == null) continue;
         vals.push(v);
         ids.add(r.player_id);
       }
-      d = { vals: vals.sort((a, b) => a - b), ids };
-      this.league.set(key, d);
+      d = { vals: vals.sort((a, b) => a - b), ids, mean };
+      this.league.set(d0.key, d);
     }
     return d;
   }
@@ -292,69 +420,102 @@ export class PoolStats<T extends ScoreRow> {
   worldDist(def: ScoreMetricDef) {
     let d = this.world.get(def.key);
     if (!d) {
+      // Each player is first adjusted toward HER league's mean (sample), then put on one provider scale, then weighed
+      // by her league's level
+      const byComp = new Map<string, T[]>();
+      for (const r of this.pools.world) {
+        const arr = byComp.get(r.competition_id);
+        if (arr) arr.push(r);
+        else byComp.set(r.competition_id, [r]);
+      }
+      const means = new Map<string, number | null>();
+      for (const [cid, rs] of Array.from(byComp.entries())) means.set(cid, sampleMean(rs, def));
       const ids = new Set<string>();
       const rows: { v: number; c: number; p: Provider }[] = [];
       for (const r of this.pools.world) {
-        const v = metricValue(r.metricas, def.key);
+        const v = adjustForSample(r, def, means.get(r.competition_id) ?? null);
         if (v == null) continue;
         rows.push({ v, c: this.coefOf(r.competition_id), p: providerOf(r.competition_id) });
         ids.add(r.player_id);
       }
-      // Same scale for every provider first (Wyscout counts some actions very differently), then the league level
       const factor = providerFactors(rows);
       const raw = rows.map((x) => x.v * factor[x.p]).sort((a, b) => a - b);
       const med = median(raw);
-      const adj = rows.map((x) => adjustForWorld(x.v * factor[x.p], x.c, !!def.isPct, med)).sort((a, b) => a - b);
-      d = { raw, adj, median: med, ids, factor };
+      const isCentered = kindOf(def).kind !== "volume";
+      const adj = rows.map((x) => adjustForWorld(x.v * factor[x.p], x.c, isCentered, med)).sort((a, b) => a - b);
+      d = { raw, adj, median: med, ids, factor, means };
       this.world.set(def.key, d);
     }
     return d;
   }
 
-  score(row: T, metrics: ScoreMetricDef[]): RowScore {
+  private scoreMetric(row: T, def: ScoreMetricDef, coef: number): MetricScore {
+    const value = metricValue(row.metricas, def.key);
+    const L = this.leagueDist(def);
+    const W = this.worldDist(def);
+    const lMed = median(L.vals);
+    const wMed = median(W.adj);
+    const base = {
+      key: def.key,
+      weight: def.weight ?? 1,
+      value,
+      leagueTotal: L.vals.length,
+      worldTotal: W.adj.length,
+      leagueMedian: lMed,
+      leagueMedianPct: lMed == null ? 50 : Math.round(exactPercentile(L.vals, lMed, def.invert) ?? 50),
+      worldMedian: wMed,
+      worldMedianPct: wMed == null ? 50 : Math.round(exactPercentile(W.adj, wMed, def.invert) ?? 50),
+    };
+    if (value == null) {
+      return { ...base, adjustedValue: null, worldValue: null, leaguePct: null, worldPct: null, leagueRank: null, worldRank: null };
+    }
+    const adjusted = adjustForSample(row, def, L.mean);
+    const worldMean = W.means.get(row.competition_id) ?? L.mean;
+    const forWorld = adjustForSample(row, def, worldMean) ?? value;
+    const worldValue = adjustForWorld(forWorld * W.factor[providerOf(row.competition_id)], coef, kindOf(def).kind !== "volume", W.median);
+    const inL = L.ids.has(row.player_id);
+    const inW = W.ids.has(row.player_id);
+    const zero = zeroProduction(def, value);
+    const lp = zero ? 0 : exactPercentile(L.vals, adjusted ?? value, def.invert, !inL);
+    const wp = zero ? 0 : exactPercentile(W.adj, worldValue, def.invert, !inW);
+    return {
+      ...base,
+      adjustedValue: adjusted,
+      worldValue,
+      leaguePct: lp == null ? null : Math.round(lp),
+      worldPct: wp == null ? null : Math.round(wp),
+      leagueRank: rankOf(L.vals, adjusted ?? value, def.invert),
+      worldRank: rankOf(W.adj, worldValue, def.invert),
+    };
+  }
+
+  score(row: T, metrics: ScoreMetricDef[], bonus?: { enabled: boolean; max: number }): RowScore {
     const coef = this.coefOf(row.competition_id);
-    const out: MetricScore[] = metrics.map((def) => {
-      const value = metricValue(row.metricas, def.key);
-      const L = this.leagueDist(def.key);
-      const W = this.worldDist(def);
-      const lMed = median(L.vals);
-      const wMed = median(W.adj);
-      const base = {
-        key: def.key,
-        value,
-        leagueTotal: L.vals.length,
-        worldTotal: W.adj.length,
-        leagueMedian: lMed,
-        leagueMedianPct: lMed == null ? 50 : Math.round(exactPercentile(L.vals, lMed, def.invert) ?? 50),
-        worldMedian: wMed,
-        worldMedianPct: wMed == null ? 50 : Math.round(exactPercentile(W.adj, wMed, def.invert) ?? 50),
-      };
-      if (value == null) {
-        return { ...base, worldValue: null, leaguePct: null, worldPct: null, leagueRank: null, worldRank: null };
-      }
-      const worldValue = adjustForWorld(value * W.factor[providerOf(row.competition_id)], coef, !!def.isPct, W.median);
-      const inL = L.ids.has(row.player_id);
-      const inW = W.ids.has(row.player_id);
-      const lp = exactPercentile(L.vals, value, def.invert, !inL);
-      const wp = exactPercentile(W.adj, worldValue, def.invert, !inW);
-      return {
-        ...base,
-        worldValue,
-        leaguePct: lp == null ? null : Math.round(lp),
-        worldPct: wp == null ? null : Math.round(wp),
-        leagueRank: rankOf(L.vals, value, def.invert),
-        worldRank: rankOf(W.adj, worldValue, def.invert),
-      };
-    });
-    return { metrics: out, ovrLeague: ovrOf(out.map((m) => m.leaguePct)), ovrWorld: ovrOf(out.map((m) => m.worldPct)) };
+    const out = metrics.map((def) => this.scoreMetric(row, def, coef));
+    let bonusLeague = 0;
+    let bonusWorld = 0;
+    if (bonus?.enabled) {
+      const g = this.scoreMetric(row, { key: BONUS_KEYS.goals }, coef);
+      const x = this.scoreMetric(row, { key: BONUS_KEYS.xg }, coef);
+      bonusLeague = goalBonus(g.leaguePct, x.leaguePct, bonus.max);
+      bonusWorld = goalBonus(g.worldPct, x.worldPct, bonus.max);
+    }
+    const rel = reliabilityOf(row.minutes_played);
+    return {
+      metrics: out,
+      ovrLeague: weightedOvr(out.map((m) => ({ pct: m.leaguePct, weight: m.weight })), bonusLeague),
+      ovrWorld: weightedOvr(out.map((m) => ({ pct: m.worldPct, weight: m.weight })), bonusWorld),
+      bonusLeague,
+      bonusWorld,
+      lowSample: rel.lowSample,
+      reliability: rel.dots,
+    };
   }
 }
 
 /** OVR = mean of the (rounded) percentiles shown in Positional Stats; fewer than 3 metrics → null. */
 export function ovrOf(pcts: (number | null)[]): number | null {
-  const v = pcts.filter((p): p is number => p != null);
-  if (v.length < MIN_METRICS_FOR_OVR) return null;
-  return Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10;
+  return weightedOvr(pcts.map((pct) => ({ pct })));
 }
 
 // ───────────────────────────── Recompute (every row of the database) ─────────────────────────────
@@ -375,11 +536,12 @@ export interface ScoreUpdate {
 
 /**
  * League and World scores of every row, exactly as the profile computes them (src/app/api/players/[id]/radar):
- * pools = same season name in every competition; template = her primary position (else her position group).
+ * pools = same season name in every competition; template = her primary position (else her position group), with
+ * the rating weights of that position (RATING_SPEC). Every row with minutes gets a score (Low sample < 450′).
  */
 export function computeScores(
   rows: RecomputeRow[],
-  configFor: (position: string | null | undefined, grupo: string | null | undefined) => { grupo: string; metrics: ScoreMetricDef[] },
+  configFor: (position: string | null | undefined, grupo: string | null | undefined) => ScoreConfig,
   coefOf: (competitionId: string) => number
 ): ScoreUpdate[] {
   const bySeason = new Map<string, RecomputeRow[]>();
@@ -393,6 +555,7 @@ export function computeScores(
   for (const seasonRows of Array.from(bySeason.values())) {
     const copies = seasonRows.map((r) => ({ ...r }));
     addTeamShare(copies);
+    addRatingMetrics(copies);
     const cache = new Map<string, PoolStats<RecomputeRow>>();
     for (const r of copies) {
       const cfg = configFor(r.primary_position, r.grupo_demarcacion);
@@ -402,7 +565,7 @@ export function computeScores(
         ps = new PoolStats(choosePools(copies, cfg.grupo, r.competition_id), coefOf);
         cache.set(key, ps);
       }
-      const sc = ps.score(r, cfg.metrics);
+      const sc = ps.score(r, cfg.metrics, cfg.bonus);
       const pct_league: Record<string, number> = {};
       const pct_world: Record<string, number> = {};
       for (const m of sc.metrics) {

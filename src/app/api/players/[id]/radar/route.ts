@@ -6,7 +6,7 @@ import { positionalConfigFor } from "@/lib/positionalStatsConfig";
 import { computeRatingTrend } from "@/lib/ratingTrend";
 import { getPositionBadge } from "@/lib/positions";
 import { isDomesticRow, ratingRow } from "@/lib/internationalCompetitions";
-import { PoolStats, ScoreRow, addTeamShare, choosePools, coefFor, broaderGroups, exactPercentile as exactPct } from "@/lib/positionalScoring";
+import { PoolStats, ScoreRow, addTeamShare, addRatingMetrics, choosePools, coefFor, broaderGroups, exactPercentile as exactPct } from "@/lib/positionalScoring";
 
 /**
  * Positional Stats (Block 3), Similar Players (Block 4), and Positional Radar (Block 5)
@@ -140,13 +140,14 @@ async function loadTeamRows(db: any, seasonIds: string[]): Promise<ScoreRow[]> {
         for (let from = 0; ; from += PAGE) {
           const { data, error } = await db
             .from("player_season_stats")
-            .select("id, player_id, competition_id, season_id, team_id, minutes_played, g:radar_data->metricas->of_goles_p90")
+            .select("id, player_id, competition_id, season_id, team_id, minutes_played, g:radar_data->metricas->of_goles_p90, x:radar_data->metricas->of_xG_p90")
             .in("season_id", sIds)
             .not("team_id", "is", null)
             .order("id")
             .range(from, from + PAGE - 1);
           if (error) throw new Error(error.message);
-          for (const r of data || []) rows.push({ ...r, metricas: r.g ? { of_goles_p90: r.g } : null });
+          for (const r of data || [])
+            rows.push({ ...r, metricas: r.g || r.x ? { ...(r.g ? { of_goles_p90: r.g } : {}), ...(r.x ? { of_xG_p90: r.x } : {}) } : null });
           if (!data || data.length < PAGE) break;
         }
         return rows;
@@ -256,11 +257,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       ({ ...mine, grupo_demarcacion: cfg.grupo } as Row);
     if (!all.includes(ownRow)) all.push(ownRow);
     addTeamShare(all, teamRows);
+    addRatingMetrics(all, teamRows); // RATING_SPEC: rt_… metrics (catalogue), share of team xG
 
     const pools = choosePools(all, cfg.grupo, mine.competition_id);
     const poolStats = new PoolStats(pools, coefOf);
     const meRow = ownRow;
-    const scored = poolStats.score(meRow, cfg.metrics);
+    const scored = poolStats.score(meRow, cfg.metrics, cfg.bonus);
     const effectiveMinMinutes = pools.minMinutes;
     const poolWidened = pools.widened;
     const poolLabel = pools.label;
@@ -294,6 +296,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       return {
         ...st,
         value: sc.value,
+        adjustedValue: sc.adjustedValue, // after the small-sample adjustment (what is ranked)
         worldValue: sc.worldValue,
         playerMinutes: Number(meRow.minutes_played) || 0,
         leagueRank: sc.leagueRank,
@@ -442,6 +445,11 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       competition: { id: mine.competition_id, name: mine.competitions?.name || null, coef: myCoef },
       ovrLeague: scored.ovrLeague,
       ovrWorld: scored.ovrWorld,
+      // RATING_SPEC: goal bonus (CB, FB, CDM), Low sample tag and reliability dots (●○○ / ●●○ / ●●●)
+      bonusLeague: scored.bonusLeague,
+      bonusWorld: scored.bonusWorld,
+      lowSample: scored.lowSample,
+      reliability: scored.reliability,
       minMinutes: effectiveMinMinutes,
       poolWidened,
       poolLabel,

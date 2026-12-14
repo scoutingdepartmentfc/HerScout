@@ -13,12 +13,14 @@ import {
   type RecomputeRow,
 } from "../../src/lib/positionalScoring.ts";
 
-test("§1A.1 percentile: best 100, last 0, ties share the higher value", () => {
+test("RATING_SPEC percentile: best 100, last 0, ties get the mid-rank", () => {
   const vals = [0.1, 0.2, 0.32, 0.32, 0.6, 1.49];
   assert.equal(exactPercentile(vals, 1.49), 100);
   assert.equal(exactPercentile(vals, 0.1), 0);
-  assert.equal(exactPercentile(vals, 0.32), 60); // rank 3 of 6 → 100·3/5
+  assert.equal(exactPercentile(vals, 0.32), 50); // ranks 3 and 4 of 6 → 3.5 → 100·2.5/5
   assert.equal(exactPercentile(vals, 0.6), 80);
+  // many players at 0: none of them comes out high
+  assert.equal(exactPercentile([0, 0, 0, 0, 0, 0, 0, 0, 1, 2], 0), (100 * (10 - 6.5)) / 9); // ranks 3–10 → 6.5
 });
 
 test("percentile of inverted metrics and of a player outside the pool", () => {
@@ -102,17 +104,17 @@ test("§1B league coefficient: level default L1–L5, an explicit strength_coef 
   assert.equal(coefFor(null), 0.7);
 });
 
-test("outfield positions score 10 metrics with G+A /90 and team G+A share; goalkeepers 8", async () => {
+test("RATING_SPEC: every position scores 8 catalogue metrics whose weights add up to 100; bonus in CB, FB, CDM", async () => {
   const { POSITIONAL_CONFIGS } = await import("../../src/lib/positionalStatsConfig.ts");
+  const { isRatingKey } = await import("../../src/lib/ratingCatalogue.ts");
   for (const [id, cfg] of Object.entries(POSITIONAL_CONFIGS)) {
     const keys = cfg.metrics.map((x) => x.key);
-    assert.equal(new Set(keys).size, keys.length, `${id}: repeated metric`);
-    if (id === "GK") {
-      assert.equal(keys.length, 8);
-      continue;
-    }
-    assert.equal(keys.length, 10, id);
-    assert.ok(keys.includes("of_ga_p90") && keys.includes("of_participacion_gol_pct"), id);
+    assert.equal(keys.length, 8, id);
+    assert.equal(new Set(keys).size, 8, `${id}: repeated metric`);
+    assert.ok(keys.every(isRatingKey), id);
+    assert.equal(cfg.metrics.reduce((a, m) => a + (m.weight ?? 0), 0), 100, id);
+    assert.equal(!!cfg.bonus?.enabled, ["CB", "FB", "DMF"].includes(id), id);
+    assert.ok(!keys.includes("of_ga_p90"), `${id}: G+A does not score`);
   }
 });
 

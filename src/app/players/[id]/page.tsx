@@ -58,6 +58,7 @@ interface PositionalApiResponse {
   ovrLeague?: number | null;
   ovrWorld?: number | null;
   customWeights?: boolean;
+  tags?: { id: string; label: string; detail: string }[];
   bonusLeague?: number;
   bonusWorld?: number;
   lowSample?: boolean;
@@ -602,6 +603,7 @@ export default function PlayerProfilePage() {
           lowSample={!posLoading && !!posData?.lowSample}
           scoreBonus={posLoading ? null : posData?.bonusLeague || null}
           customWeights={!!posData?.customWeights}
+          ratingTags={posLoading ? [] : posData?.tags || []}
           matchesCount={headerAgg.matches || null}
           minutesCount={headerAgg.minutes || null}
           goalsCount={headerAgg.goals}

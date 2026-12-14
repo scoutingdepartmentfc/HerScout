@@ -1,5 +1,6 @@
 import type { LabPlayer } from "./labData";
 import { nextWindowStart, passesAsked, standOutFilter } from "./askKeywords";
+import { ABOVE_TEAM_GAP, aboveTeamGap, teamMeans } from "@/lib/ratingTags";
 
 export { nextWindowStart };
 
@@ -49,6 +50,8 @@ export interface Question {
   /** contract ends within N months */
   contractMonths?: number;
   maxValue?: number;
+  /** RATING_SPEC "Above her team": League score at least N points over her team's average (≥ 450′ players) */
+  aboveTeam?: number;
 }
 
 export interface Shortcut {
@@ -67,7 +70,21 @@ export const DEFAULT_SHORTCUTS: { id: string; name: string; icon: string; questi
   { id: "hidden_gems", name: "Hidden gems", icon: "gem", question: { clubTiers: ["T4", "T5", "T6", "T7"], metric: "@ovr", likeTier: "T1", minMinutes: 900 } },
   { id: "free_window", name: "Free next window", icon: "calendar", question: { freeNextWindow: true, metric: "@ovr", minMinutes: 900 } },
   { id: "long_range", name: "Long-range", icon: "target", question: { metric: "of_disparos_fuera_area_p90", topPct: 10, minMinutes: 900 } },
+  { id: "overperformers", name: "Overperformers", icon: "trending-up", question: { metric: "@ovr", aboveTeam: ABOVE_TEAM_GAP, minMinutes: 450 } },
 ];
+
+/** Gap of each player to her team's average League score (same team and competition, ≥ 450′). */
+export function aboveTeamGaps(data: LabPlayer[]): Map<string, number> {
+  const key = (p: LabPlayer) => (p.teamId ? `${p.teamId}|${p.compId}` : null);
+  const means = teamMeans(data.map((p) => ({ playerId: p.id, teamId: key(p), score: p.ovrLeague, minutes: p.minutes })));
+  const out = new Map<string, number>();
+  for (const p of data) {
+    const k = key(p);
+    const g = k ? aboveTeamGap(p.ovrLeague, p.minutes, means.get(k)) : null;
+    if (g != null) out.set(p.id, g);
+  }
+  return out;
+}
 
 export function freeNextWindow(p: LabPlayer, now = new Date()): boolean {
   if (!p.contractUntil) return false;
@@ -107,6 +124,8 @@ export function answer(q: Question, data: LabPlayer[], pcts: Map<string, Record<
     return p.v[k] != null;
   });
   if (q.standsOut?.length) base = base.filter(standOutFilter(q.standsOut, data, q.minMinutes ?? 450));
+  const gaps = q.aboveTeam != null ? aboveTeamGaps(data) : null;
+  if (gaps) base = base.filter((p) => (gaps.get(p.id) ?? -99) >= q.aboveTeam!);
   const scope = base.length;
 
   if (q.likeTier) {
@@ -134,8 +153,9 @@ export function answer(q: Question, data: LabPlayer[], pcts: Map<string, Record<
     } else base = base.filter((p) => (pcts.get(p.id)?.[k] ?? 0) >= 100 - q.topPct!);
   }
 
-  const players =
-    q.rise != null
+  const players = gaps
+    ? base.sort((a, b) => (gaps.get(b.id) ?? 0) - (gaps.get(a.id) ?? 0))
+    : q.rise != null
       ? base.sort((a, b) => (rise.get(b.id) ?? 0) - (rise.get(a.id) ?? 0))
       : base.sort((a, b) => (pcts.get(b.id)?.[k] ?? -1) - (pcts.get(a.id)?.[k] ?? -1) || (b.ovr ?? 0) - (a.ovr ?? 0));
   return { players, scope };

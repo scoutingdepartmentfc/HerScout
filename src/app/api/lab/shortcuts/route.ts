@@ -38,6 +38,16 @@ export async function GET(req: NextRequest) {
   const r = await own(db, orgOf(req));
   if (r.error) return NextResponse.json({ shortcuts: defaults, builtin: true, pendingMigration: isMissingTable(r.error) });
   if (!r.rows!.length) return NextResponse.json({ shortcuts: defaults, builtin: true });
+  // Built-in shortcuts added after the organisation copied the defaults (RATING_SPEC "Overperformers") join once
+  const have = new Set(r.rows!.map((x: any) => x.question_json?.builtin).filter(Boolean));
+  const missing = DEFAULT_SHORTCUTS.filter((s) => s.id === "overperformers" && !have.has(s.id));
+  if (missing.length) {
+    const { data: added } = await db
+      .from("insight_shortcuts")
+      .insert(missing.map((s, i) => ({ organization_id: orgOf(req), owner_scout_id: scoutOf(req), name: s.name, icon: s.icon, question_json: { ...s.question, builtin: s.id }, sort_order: r.rows!.length + i })))
+      .select();
+    if (added?.length) r.rows!.push(...added);
+  }
   return NextResponse.json({ shortcuts: r.rows!.map(shape) });
 }
 

@@ -8,6 +8,7 @@ import { hubScope } from "@/lib/hub/server";
 import { getPrefs } from "@/lib/hub/prefs";
 import { computeRatingTrend } from "@/lib/ratingTrend";
 import { getPositionBadge } from "@/lib/positions";
+import { ABOVE_TEAM_GAP, TAG_MIN_MINUTES, aboveTeamGap, clinicalInPool, previousSeasonName, teamMeans } from "@/lib/ratingTags";
 import { isDomesticRow, ratingRow } from "@/lib/internationalCompetitions";
 import { PoolStats, ScoreRow, addTeamShare, addRatingMetrics, choosePools, coefFor, broaderGroups, exactPercentile as exactPct } from "@/lib/positionalScoring";
 
@@ -188,6 +189,54 @@ function percentileSimilarity(a: (number | null)[], b: (number | null)[]): numbe
   return Math.max(0, 100 - Math.sqrt(sq / n));
 }
 
+/**
+ * RATING_SPEC tags (never change the score). "Above her team": stored League score − mean of her team (≥ 450′, same
+ * competition and season) ≥ +12. "Clinical finisher": (goals − xG) per shot positive and top 20 % of her position in
+ * her league, this season and the previous one.
+ */
+async function loadTags(db: any, mine: any, allOwn: any[], grupo: string) {
+  const tags: { id: string; label: string; detail: string }[] = [];
+  const finishPool = async (row: any, g: string) => {
+    const { data } = await db
+      .from("player_season_stats")
+      .select("player_id, minutes_played, g:radar_data->metricas->of_goles_p90, x:radar_data->metricas->of_xG_p90, s:radar_data->metricas->of_tiros_p90")
+      .eq("competition_id", row.competition_id)
+      .eq("season_id", row.season_id)
+      .eq("grupo_demarcacion", g)
+      .gte("minutes_played", TAG_MIN_MINUTES)
+      .limit(2000);
+    return clinicalInPool(
+      (data || []).map((r: any) => ({ playerId: r.player_id, minutes: Number(r.minutes_played) || 0, metricas: { of_goles_p90: r.g, of_xG_p90: r.x, of_tiros_p90: r.s } }))
+    );
+  };
+  const prevName = previousSeasonName(mine.seasons?.name);
+  const prevRows = prevName ? allOwn.filter((r) => r.seasons?.name === prevName) : [];
+  const prev = prevRows.length ? ratingRow(prevRows) : null;
+
+  const [team, nowClinical, prevClinical] = await Promise.all([
+    mine.team_id
+      ? db
+          .from("player_season_stats")
+          .select("player_id, team_id, ovr_league, minutes_played")
+          .eq("team_id", mine.team_id)
+          .eq("competition_id", mine.competition_id)
+          .eq("season_id", mine.season_id)
+          .gte("minutes_played", TAG_MIN_MINUTES)
+          .then((r: any) => r.data || [])
+      : Promise.resolve([]),
+    Number(mine.minutes_played) >= TAG_MIN_MINUTES ? finishPool(mine, grupo) : Promise.resolve(new Set<string>()),
+    prev && Number(prev.minutes_played) >= TAG_MIN_MINUTES ? finishPool(prev, prev.grupo_demarcacion || grupo) : Promise.resolve(new Set<string>()),
+  ]);
+
+  const means = teamMeans(team.map((r: any) => ({ playerId: r.player_id, teamId: r.team_id, score: r.ovr_league, minutes: Number(r.minutes_played) || 0 })));
+  const gap = aboveTeamGap(mine.ovr_league, Number(mine.minutes_played) || 0, means.get(mine.team_id));
+  if (gap != null && gap >= ABOVE_TEAM_GAP)
+    tags.push({ id: "above_team", label: "Above her team", detail: `+${Math.round(gap)} over her team's average score (${Math.round(means.get(mine.team_id)!.mean)})` });
+  if (nowClinical.has(mine.player_id) && prevClinical.has(mine.player_id))
+    tags.push({ id: "clinical", label: "Clinical finisher", detail: `Goals − xG per shot in the top 20 % of her position in ${prevName} and ${mine.seasons?.name}` });
+  return { tags, aboveTeamGap: gap };
+}
+
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const db = supabaseAdmin as any;
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
@@ -199,7 +248,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const { data: own, error: ownErr } = await db
       .from("player_season_stats")
       .select(
-        "player_id, competition_id, season_id, minutes_played, grupo_demarcacion, metricas:radar_data->metricas, seasons ( name, start_date ), competitions ( name, country ), players ( name, match_name, photo_url, fotmob_photo_url ), teams ( name, badge_url )"
+        "player_id, competition_id, season_id, team_id, ovr_league, minutes_played, grupo_demarcacion, metricas:radar_data->metricas, seasons ( name, start_date ), competitions ( name, country ), players ( name, match_name, photo_url, fotmob_photo_url ), teams ( name, badge_url )"
       )
       .eq("player_id", playerId)
       .not("radar_data", "is", null);
@@ -259,10 +308,11 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }
 
     // 3. Pools of this season (v3.9 §1: ≥ 450′, widened to the position group if < 20 in her league)
-    const [compCoefMap, loaded, teamRows] = await Promise.all([
+    const [compCoefMap, loaded, teamRows, tagInfo] = await Promise.all([
       loadCompCoef(db),
       loadPool(db, seasonIds, broaderGroups(cfg.grupo).groups),
       loadTeamRows(db, seasonIds),
+      loadTags(db, mine, allOwn, cfg.grupo).catch(() => ({ tags: [], aboveTeamGap: null })),
     ]);
     const coefOf = (id: string) => compCoefMap.get(id) ?? coefFor(null);
     const myCoef = coefOf(mine.competition_id);
@@ -462,6 +512,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       ovrWorld: scored.ovrWorld,
       // RATING_SPEC: goal bonus (CB, FB, CDM), Low sample tag and reliability dots (●○○ / ●●○ / ●●●)
       customWeights,
+      tags: tagInfo.tags,
+      aboveTeamGap: tagInfo.aboveTeamGap,
       weightsVersion: official.version,
       bonusLeague: scored.bonusLeague,
       bonusWorld: scored.bonusWorld,

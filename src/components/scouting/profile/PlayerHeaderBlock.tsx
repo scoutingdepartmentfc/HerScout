@@ -39,6 +39,8 @@ interface PlayerHeaderBlockProps {
   lowSample?: boolean;
   scoreBonus?: number | null;
   customWeights?: boolean;
+  /** RATING_SPEC tags: "Above her team", "Clinical finisher" (they never change the score) */
+  ratingTags?: { id: string; label: string; detail: string }[];
   matchesCount: number | null;
   minutesCount: number | null;
   goalsCount: number;
@@ -107,6 +109,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   lowSample = false,
   scoreBonus = null,
   customWeights = false,
+  ratingTags = [],
   matchesCount,
   minutesCount,
   goalsCount,
@@ -165,6 +168,21 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   const contractShort = player.contractUntil
     ? new Date(player.contractUntil).toLocaleDateString("en-GB", { month: "2-digit", year: "numeric" })
     : "—";
+
+  const tagChips = (
+    <div className="flex flex-wrap gap-1">
+      {ratingTags.map((t) => (
+        <span
+          key={t.id}
+          title={t.detail}
+          className="font-mono text-[10px] uppercase tracking-[0.06em] border border-[var(--paper)] text-[var(--text)] px-1.5 py-px"
+        >
+          {t.id === "above_team" ? "▲ " : "◎ "}
+          {t.label}
+        </span>
+      ))}
+    </div>
+  );
 
   return (
     <div className="hero -mx-3 md:-mx-10 px-4 md:px-10 py-6 flex flex-wrap items-center justify-between gap-6 border-b border-[#3A3A38]">
@@ -340,6 +358,8 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
                 );
               })}
             </div>
+            {/* RATING_SPEC: tags join her player type (they never change the score) */}
+            {ratingTags.length > 0 && <div className="mt-2">{tagChips}</div>}
           </div>
         )}
 
@@ -374,6 +394,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
               {customWeights && <span className="bg-[var(--paper)] text-[var(--ink)] px-1">Custom weights</span>}
             </div>
           )}
+          {ratingTags.length > 0 && shownProfiles.length === 0 && tagChips}
         </div>
 
         {/* Actions */}

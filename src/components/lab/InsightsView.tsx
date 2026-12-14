@@ -11,7 +11,7 @@ import { scoreColor } from "@/lib/scorePalette";
 import { useScopedFetch } from "@/lib/useScopedFetch";
 import { Segmented, mono } from "./controls";
 import { LabPlayer, fmtMetric, groupCode, metricOf, percentiles, useLabData } from "./labData";
-import { Question, Shortcut, answer, answerable } from "./insightsQuestions";
+import { Question, Shortcut, aboveTeamGaps, answer, answerable } from "./insightsQuestions";
 import { useLab } from "./labState";
 import { AskQuestion } from "./AskQuestion";
 import { STANDS_OUT_KEYS } from "./askKeywords";
@@ -45,6 +45,7 @@ export function describe(q: Question): string {
   if (q.topPct != null) parts.push(`in the top ${q.topPct}% for ${metricOf(q.metric).short}${q.peers === "age" ? " for their age" : ""}`);
   if (q.rise != null) parts.push(`whose rating rose ≥ ${q.rise} in 6 months`);
   if (q.freeNextWindow) parts.push("whose contract ends before her league's next main window");
+  if (q.aboveTeam != null) parts.push(`scoring ${q.aboveTeam}+ over their team's average`);
   if (q.minMinutes) parts.push(`with ${q.minMinutes}'+`);
   return parts.join(" ");
 }
@@ -92,6 +93,8 @@ export function InsightsView() {
   }, [shortcuts, data, pcts, riseMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = custom ? { id: "custom", name: "Your question", icon: "sparkles", question: custom } : visible.find((s) => s.id === active) || visible[0];
+  // RATING_SPEC "Overperformers": gap to her team's average score, shown on the cards
+  const gapMap = useMemo(() => (current?.question.aboveTeam != null ? aboveTeamGaps(data) : null), [current, data]);
   const result = useMemo(() => (current ? answer(current.question, data, pcts, riseMap) : null), [current, data, pcts, riseMap]); // eslint-disable-line react-hooks/exhaustive-deps
   const players = result?.players || [];
 
@@ -264,7 +267,7 @@ export function InsightsView() {
               ) : mode === "cards" ? (
                 <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
                   {players.slice(0, all ? 60 : 6).map((p) => (
-                    <PlayerCard key={p.id} p={p} selected={tray.includes(p.id)} onToggle={() => toggleTray(p.id)} extra={current?.question.rise != null ? `+${(riseMap.get(p.id) ?? 0).toFixed(2)} rating` : undefined} />
+                    <PlayerCard key={p.id} p={p} selected={tray.includes(p.id)} onToggle={() => toggleTray(p.id)} extra={current?.question.rise != null ? `+${(riseMap.get(p.id) ?? 0).toFixed(2)} rating` : gapMap ? `+${Math.round(gapMap.get(p.id) ?? 0)} over her team` : undefined} />
                   ))}
                 </div>
               ) : mode === "table" ? (

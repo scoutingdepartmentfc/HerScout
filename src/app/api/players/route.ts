@@ -69,6 +69,7 @@ type BaseData = {
     logoUrl: string | null;
     optaCompetitionId: string | null;
   }[];
+  incomplete?: boolean;
 };
 
 const RECENT_CLUB_MONTHS = 3;
@@ -240,23 +241,43 @@ async function loadBaseData(db: any): Promise<BaseData> {
       fm_team_name, fm_team_badge_url, current_league_name, current_league_logo_url, sd_league_code,
       teams:current_team_id ( id, name, badge_url, league_name, league_logo_url ),
       player_ea_ratings ( pace, physicality )`;
+    let playersIncomplete = false;
     const fetchAllPlayers = async () => {
       try {
         const { count, error: cErr } = await db.from("players").select("id", { count: "exact", head: true }).or(CON_FICHA);
         if (cErr) throw cErr;
         const offs: number[] = [];
         for (let from = 0; from < (count || 0); from += PAGE) offs.push(from);
-        const res = await Promise.all(
-          offs.map((from) => db.from("players").select(PLAYER_FIELDS).or(CON_FICHA).order("id").range(from, from + PAGE - 1))
-        );
+
+        const fetchPage = async (from: number) => {
+          let lastErr: any = null;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const { data, error } = await db
+              .from("players")
+              .select(PLAYER_FIELDS)
+              .or(CON_FICHA)
+              .order("id")
+              .range(from, from + PAGE - 1);
+            if (!error) return data || [];
+            lastErr = error;
+            await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+          }
+          throw lastErr;
+        };
+
+        // Run in batches of 4 to avoid saturating Postgres connections and hitting statement timeout
         const out: any[] = [];
-        for (const r of res as any[]) {
-          if (r.error) throw r.error;
-          if (r.data) out.push(...r.data);
+        for (let i = 0; i < offs.length; i += 4) {
+          const pages = await Promise.all(offs.slice(i, i + 4).map(fetchPage));
+          for (const p of pages) out.push(...p);
+        }
+        if ((count || 0) > 0 && out.length < (count || 0) * 0.9) {
+          playersIncomplete = true;
         }
         return out;
       } catch (e) {
         console.warn("[FETCH_ALL_PLAYERS] Fallback limited:", e);
+        playersIncomplete = true;
         const { data } = await db.from("players").select(PLAYER_FIELDS).or(CON_FICHA).limit(5000);
         return data || [];
       }
@@ -329,8 +350,8 @@ async function loadBaseData(db: any): Promise<BaseData> {
         optaCompetitionId: l.opta_competition_id || null,
       }));
 
-    const data: BaseData = { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, levelBySdCode, levelByLeagueName, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues };
-    baseCache = { timestamp: Date.now(), readStartedAt, data };
+    const data: BaseData = { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, levelBySdCode, levelByLeagueName, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues, incomplete: playersIncomplete };
+    if (!playersIncomplete) baseCache = { timestamp: Date.now(), readStartedAt, data };
     processedCache.clear();
     return data;
   })();
@@ -756,8 +777,10 @@ async function buildAndStore(db: any, season: string): Promise<ProcessedSeason> 
   const base = await loadBaseData(db);
   const builtFrom = baseCache?.readStartedAt ?? Date.now();
   const value = processSeason(base, season);
-  processedCache.set(season, { timestamp: Date.now(), value });
-  await writePlayersSnapshot(season, value, builtFrom);
+  if (!base.incomplete) {
+    processedCache.set(season, { timestamp: Date.now(), value });
+    await writePlayersSnapshot(season, value, builtFrom);
+  }
   return value;
 }
 

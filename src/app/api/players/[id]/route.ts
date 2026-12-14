@@ -258,10 +258,18 @@ export async function GET(
         passesTotal: number;
         ratingSum: number;
         ratingCount: number;
+        teamId: string | null;
+        team: { id: string; name: string; badge_url: string | null } | null;
       }
     >();
     for (const r of matchStats.data || []) {
       const k = coverageKey(r.competition_id, r.season_id);
+      const rowTeam =
+        r.matches?.home_team_id === r.team_id
+          ? r.matches?.home_team
+          : r.matches?.away_team_id === r.team_id
+            ? r.matches?.away_team
+            : null;
       const c = coverage.get(k) || {
         matches: 0,
         starts: 0,
@@ -276,7 +284,13 @@ export async function GET(
         passesTotal: 0,
         ratingSum: 0,
         ratingCount: 0,
+        teamId: r.team_id || null,
+        team: rowTeam ? { id: rowTeam.id, name: rowTeam.name, badge_url: rowTeam.badge_url || null } : null,
       };
+      if (!c.team && rowTeam) {
+        c.teamId = r.team_id || rowTeam.id || null;
+        c.team = { id: rowTeam.id, name: rowTeam.name, badge_url: rowTeam.badge_url || null };
+      }
       c.matches += 1;
       if (r.is_starter) c.starts += 1;
       c.minutes += Number(r.minutes_played) || 0;
@@ -353,6 +367,8 @@ export async function GET(
           id: k,
           competition_id: competitionId,
           season_id: seasonId,
+          team_id: c.teamId,
+          teams: c.team,
           seasons: si ? { name: si.name, start_date: si.start_date, end_date: si.end_date, is_active: si.is_active } : null,
           competitions: si?.competitions || null,
           matches_played: c.matches,

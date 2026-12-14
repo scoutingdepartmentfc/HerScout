@@ -182,6 +182,15 @@ const PITCH: Record<string, [number, number]> = {
   GK: [50, 88],
 };
 
+/** Abbreviate multi-word names on the TotW pitch (2+ words → "A. Surname" / "A. B. Surname"). */
+function shortPitchName(name: string): string {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return parts[0] || "";
+  const last = parts[parts.length - 1];
+  const initials = parts.slice(0, -1).map((w) => (w.endsWith(".") ? w : `${w[0]}.`));
+  return `${initials.join(" ")} ${last}`;
+}
+
 export function TotwTile() {
   const { data, loading, error } = useTileData<any>("totw");
   const xi = data?.players || [];
@@ -196,17 +205,69 @@ export function TotwTile() {
     >
       <TileBody loading={loading} error={error} empty={xi.length >= 7 ? null : "No matchday played in the last 3 weeks"}>
         <div className={s.pitch}>
+          <svg
+            viewBox="0 0 400 300"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <defs>
+              <pattern id="totw-net" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <path d="M 0 0 L 0 6 M 0 0 L 6 0" stroke="rgba(255,255,255,0.22)" strokeWidth="0.7" />
+              </pattern>
+            </defs>
+
+            {/* Touchlines & goal lines */}
+            <rect x="12" y="14" width="376" height="272" fill="none" stroke="rgba(255,255,255,0.24)" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+
+            {/* Halfway line, center circle & spot */}
+            <line x1="12" y1="150" x2="388" y2="150" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+            <circle cx="200" cy="150" r="34" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+            <circle cx="200" cy="150" r="2.2" fill="rgba(255,255,255,0.35)" />
+
+            {/* Top penalty area, 6-yard box, penalty spot & arc */}
+            <rect x="108" y="14" width="184" height="52" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+            <rect x="154" y="14" width="92" height="20" fill="none" stroke="rgba(255,255,255,0.20)" strokeWidth="1.1" vectorEffect="non-scaling-stroke" />
+            <circle cx="200" cy="48" r="1.8" fill="rgba(255,255,255,0.32)" />
+            <path d="M 168 66 A 36 36 0 0 0 232 66" fill="none" stroke="rgba(255,255,255,0.20)" strokeWidth="1.1" vectorEffect="non-scaling-stroke" />
+
+            {/* Bottom penalty area, 6-yard box, penalty spot & arc */}
+            <rect x="108" y="234" width="184" height="52" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+            <rect x="154" y="266" width="92" height="20" fill="none" stroke="rgba(255,255,255,0.20)" strokeWidth="1.1" vectorEffect="non-scaling-stroke" />
+            <circle cx="200" cy="252" r="1.8" fill="rgba(255,255,255,0.32)" />
+            <path d="M 168 234 A 36 36 0 0 1 232 234" fill="none" stroke="rgba(255,255,255,0.20)" strokeWidth="1.1" vectorEffect="non-scaling-stroke" />
+
+            {/* Corner arcs */}
+            <path d="M 12 22 A 8 8 0 0 0 20 14" fill="none" stroke="rgba(255,255,255,0.20)" strokeWidth="1.1" vectorEffect="non-scaling-stroke" />
+            <path d="M 380 14 A 8 8 0 0 0 388 22" fill="none" stroke="rgba(255,255,255,0.20)" strokeWidth="1.1" vectorEffect="non-scaling-stroke" />
+            <path d="M 12 278 A 8 8 0 0 1 20 286" fill="none" stroke="rgba(255,255,255,0.20)" strokeWidth="1.1" vectorEffect="non-scaling-stroke" />
+            <path d="M 380 286 A 8 8 0 0 1 388 278" fill="none" stroke="rgba(255,255,255,0.20)" strokeWidth="1.1" vectorEffect="non-scaling-stroke" />
+
+            {/* Top goal with net */}
+            <polygon points="172,14 176,3 224,3 228,14" fill="rgba(0,0,0,0.45)" />
+            <polygon points="172,14 176,3 224,3 228,14" fill="url(#totw-net)" stroke="rgba(255,255,255,0.32)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+            <line x1="172" y1="14" x2="176" y2="3" stroke="rgba(255,255,255,0.45)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+            <line x1="228" y1="14" x2="224" y2="3" stroke="rgba(255,255,255,0.45)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+            <line x1="172" y1="14" x2="228" y2="14" stroke="rgba(255,255,255,0.55)" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
+
+            {/* Bottom goal with net */}
+            <polygon points="172,286 176,297 224,297 228,286" fill="rgba(0,0,0,0.45)" />
+            <polygon points="172,286 176,297 224,297 228,286" fill="url(#totw-net)" stroke="rgba(255,255,255,0.32)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+            <line x1="172" y1="286" x2="176" y2="297" stroke="rgba(255,255,255,0.45)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+            <line x1="228" y1="286" x2="224" y2="297" stroke="rgba(255,255,255,0.45)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+            <line x1="172" y1="286" x2="228" y2="286" stroke="rgba(255,255,255,0.55)" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
+          </svg>
           {xi.map((p: any) => {
             const [x, y] = PITCH[p.role] || [50, 50];
             return (
               <Link key={p.role} href={playerHref(p.playerId)} className={s.pl} style={{ left: `${x}%`, top: `${y}%` }} title={`${p.role} · ${p.name}`}>
                 <div className={s.plTop}>
-                  <Crest url={p.badgeUrl} code={p.clubCode || ""} size={15} />
+                  <Crest url={p.badgeUrl} code={p.clubCode || ""} size={22} />
                   <b>
                     <Rating v={p.rating} />
                   </b>
                 </div>
-                <span>{p.name}</span>
+                <span>{shortPitchName(p.name)}</span>
               </Link>
             );
           })}

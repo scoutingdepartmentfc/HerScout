@@ -39,9 +39,10 @@ export interface PlayerListRow {
 // tabs and later visits), so revisits render instantly and refresh in the background.
 // The API answers in the compact format (lib/compactRows): ~5x smaller than plain JSON.
 export type PlayersResponse<R = PlayerListRow> = { players: R[]; evaluatedPeriod?: string; filters?: any };
-export type PlayersWire = { compact?: CompactRows; players?: any[]; evaluatedPeriod?: string; filters?: any };
+export type PlayersWire = { compact?: CompactRows; players?: any[]; evaluatedPeriod?: string; filters?: any; incomplete?: boolean };
 // Bump the version whenever the response shape changes, so stale cached rows are not shown
-const PLAYERS_CACHE_KEY = "players_data_v8_"; // v8: rating = her domestic league row (v3.9), not an average with cups / national team
+// v9: RATING_SPEC weighted scores; also drops lists cached while the database was overloaded (incomplete)
+const PLAYERS_CACHE_KEY = "players_data_v9_";
 const PLAYERS_VERSION_KEY = "herscout:players-version";
 export const memoryPlayersCache = new Map<string, { v: string; data: PlayersResponse<any> }>();
 
@@ -62,6 +63,8 @@ export async function readPlayersCache(season: string): Promise<PlayersResponse<
 }
 
 export function writePlayersCache(season: string, wire: PlayersWire, decoded: PlayersResponse<any>) {
+  // Some players could not be read on the server: show it, but ask again next time
+  if (wire.incomplete) return;
   memoryPlayersCache.set(season, { v: playersVersion(), data: decoded });
   void idbSet(PLAYERS_CACHE_KEY + season, { v: playersVersion(), wire });
 }
@@ -85,7 +88,7 @@ export function bumpPlayersVersion() {
 }
 
 export const playersUrl = (season: string, extra = "") =>
-  `/api/players?season=${encodeURIComponent(season)}&format=compact&v=${encodeURIComponent(playersVersion())}${extra}`;
+  `/api/players?season=${encodeURIComponent(season)}&format=compact&v=${encodeURIComponent(PLAYERS_CACHE_KEY + playersVersion())}${extra}`;
 
 
 /**

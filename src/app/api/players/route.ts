@@ -98,8 +98,13 @@ async function fetchRecentTeams(db: any, playerIds: string[]) {
   return out;
 }
 
+// An incomplete list (some players could not be read) must not stay in the CDN or the browser
+const NO_STORE = { "Cache-Control": "no-store", "Vercel-CDN-Cache-Control": "no-store" };
+
 type ProcessedSeason = {
   list: any[];
+  /** Built while some players could not be read (database overloaded): served, never cached */
+  incomplete?: boolean;
   filters: {
     teams: string[];
     teamsDetailed: any[];
@@ -780,8 +785,9 @@ async function buildAndStore(db: any, season: string): Promise<ProcessedSeason> 
   if (!base.incomplete) {
     processedCache.set(season, { timestamp: Date.now(), value });
     await writePlayersSnapshot(season, value, builtFrom);
+    return value;
   }
-  return value;
+  return { ...value, incomplete: true };
 }
 
 export async function GET(req: NextRequest) {
@@ -957,8 +963,9 @@ export async function GET(req: NextRequest) {
         total: list.length,
         evaluatedPeriod,
         filters: processed.filters,
+        ...(processed.incomplete ? { incomplete: true } : {}),
       }, {
-        headers: cdnCacheHeaders(),
+        headers: processed.incomplete ? NO_STORE : cdnCacheHeaders(),
       });
     }
 
@@ -967,8 +974,9 @@ export async function GET(req: NextRequest) {
       total: list.length,
       evaluatedPeriod,
       filters: processed.filters,
+      ...(processed.incomplete ? { incomplete: true } : {}),
     }, {
-      headers: cdnCacheHeaders(),
+      headers: processed.incomplete ? NO_STORE : cdnCacheHeaders(),
     });
   } catch (err: any) {
     console.error("[API_PLAYERS_ERROR]", err);

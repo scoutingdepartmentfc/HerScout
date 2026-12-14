@@ -234,6 +234,8 @@ def build_metric_row(rec: Dict[str, Any], player_id: str, team_id: str) -> Dict[
     through_pct = _num(rec.get("Accurate through passes, %"))
     box_pass_p90 = _num(rec.get("Passes to penalty area per 90"))
     box_pass_pct = _num(rec.get("Accurate passes to penalty area, %"))
+    fwd_p90 = _num(rec.get("Forward passes per 90"))
+    fwd_pct = _num(rec.get("Accurate forward passes, %"))
 
     yellow = _num(rec.get("Yellow cards"))
     red = _num(rec.get("Red cards"))
@@ -281,9 +283,18 @@ def build_metric_row(rec: Dict[str, Any], player_id: str, team_id: str) -> Dict[
         "of_pases_ultimo_tercio_pct": f3_pct,
         "of_regates_p90": dribbles_p90 * (dribbles_pct / 100.0),
         "of_regates_pct": dribbles_pct,
+        # Rating por posición (RATING_SPEC): pases hacia delante precisos (Opta: FwdZone, aproximada)
+        **({"of_pases_adelante_p90": fwd_p90 * (fwd_pct / 100.0), "of_pases_adelante_pct": fwd_pct}
+           if rec.get("Forward passes per 90") is not None else {}),
+        # NP xG ≈ xG − 0,76 × penaltis lanzados (Wyscout no lo da; 0,76 = xG estándar de un penalti)
+        **({"of_xg_sin_penalti_p90": max(_num(rec.get("xG")) - 0.76 * pen_taken, 0.0) / m90}
+           if rec.get("xG") is not None and m90 > 0 else {}),
         "of_faltas_recibidas_p90": _num(rec.get("Fouls suffered per 90")),
         # Defensa
         "def_intercepciones_p90": _num(rec.get("Interceptions per 90")),
+        # Intercepciones ajustadas por posesión (Wyscout las da ya ajustadas, por 90)
+        **({"def_intercepciones_padj_p90": _num(rec.get("PAdj Interceptions"))}
+           if rec.get("PAdj Interceptions") is not None else {}),
         "def_duelos_ganados_p90": duels_p90 * (duels_pct / 100.0),
         "def_duelos_ganados_pct": duels_pct,
         "def_bloqueos_p90": _num(rec.get("Shots blocked per 90")),

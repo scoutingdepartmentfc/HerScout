@@ -501,6 +501,54 @@ class TestScoring(unittest.TestCase):
         res_field = metricas_matchstats(field_stats, 90.0, 100.0, 0, 1, 1, dem='Delantero Centro')
         self.assertNotIn('def_paradas_p90', res_field)
 
+    # ── Rating por posición (RATING_SPEC): datos nuevos ──
+    def test_np_xg_con_flags_bool(self):
+        """prep_eventos_secuenciales pasa 'Penalty' a bool: el NP xG no puede quedarse a 0."""
+        from pipeline.metrics_engine import calc_metricas_jugador, prep_eventos_secuenciales
+        df = pd.DataFrame([
+            {'Event Name': 'Miss', 'Penalty': 'No', 'Expected Goals': 0.3},
+            {'Event Name': 'Goal', 'Penalty': 'Sí', 'Expected Goals': 0.76},
+        ]).assign(**{'Team ID': 't', 'playerId': 'p', 'outcome': 1, 'x': 90.0, 'y': 50.0, 'timeMin': 10,
+                     'timeSec': 0, 'periodId': 1, 'timeStamp': '', 'EventId': [1, 2], 'Pass End X': None,
+                     'Pass End Y': None, 'Expected Assist': 0.0})
+        df = prep_eventos_secuenciales(df)
+        m = calc_metricas_jugador(df, df, 'p', 't', 90.0, 100.0, 0, 1, 1, 'Delantero Centro', 1)
+        self.assertAlmostEqual(m['of_xG_p90'], 1.06)
+        self.assertAlmostEqual(m['of_xg_sin_penalti_p90'], 0.3)
+        self.assertEqual(m['of_goles_sin_penalti_p90'], 0.0)
+
+    def test_intercepciones_ajustadas_por_posesion(self):
+        from pipeline.metrics_engine import metricas_posesion, posesion_equipos
+        ms = {'liveData': {'lineUp': [{'contestantId': 'a', 'stat': [{'type': 'possessionPercentage', 'value': '75'}]},
+                                      {'contestantId': 'b', 'stat': [{'type': 'possessionPercentage', 'value': '25'}]}]}}
+        pos = posesion_equipos(ms)
+        self.assertEqual(pos, {'a': 75.0, 'b': 25.0})
+        # 75 % de posesión: defiende poco → 2 intercepciones valen el doble
+        self.assertEqual(metricas_posesion({'interception': 2}, 90.0, pos['a'])['def_intercepciones_padj_p90'], 4.0)
+        self.assertAlmostEqual(metricas_posesion({'interception': 3}, 90.0, pos['b'])['def_intercepciones_padj_p90'], 2.0)
+        self.assertEqual(metricas_posesion({'interception': 3}, 90.0, None), {})
+
+    def test_centros_sin_corner_y_pases_adelante_opta(self):
+        from pipeline.metrics_engine import metricas_matchstats
+        st = {'touches': 50, 'accurateCross': 4, 'totalCross': 8, 'accurateCrossNocorner': 1, 'totalCrossNocorner': 4,
+              'accurateFwdZonePass': 10, 'totalFwdZonePass': 20}
+        m = metricas_matchstats(st, 90.0, 100.0, 0, 1, 1, dem='Lateral Derecho')
+        self.assertEqual(m['of_centros_buenos_p90'], 1.0)
+        self.assertEqual(m['of_centros_buenos_pct'], 25.0)
+        self.assertEqual(m['of_pases_adelante_p90'], 10.0)
+        self.assertEqual(m['of_pases_adelante_pct'], 50.0)
+
+    def test_wyscout_campos_rating(self):
+        from pipeline.wyscout_excel import build_metric_row
+        row = build_metric_row({
+            'Player': 'ST Test', 'Position': 'CF', 'Minutes played': 900, 'Matches played': 10,
+            'xG': 5.76, 'xG per 90': 0.576, 'Penalties taken': 2, 'Forward passes per 90': 10.0,
+            'Accurate forward passes, %': 80.0, 'Interceptions per 90': 1.0, 'PAdj Interceptions': 1.4,
+        }, 'p1', 't1')
+        self.assertAlmostEqual(row['of_xg_sin_penalti_p90'], (5.76 - 1.52) / 10)
+        self.assertAlmostEqual(row['of_pases_adelante_p90'], 8.0)
+        self.assertEqual(row['def_intercepciones_padj_p90'], 1.4)
+
 
 class TestFotMobMatching(unittest.TestCase):
     def test_normalizar(self):

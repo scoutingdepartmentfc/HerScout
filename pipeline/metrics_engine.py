@@ -269,7 +269,9 @@ def calc_metricas_jugador(grp, df_events, pid, t_id, mins_played, titular_pct, v
     grp_of = grp[ev_name.isin(EVENTOS_OF)]
 
     goles = (ev_name == 'Goal').sum()
-    no_pen = (grp['Penalty'] == 'No') if 'Penalty' in grp.columns else pd.Series(True, index=grp.index)
+    # prep_eventos_secuenciales ya ha pasado los flags "Sí"/"No" a bool: comparar con 'No' daba siempre False
+    # (NP xG y goles sin penalti a 0 en todas las ligas Opta)
+    no_pen = ~es_si(grp, 'Penalty')
     goles_sin_penalti = ((ev_name == 'Goal') & no_pen).sum()
     assist_col = to_num(grp, 'Assist')
     asistencias = assist_col.isin([13, 14, 15]).sum()
@@ -639,6 +641,14 @@ def metricas_matchstats(st: Dict[str, float], mins_played, titular_pct, veces_ca
             'def_bloqueos_p90': p90(g('outfielderBlock'), mins_played),
             'def_centros_bloqueados_p90': p90(g('blockedPass'), mins_played),
             'abp_lanzador_corner_pct': pct_nan(g('accurateCornersIntobox'), g('totalCornersIntobox')),
+            # Rating por posición (RATING_SPEC): centros SIN córner, como Wyscout. Opta omite los ceros, así que con
+            # stats detalladas un campo ausente es 0 (centros solo de córner → 0 centros)
+            'of_centros_buenos_p90': p90(g('accurateCrossNocorner'), mins_played),
+            'of_centros_buenos_pct': pct_nan(g('accurateCrossNocorner'), g('totalCrossNocorner')),
+            # "Accurate forward passes": Opta = pases precisos en campo rival (FwdZone). APROXIMADA frente a
+            # Wyscout "Forward passes" (pases hacia delante en cualquier zona)
+            'of_pases_adelante_p90': p90(g('accurateFwdZonePass'), mins_played),
+            'of_pases_adelante_pct': pct_nan(g('accurateFwdZonePass'), g('totalFwdZonePass')),
         })
 
         if 'expectedGoals' in st:
@@ -683,6 +693,28 @@ def metricas_matchstats(st: Dict[str, float], mins_played, titular_pct, veces_ca
     return {k: float(v) for k, v in m.items()}
 
 
+def posesion_equipos(match_stats: Optional[Dict[str, Any]]) -> Dict[str, float]:
+    """Posesión (%) de cada equipo en el partido (matchstats, estadística de equipo possessionPercentage)."""
+    out: Dict[str, float] = {}
+    for team in ((match_stats or {}).get('liveData') or {}).get('lineUp', []) or []:
+        for s in team.get('stat', []) or []:
+            if s.get('type') == 'possessionPercentage':
+                try:
+                    out[team.get('contestantId')] = float(s.get('value'))
+                except (TypeError, ValueError):
+                    pass
+    return out
+
+
+def metricas_posesion(st: Dict[str, float], mins_played: float, posesion_propia: Optional[float]) -> Dict[str, float]:
+    """RATING_SPEC «Ajuste por posesión»: intercepciones × 50 / (100 − posesión propia), con la posesión de cada
+    partido (equipo con 50 % → sin cambio; con 70 % → ×1,67: defiende menos tiempo)."""
+    if posesion_propia is None or not (0 < posesion_propia < 100):
+        return {}
+    inter = st.get('interception', st.get('interceptionWon', 0.0))
+    return {'def_intercepciones_padj_p90': p90(inter * 50.0 / (100.0 - posesion_propia), mins_played)}
+
+
 def metricas_xg_contra(df: pd.DataFrame, team_id: Any, mins_played: float, st: Dict[str, float]) -> Dict[str, float]:
     """Portera: xG de los tiros a puerta del rival (Attempt Saved / Goal, evitando inflar con tiros fuera o
     bloqueados) y goles encajados − xG en contra (negativo = evita goles). Con < 90' se escala por minutos."""
@@ -717,6 +749,7 @@ class MetricsEngine:
         if df_raw.empty:
             return self._process_solo_matchstats(dems_temporada)
         lineups = build_lineups(self.match_stats, df_raw)
+        posesion = posesion_equipos(self.match_stats)
         df = prep_eventos_secuenciales(aplicar_xg_xa(df_raw))
         df_pases = df[df['Event Name'] == 'Pass'].assign(
             pend_x=df['Pass End X'], pend_y=df['Pass End Y'], eq=df['Team ID'],
@@ -742,6 +775,7 @@ class MetricsEngine:
                 metrics.update(metricas_matchstats(st, mins, 100.0 if info['is_starter'] else 0.0,
                                                    1 if info['is_captain'] else 0, 1 if mins >= 70 else 0,
                                                    (dems_temporada or {}).get(pid, 1), dem))
+                metrics.update(metricas_posesion(st, mins, posesion.get(info['team_id'])))
             if dem == 'Portero':
                 metrics.update(metricas_xg_contra(df, info['team_id'], mins, st))
             passes = grp[grp['Event Name'] == 'Pass']
@@ -797,6 +831,7 @@ class MetricsEngine:
     def _process_solo_matchstats(self, dems_temporada: Optional[Dict[str, int]] = None) -> List[Dict[str, Any]]:
         """Partidos sin eventing: solo las métricas de matchstats, sin xG/xA/xCA, campograma ni mapa de pases."""
         lineups = build_lineups(self.match_stats, pd.DataFrame())
+        posesion = posesion_equipos(self.match_stats)
         rows = []
         for pid, info in lineups.items():
             dem, st = info['demarcacion'], info['stats']
@@ -806,6 +841,7 @@ class MetricsEngine:
             starter = bool(info['is_starter'])
             metrics = metricas_matchstats(st, mins, 100.0 if starter else 0.0, 1 if info['is_captain'] else 0,
                                           1 if mins >= 70 else 0, (dems_temporada or {}).get(pid, 1), dem)
+            metrics.update(metricas_posesion(st, mins, posesion.get(info['team_id'])))
             passes_total, passes_ok = int(st.get('totalPass', 0)), int(st.get('accuratePass', 0))
             rows.append({
                 'match_id': self.match_id,

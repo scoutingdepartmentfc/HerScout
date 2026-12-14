@@ -91,20 +91,22 @@ async function loadPool(db: any, seasonIds: string[], grupos: string[]): Promise
     const parts = await Promise.all(
       chunks.map(async (sIds) => {
         const rows: Row[] = [];
-        for (let from = 0; ; from += PAGE) {
-          const { data, error } = await db
+        // Keyset paging (id > last): an offset makes Postgres read the radar_data of every skipped row
+        for (let last: string | null = null; ; ) {
+          let qb = db
             .from("player_season_stats")
             .select(
               "id, player_id, competition_id, season_id, team_id, grupo_demarcacion, minutes_played, demarcacion, metricas:radar_data->metricas, players ( id, name, match_name, photo_url, fotmob_photo_url, country, birth_date, primary_position ), teams ( name, badge_url ), competitions ( name )"
             )
             .in("season_id", sIds)
             .in("grupo_demarcacion", grupos)
-            .not("radar_data", "is", null)
-            .order("id")
-            .range(from, from + PAGE - 1);
+            .not("radar_data", "is", null);
+          if (last) qb = qb.gt("id", last);
+          const { data, error } = await qb.order("id").limit(PAGE);
           if (error) throw new Error(error.message);
           rows.push(...(data || []));
           if (!data || data.length < PAGE) break;
+          last = data[data.length - 1].id;
         }
         return rows;
       })
@@ -141,18 +143,20 @@ async function loadTeamRows(db: any, seasonIds: string[]): Promise<ScoreRow[]> {
     const parts = await Promise.all(
       chunks.map(async (sIds) => {
         const rows: ScoreRow[] = [];
-        for (let from = 0; ; from += PAGE) {
-          const { data, error } = await db
+        for (let last: string | null = null; ; ) {
+          let qb = db
             .from("player_season_stats")
-            .select("id, player_id, competition_id, season_id, team_id, minutes_played, g:radar_data->metricas->of_goles_p90, x:radar_data->metricas->of_xG_p90")
+            // goals_p90 / xg_p90 columns = radar_data.metricas values, without reading the whole JSON of every row
+            .select("id, player_id, competition_id, season_id, team_id, minutes_played, g:goals_p90, x:xg_p90")
             .in("season_id", sIds)
-            .not("team_id", "is", null)
-            .order("id")
-            .range(from, from + PAGE - 1);
+            .not("team_id", "is", null);
+          if (last) qb = qb.gt("id", last);
+          const { data, error } = await qb.order("id").limit(PAGE);
           if (error) throw new Error(error.message);
           for (const r of data || [])
             rows.push({ ...r, metricas: r.g || r.x ? { ...(r.g ? { of_goles_p90: r.g } : {}), ...(r.x ? { of_xG_p90: r.x } : {}) } : null });
           if (!data || data.length < PAGE) break;
+          last = data[data.length - 1].id;
         }
         return rows;
       })

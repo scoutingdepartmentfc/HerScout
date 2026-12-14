@@ -28,6 +28,9 @@ if (!URL_ || !KEY) {
 }
 const args = process.argv.slice(2);
 const dry = args.includes("--dry");
+// --movers=Liga A,wyscout-swe-damallsvenskan → with --dry, the 5 biggest risers and fallers (League, ≥ 450′, latest season) per league
+const moversArg = args.find((a) => a.startsWith("--movers="));
+const moversLeagues = moversArg ? moversArg.slice(9).split(",").map((x) => x.trim().toLowerCase()).filter(Boolean) : [];
 const names = args.filter((a) => !a.startsWith("--")).map((n) => n.toLowerCase());
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 
@@ -142,6 +145,26 @@ if (dry) {
   }
   console.log("\nCambio de la World frente a la guardada, por proveedor (filas ≥ 450′):");
   for (const [k, e] of [...w].sort()) console.log(`  ${k.padEnd(24)} ${String(e.n).padStart(5)} filas · media ${(e.sum / e.n >= 0 ? "+" : "")}${(e.sum / e.n).toFixed(1)}`);
+}
+if (dry && moversLeagues.length) {
+  const byId = new Map(updates.map((u) => [u.id, u]));
+  const compName = new Map(comps.map((c) => [c.id, c.name]));
+  for (const lg of moversLeagues) {
+    // by competition id or by name (a name can be both an Opta and a Wyscout league)
+    const inLg = rows.filter((r) => String(r.competition_id).toLowerCase() === lg || String(compName.get(r.competition_id) || "").toLowerCase() === lg);
+    if (!inLg.length) { console.log(`\n${lg}: sin filas`); continue; }
+    const latest = [...new Set(inLg.map((r) => r.season_name))].sort().pop();
+    const list = inLg
+      .filter((r) => r.season_name === latest && (r.minutes_played || 0) >= 450 && r.ovr_league != null && byId.get(r.id)?.ovr_league != null)
+      .map((r) => ({ r, u: byId.get(r.id), d: byId.get(r.id).ovr_league - r.ovr_league }))
+      .sort((a, b) => b.d - a.d);
+    const line = (x) =>
+      `    ${(x.r.players?.match_name || x.r.players?.name || "").padEnd(24)} ${String(x.r.grupo_demarcacion).padEnd(12)} ${String(Math.round(x.r.minutes_played)).padStart(5)}′  ` +
+      `League ${fmt(x.r.ovr_league)} → ${fmt(x.u.ovr_league)} (${x.d >= 0 ? "+" : ""}${Math.round(x.d)}) · World ${fmt(x.r.ovr_world)} → ${fmt(x.u.ovr_world)}`;
+    console.log(`\n${compName.get(inLg[0].competition_id)} (${inLg[0].competition_id}) ${latest} · ${list.length} jugadoras ≥ 450′`);
+    console.log("  Suben más:"); list.slice(0, 5).forEach((x) => console.log(line(x)));
+    console.log("  Bajan más:"); list.slice(-5).reverse().forEach((x) => console.log(line(x)));
+  }
 }
 if (dry) process.exit(0);
 

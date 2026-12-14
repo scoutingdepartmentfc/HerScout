@@ -2,7 +2,7 @@
 
 import { useScoreMode } from "@/context/ScoreModeContext";
 import { orderMetrics, useMetricOrder } from "@/lib/metricOrder";
-import { useCustomWeights } from "@/lib/customWeights";
+import { useCustomWeights, useWeightsVersion } from "@/lib/customWeights";
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { useThemeContext } from "@/context/ThemeContext";
@@ -92,6 +92,8 @@ export default function PlayerProfilePage() {
   // RATING_SPEC: display order per user and position (By weight | Custom); stats and the compare overlay move together
   const { order: metricOrder } = useMetricOrder();
   const customWeights = useCustomWeights();
+  // Official weights version in the URL: after a change the CDN never serves the old scores
+  const weightsVersion = useWeightsVersion();
   const posData = useMemo(() => {
     if (!posRaw?.stats?.length || !posRaw.template) return posRaw;
     const ordered = orderMetrics(posRaw.stats as (PositionalStatItem & { weight?: number })[], metricOrder, posRaw.template.id);
@@ -233,6 +235,7 @@ export default function PlayerProfilePage() {
     if (data.player.primaryPosition) qs.set("position", data.player.primaryPosition);
     if (comparePlayerId) qs.set("comparePlayerId", comparePlayerId);
     if (customWeights) qs.set("tw", "1"); // "Try for me only" weights (RATING_SPEC)
+    if (weightsVersion) qs.set("wv", String(weightsVersion));
 
     const url = `/api/players/${playerId}/radar?${qs.toString()}`;
     const cached = radarMemCache.get(url);
@@ -275,7 +278,7 @@ export default function PlayerProfilePage() {
       cancel = true;
       if (timer) clearTimeout(timer);
     };
-  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId, radarMemCache, customWeights]);
+  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId, radarMemCache, customWeights, weightsVersion]);
 
   // Filtered season rows driving Header facts (Block 1) and Season Stats table (Block 7)
   const seasonScopeRows = useMemo(() => {

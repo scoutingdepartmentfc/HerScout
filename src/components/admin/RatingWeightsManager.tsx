@@ -11,6 +11,7 @@ import { Lock, Unlock, GripVertical, RotateCcw, Search } from "lucide-react";
 import { rebalance, RATING_POSITIONS, type PositionWeights, type RatingMetricDef, type RatingPosition, type WeightedMetric } from "@/lib/ratingCatalogue";
 import { scoreColor } from "@/lib/scorePalette";
 import { useMetricOrder, orderMetrics } from "@/lib/metricOrder";
+import { notifyWeightsChanged } from "@/lib/customWeights";
 
 type WeightsSet = Record<RatingPosition, PositionWeights>;
 type Mode = "official" | "test";
@@ -186,7 +187,8 @@ export function RatingWeightsManager({ canEditOfficial = false }: { canEditOffic
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Failed to save");
       setComment("");
-      setNotice(`Saved as version ${j.saved?.version}. Every score is being recomputed (a few minutes).`);
+      notifyWeightsChanged();
+      setNotice(`Saved as version ${j.saved?.version}. Player profiles use it now; lists and rankings update in 2–3 minutes.`);
       const fresh = await load();
       if (fresh) setDraft(clone(fresh.official));
     } catch (e: any) {
@@ -209,7 +211,7 @@ export function RatingWeightsManager({ canEditOfficial = false }: { canEditOffic
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Failed to save");
       setTest({ active, weights: clone(draft) });
-      window.dispatchEvent(new Event("sponda:custom-weights"));
+      notifyWeightsChanged();
       setNotice(active ? "Custom weights on: player profiles use your weights, only for you." : "Custom weights off: you see the official scores.");
     } catch (e: any) {
       setError(e.message);
@@ -229,7 +231,10 @@ export function RatingWeightsManager({ canEditOfficial = false }: { canEditOffic
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Failed");
-      setNotice(v.id ? `Version ${v.version} is current. Scores are being recomputed.` : "Back to the Sponda default. Scores are being recomputed.");
+      notifyWeightsChanged();
+      setNotice(
+        `${v.id ? `Version ${v.version} is current.` : "Back to the Sponda default."} Player profiles use it now; lists and rankings update in 2–3 minutes.`
+      );
       const fresh = await load();
       if (fresh) setDraft(clone(fresh.official));
     } catch (e: any) {

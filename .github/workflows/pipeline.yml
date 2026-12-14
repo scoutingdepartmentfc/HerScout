@@ -57,7 +57,9 @@ on:
         default: ''
 
 concurrency:
-  group: data-pipeline
+  # Recalcular notas (Rating weights, coeficientes) no espera a una importación larga: va en su propia cola.
+  # La importación vuelve a puntuar al acabar, así que nunca quedan notas viejas.
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.pasos == 'puntuar' && !inputs.cola && 'scores' || 'data-pipeline' }}
   cancel-in-progress: false
 
 permissions:

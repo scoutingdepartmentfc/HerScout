@@ -86,9 +86,12 @@ async function hasTable(db: any): Promise<boolean> {
 
 // ───────────── API ─────────────
 
-/** Current official weights (cached 1 min). */
-export async function loadOfficialWeights(db: any): Promise<{ set: WeightsSet; version: number }> {
-  if (cache && Date.now() - cache.at < TTL_MS) return cache;
+/**
+ * Current official weights (cached 1 min). `minVersion` (the profile sends the version it knows): a cache older
+ * than that is read again, so a response for the new version is never computed with the old weights.
+ */
+export async function loadOfficialWeights(db: any, minVersion = 0): Promise<{ set: WeightsSet; version: number }> {
+  if (cache && Date.now() - cache.at < TTL_MS && cache.version >= minVersion) return cache;
   let set = normaliseWeights(DEFAULT_WEIGHTS);
   let version = 0;
   if (db) {

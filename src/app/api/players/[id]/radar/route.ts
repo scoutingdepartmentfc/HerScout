@@ -286,7 +286,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }
 
     // RATING_SPEC: official weights (Administration › Rating weights); `tw=1` = the user's "Try for me only" weights
-    const official = await loadOfficialWeights(db);
+    const official = await loadOfficialWeights(db, Number(q.get("wv")) || 0);
     let weights: any = official.set;
     let customWeights = false;
     if (q.get("tw") === "1") {

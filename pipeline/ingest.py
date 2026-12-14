@@ -616,7 +616,8 @@ class IngestionPipeline:
     def cargar_objetivos(self) -> List[Dict[str, Any]]:
         return competiciones_objetivo(self.store)
 
-    def run(self, target_comp_id: Optional[str] = None, only_photos: bool = False, trigger: str = 'manual') -> bool:
+    def run(self, target_comp_id: Optional[str] = None, only_photos: bool = False, trigger: str = 'manual',
+            similares: bool = True) -> bool:
         start = now_iso()
         logger.info(f"=== INICIANDO PIPELINE DE SCOUTING ({start}){' [DRY-RUN]' if self.dry_run else ''} ===")
         comps = [c for c in self.cargar_objetivos() if not target_comp_id or c['id'] == target_comp_id]
@@ -646,7 +647,7 @@ class IngestionPipeline:
                 except Exception:
                     pass
 
-        if not only_photos and self.store.online:
+        if similares and not only_photos and self.store.online:
             try:
                 self.actualizar_similares()
             except Exception as e:
@@ -682,6 +683,8 @@ def main():
     parser.add_argument("--rebuild", action="store_true", help="Ignorar la caché y reprocesar todos los partidos jugados")
     parser.add_argument("--reprocesar", action="store_true",
                         help="Como --rebuild pero sin borrar antes: reprocesa todos los partidos y sobrescribe")
+    parser.add_argument("--sin-similares", action="store_true",
+                        help="No recalcular jugadores similares al final (p. ej. al reprocesar liga a liga; luego --solo-similares)")
     parser.add_argument("--solo-similares", action="store_true", help="Solo recalcular jugadores similares con los datos de BD")
     args = parser.parse_args()
 
@@ -692,7 +695,8 @@ def main():
         pipeline.actualizar_similares()
         sys.exit(0)
     trigger = 'scheduled' if os.environ.get('GITHUB_EVENT_NAME') == 'schedule' else 'manual'
-    ok = pipeline.run(target_comp_id=args.comp_id, only_photos=args.only_photos, trigger=trigger)
+    ok = pipeline.run(target_comp_id=args.comp_id, only_photos=args.only_photos, trigger=trigger,
+                      similares=not args.sin_similares)
     sys.exit(0 if ok else 1)
 
 

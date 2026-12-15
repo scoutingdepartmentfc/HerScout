@@ -153,8 +153,13 @@ async function loadTeamRows(db: any, seasonIds: string[]): Promise<ScoreRow[]> {
           if (last) qb = qb.gt("id", last);
           const { data, error } = await qb.order("id").limit(PAGE);
           if (error) throw new Error(error.message);
-          for (const r of data || [])
-            rows.push({ ...r, metricas: r.g || r.x ? { ...(r.g ? { of_goles_p90: r.g } : {}), ...(r.x ? { of_xG_p90: r.x } : {}) } : null });
+          for (const r of data || []) {
+            // The columns are plain numbers; metricas holds [value, note]
+            const metricas: Record<string, number[]> = {};
+            if (r.g != null) metricas.of_goles_p90 = [Number(r.g)];
+            if (r.x != null) metricas.of_xG_p90 = [Number(r.x)];
+            rows.push({ ...r, metricas });
+          }
           if (!data || data.length < PAGE) break;
           last = data[data.length - 1].id;
         }

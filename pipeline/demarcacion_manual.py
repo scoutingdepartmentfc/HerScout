@@ -32,7 +32,7 @@ def demarcaciones_manuales(store: Store) -> Dict[str, str]:
     if not store.client:
         return {}
     out = {}
-    for p in store.select_all("players", "id,manual_overrides"):
+    for p in store.select_all("players", "id,manual_overrides", no_nulo="manual_overrides->>primary_position"):
         dem = (p.get("manual_overrides") or {}).get("primary_position")
         if dem in DEMARCACIONES:
             out[p["id"]] = dem
@@ -113,7 +113,7 @@ def procesar_pendientes(store: Store) -> Dict[str, Any]:
     if not store.client:
         return {"pendientes": 0}
     marcas = {}
-    for p in store.select_all("players", "id,manual_overrides"):
+    for p in store.select_all("players", "id,manual_overrides", no_nulo="manual_overrides->>position_pending"):
         o = p.get("manual_overrides") or {}
         if o.get("position_pending"):
             marcas[p["id"]] = o["position_pending"]

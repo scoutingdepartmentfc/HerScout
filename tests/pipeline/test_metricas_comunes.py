@@ -50,16 +50,20 @@ class TestMetricasComunes(unittest.TestCase):
             self.assertEqual(claves - comunes, set(), f)
 
     def test_obligatorias_siempre(self):
-        """Porteras: Goals Prevented y Save %; AMF, W y CF: Goal % y Shots on target %. En la nota y en la ficha."""
+        """Pipeline — porteras: Goals Prevented y Save %; AMF, W y CF: Goal % y Shots on target %.
+        Web (RATING_SPEC, DEFAULT_WEIGHTS): lo mismo en GK y CF; en AMF y W la spec las cambia por otras métricas."""
         for t, g in GRUPO_PLANTILLA.items():
             if g in OBLIGATORIAS and t != 'DMF' and t != 'CMF':
                 self.assertTrue(OBLIGATORIAS[g] <= set(PLANTILLAS_POSICION[t]), t)
-        txt = (RAIZ / 'src/lib/positionalStatsConfig.ts').read_text(encoding='utf-8')
-        for t, claves in (('GK', OBLIGATORIAS['Porteros']), ('AMF', OBLIGATORIAS['Mediapuntas']),
-                          ('W', OBLIGATORIAS['Extremos']), ('CF', OBLIGATORIAS['Delanteros'])):
-            bloque = re.search(r'\n  ' + t + r': \{.*?\n  \},', txt, re.S).group(0)
+        txt = (RAIZ / 'src/lib/ratingCatalogue.ts').read_text(encoding='utf-8')
+        cuerpo = txt[txt.index('export const DEFAULT_WEIGHTS'):]
+        for t, claves in (('GK', {'rt_goals_prevented_p90', 'rt_save_pct'}),
+                          ('CF', {'rt_conversion_pct', 'rt_sot_pct'})):
+            fila = re.search(r'^  ' + t + r': w\((.*)\),$', cuerpo, re.M)
+            self.assertIsNotNone(fila, f'{t} no está en DEFAULT_WEIGHTS')
+            pesos = {k: int(p) for k, p in re.findall(r'\["(rt_\w+)", (\d+)\]', fila.group(1))}
             for k in claves:
-                self.assertIn(f'"{k}"', bloque, f'{t} {k}')
+                self.assertGreater(pesos.get(k, 0), 0, f'{t} {k}')
 
     def test_metrica_solo_opta_no_mueve_la_nota(self):
         """Dos ligas idénticas salvo una métrica exclusiva de Opta (xCA): la nota global no cambia."""

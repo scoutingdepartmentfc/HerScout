@@ -355,7 +355,8 @@ export default function PlayerProfilePage() {
         starts: 0,
         goals: 0,
         assists: 0,
-        xg: 0,
+        xg: null,
+        xgMinutes: 0,
         yellowCards: 0,
         passPct: null,
         minutes: 0,
@@ -369,7 +370,10 @@ export default function PlayerProfilePage() {
       prev.starts += Number(s.starts) || 0;
       prev.goals += Number(s.goals) || 0;
       prev.assists += Number(s.assists) || 0;
-      prev.xg += Number(s.xg) || 0;
+      if (s.xg != null) {
+        prev.xg = (prev.xg ?? 0) + Number(s.xg);
+        prev.xgMinutes += Number(s.xgMinutes ?? mins) || 0;
+      }
       prev.yellowCards += Number(s.yellowCards) || 0;
       prev.minutes += mins;
       if (s.passPct != null && mins > 0) {
@@ -391,7 +395,8 @@ export default function PlayerProfilePage() {
       starts: r.starts,
       goals: r.goals,
       assists: r.assists,
-      xg: Math.round(r.xg * 10) / 10,
+      xg: r.xg != null ? Math.round(r.xg * 10) / 10 : null,
+      xgMinutes: r.xgMinutes,
       yellowCards: r.yellowCards,
       passPct: r.passM > 0 ? Math.round(r.passW / r.passM) : null,
       minutes: r.minutes,

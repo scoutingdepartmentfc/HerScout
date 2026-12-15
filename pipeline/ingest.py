@@ -215,10 +215,25 @@ class IngestionPipeline:
                 logger.info(f"  Sin equipo en la temporada activa ({comp.get('name')}): {len(sueltas)} jugadoras")
 
     # ── Partidos ─────────────────────────────────────────────
-    def _descargar(self, fixture: Dict[str, Any], con_eventing: bool = True):
+    def _descargar(self, fixture: Dict[str, Any]):
         mid = fixture['matchInfo']['id']
-        events = self.adapter.get_match_events(mid) if con_eventing else None
-        return fixture, events, self.adapter.get_match_stats(mid)
+        return fixture, self.adapter.get_match_events(mid), self.adapter.get_match_stats(mid)
+
+    def eventos_nuevos(self, cache: pd.DataFrame) -> set:
+        """Partidos ya procesados solo con matchstats (sin xG/xA) de los que Opta ya da eventos: hay que volver a
+        procesarlos. Hay competiciones con eventos solo desde cierta ronda (Champions) o publicados más tarde, así
+        que se mira cada partido y no la marca `has_eventing` del catálogo."""
+        if cache.empty:
+            return set()
+        con = set(cache.loc[cache['of_xG_p90'].notna(), 'match_id']) if 'of_xG_p90' in cache else set()
+        sin = sorted(set(cache['match_id']) - con)
+        if not sin:
+            return set()
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS_DESCARGA) as pool:
+            hay = list(pool.map(lambda mid: bool(self.adapter.get_match_events(mid)), sin))
+        nuevos = {mid for mid, ok in zip(sin, hay) if ok}
+        logger.info(f"  Eventing: {len(sin)} partidos guardados sin eventos, {len(nuevos)} ya los tienen en Opta")
+        return nuevos
 
     def guardar_calendario(self, comp: Dict[str, Any], fixtures: List[Dict[str, Any]], hechos: set):
         """Todos los partidos de la temporada (también los pendientes) para el calendario: fecha, hora,
@@ -258,11 +273,12 @@ class IngestionPipeline:
             for n_lote, lote in enumerate(chunked(nuevos, LOTE_PARTIDOS), 1):
                 teams, matches, players, stats, cache_rows = {}, [], {}, [], []
                 ts = now_iso()
-                con_eventing = comp.get('fuente', 'eventing') == 'eventing'
-                for fixture, events, mstats in pool.map(lambda f: self._descargar(f, con_eventing), lote):
+                # Los eventos se piden siempre. `fuente` solo dice si se espera a tenerlos (liga con eventing: el
+                # partido se reintenta en la próxima descarga) o si basta con matchstats mientras no los haya
+                espera_eventos = comp.get('fuente', 'eventing') == 'eventing'
+                for fixture, events, mstats in pool.map(self._descargar, lote):
                     mid = fixture['matchInfo']['id']
-                    # Ligas con fuente 'matchstats' no tienen eventing: basta con matchstats
-                    if not mstats or (not events and con_eventing):
+                    if not mstats or (not events and espera_eventos):
                         logger.warning(f"    {mid}: sin eventos/estadísticas en la API, se reintentará")
                         continue
                     rows = MetricsEngine(events, mstats).process_match()
@@ -573,7 +589,9 @@ class IngestionPipeline:
                 self.store.delete_in('player_match_scores', 'match_id', [m['matchInfo']['id'] for m in jugados])
             en_stats = {r['match_id'] for r in self.store.select_all('player_match_stats', 'match_id', season_id=sid)} if self.store.online else set()
             hechos = (set(cache['match_id'].unique()) & en_stats) if not cache.empty else set()
-            nuevos = sorted((m for m in jugados if m['matchInfo']['id'] not in hechos),
+            con_eventos_ya = self.eventos_nuevos(cache)
+            nuevos = sorted((m for m in jugados
+                             if m['matchInfo']['id'] not in hechos or m['matchInfo']['id'] in con_eventos_ya),
                             key=lambda m: m['matchInfo'].get('date', ''))
             if self.max_matches_per_comp:
                 nuevos = nuevos[:self.max_matches_per_comp]

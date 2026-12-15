@@ -651,9 +651,11 @@ def ligas_opta(store: Store, liga_code: Optional[str]) -> List[Dict[str, Any]]:
             if l.get("opta_competition_id") and (l["code"] == liga_code if liga_code else l["enabled"])]
 
 
-def opta(store: Store, liga_code: Optional[str], max_matches: Optional[int], solo_ultima: bool = False, modo: str = "todo"):
+def opta(store: Store, liga_code: Optional[str], max_matches: Optional[int], solo_ultima: bool = False, modo: str = "todo",
+         similares: bool = True):
     """Temporadas Opta de cada liga de /admin con ID Opta: las elegidas + la última del catálogo (ver
-    storage.competiciones_objetivo). `solo_ultima`: la más reciente y las elegidas aún sin descargar."""
+    storage.competiciones_objetivo). `solo_ultima`: la más reciente y las elegidas aún sin descargar.
+    `similares`: recalcular las jugadoras parecidas (lee todas las ligas: liga a liga, mejor una vez al final)."""
     from .ingest import IngestionPipeline
     from .storage import competiciones_calendario, competiciones_objetivo
     comps = competiciones_objetivo(store, solo_admin=True, liga_code=liga_code, solo_ultima=solo_ultima)
@@ -694,7 +696,7 @@ def opta(store: Store, liga_code: Optional[str], max_matches: Optional[int], sol
                 logger.exception(f"  {comp['name']}: fallo en los partidos del día ({e})")
     if modo == "partidos":
         vincular_equipos(store, liga_code)  # equipos Opta nuevos del calendario (ascendidos, otra temporada)
-    if pipe.totales["matches"]:
+    if pipe.totales["matches"] and similares:
         try:  # extra: si falla, los datos de la liga ya están guardados y la descarga sigue
             pipe.actualizar_similares()
         except Exception as e:
@@ -1236,9 +1238,13 @@ def escudos(store: Store, liga_code: Optional[str]):
     escudos_verificados(store, liga_code)
 
 
-def fotos(store: Store, liga_code: Optional[str], limit: Optional[int] = None, fase: str = "todas"):
+def fotos(store: Store, liga_code: Optional[str], limit: Optional[int] = None, fase: str = "todas",
+          repaso_dias: int = 0):
     """`fase` como en descargar: las copas sin página en Soccerdonna ("desde_opta") van al final, con sus
-    jugadoras ya creadas desde Opta y unidas a su ficha (que da el club de hoy y la foto de respaldo)."""
+    jugadoras ya creadas desde Opta y unidas a su ficha (que da el club de hoy y la foto de respaldo).
+    `repaso_dias`: no repetir las buscadas hace menos de N días (players.photo_checked_at); así el repaso mensual
+    no busca dos veces a la misma (liga y Champions) y, si se corta, sigue donde se quedó. 0 = todas."""
+    hace = (datetime.now(timezone.utc) - timedelta(days=repaso_dias)).isoformat() if repaso_dias else None
     ligas = [l for l in store.select_all("sd_leagues", "code,name,enabled,opta_competition_id,level,url")
              if (l["code"] == liga_code if liga_code else l["enabled"])
              and (fase == "todas" or sin_pagina_sd(l) == (fase == "desde_opta"))]
@@ -1260,8 +1266,11 @@ def fotos(store: Store, liga_code: Optional[str], limit: Optional[int] = None, f
         comp = store.select_all("competitions", "id,fotmob_id", id=liga["opta_competition_id"]) if liga.get("opta_competition_id") else []
         liga_fm = comp[0].get("fotmob_id") if comp else None
         sin_foto = [p for p in store.select_all("players", "id,name,first_name,last_name,match_name,birth_date,"
-                                                            "current_team_id,fm_team_name,sd_league_code,sd_id,sd_url,cz_url,photo_url")
-                    if (p.get("sd_league_code") == liga["code"] or p.get("current_team_id") in clubes) and not p.get("photo_url")]
+                                                            "current_team_id,fm_team_name,sd_league_code,sd_id,sd_url,cz_url,photo_url,"
+                                                            "photo_checked_at")
+                    if (p.get("sd_league_code") == liga["code"] or p.get("current_team_id") in clubes) and not p.get("photo_url")
+                    and not (hace and (p.get("photo_checked_at") or "") > hace)]
+        sin_foto.sort(key=lambda p: p.get("photo_checked_at") or "")  # primero las que nunca se han buscado
         if limit:
             sin_foto = sin_foto[:limit]
         tot = {"fotmob": 0, "ceroacero": 0, "soccerdonna": 0, "365scores": 0, "opta": 0, "sin_foto": 0}
@@ -1301,13 +1310,14 @@ def fotos(store: Store, liga_code: Optional[str], limit: Optional[int] = None, f
                 url, fuente = fotmob.subir_foto_opta(store, p["id"], (p["current_team_id"],)), "opta"
             if url:
                 final_url = f"{url}?v={int(time.time())}"
-                upd = {"photo_url": final_url, "photo_updated_at": now_iso(),
+                upd = {"photo_url": final_url, "photo_updated_at": now_iso(), "photo_checked_at": now_iso(),
                        "fotmob_id": int(m["id"]) if fuente == "fotmob" and m else None}
                 if fuente == "fotmob":
                     upd["fotmob_photo_url"] = final_url
                 store.update("players", upd, id=p["id"])
                 tot[fuente] += 1
             else:
+                store.update("players", {"photo_checked_at": now_iso()}, id=p["id"])
                 tot["sin_foto"] += 1
             if n % 25 == 0:
                 logger.info(f"  Fotos {liga['name']}: {n}/{len(sin_foto)} {tot}")
@@ -1426,6 +1436,10 @@ def main():
                         help="Coche escoba (ceroacero) al final del flujo: máximo de minutos (reanudable)")
     parser.add_argument("--sin-coche-escoba", action="store_true",
                         help="No pasar el coche escoba (el GitHub Action lo lanza en su propio paso)")
+    parser.add_argument("--sin-similares", action="store_true",
+                        help="pasos: no recalcular las jugadoras parecidas (liga a liga; luego pipeline.ingest --solo-similares)")
+    parser.add_argument("--repaso-dias", type=int, default=0,
+                        help="fotos: saltar las jugadoras ya buscadas hace menos de N días (0 = todas)")
     args = parser.parse_args()
     store, sd = Store(get_supabase_client()), SDClient()
     if args.accion == "corregir-clubes":
@@ -1458,7 +1472,8 @@ def main():
         if desconocidos or not lista:
             raise SystemExit(f"Pasos no válidos: {', '.join(desconocidos) or args.pasos} (usa {', '.join(PASOS)} o todo)")
         return pasos(store, sd, lista, args.liga, args.limit, args.refresco_dias, args.max_matches,
-                     solo_ultima=not args.todas_temporadas, retiradas=args.retiradas, coche_escoba=escoba)
+                     solo_ultima=not args.todas_temporadas, retiradas=args.retiradas, coche_escoba=escoba,
+                     similares=not args.sin_similares)
     if args.accion == "actualizar-opta":
         # Semanal: plantillas de Soccerdonna (solo fichas nuevas o antiguas) → última temporada Opta → ...
         return flujo(store, sd, args.liga, args.limit, args.refresco_dias, args.max_matches,
@@ -1487,12 +1502,12 @@ def main():
     if args.accion == "escudos":
         escudos(store, args.liga)
     if args.accion == "fotos":
-        fotos(store, args.liga, args.limit)
+        fotos(store, args.liga, args.limit, repaso_dias=args.repaso_dias)
 
 
 def flujo(store: Store, sd: SDClient, liga_code: Optional[str], limit: Optional[int], refresco_dias: int,
           max_matches: Optional[int], solo_ultima: bool = False, con_opta: bool = True, retiradas: bool = False,
-          escudos_ligas: Optional[List[str]] = None, coche_escoba: Optional[float] = None):
+          escudos_ligas: Optional[List[str]] = None, coche_escoba: Optional[float] = None, similares: bool = True):
     """Proceso limpio en 3 pasos:
       1. Soccerdonna: clubes y plantillas de las ligas activas en /admin → ficha de cada jugadora, con fm_team_name
          y current_league_name inamovibles.
@@ -1505,7 +1520,7 @@ def flujo(store: Store, sd: SDClient, liga_code: Optional[str], limit: Optional[
         marcar_retiradas(store, sd, refresco_dias)
     fotos(store, liga_code, limit, fase="antes_de_opta" if con_opta else "todas")
     if con_opta:
-        opta(store, liga_code, max_matches, solo_ultima=solo_ultima)
+        opta(store, liga_code, max_matches, solo_ultima=solo_ultima, similares=similares)
         vincular(store, liga_code)
         # Copas que Soccerdonna no tiene (Libertadores...): sus clubes salen de los equipos Opta recién descargados
         copas_desde_opta(store, sd, liga_code, limit, refresco_dias)
@@ -1529,14 +1544,14 @@ def marcar(store: Store, liga_code: Optional[str], campo: str):
 
 def pasos(store: Store, sd: SDClient, lista, liga_code: Optional[str], limit: Optional[int], refresco_dias: int,
           max_matches: Optional[int], solo_ultima: bool = True, retiradas: bool = False,
-          coche_escoba: Optional[float] = None):
+          coche_escoba: Optional[float] = None, similares: bool = True):
     """Descarga por partes (botones de /admin y GitHub Action). Las tres juntas = flujo limpio completo.
       soccerdonna  Liga → clubes (nombre, escudo) → plantillas → ficha de cada jugadora con club y liga inamovibles.
       fotmob       Fotos de las jugadoras (FotMob; fallback Soccerdonna sin fondo blanco).
       opta         Temporadas Opta de la liga → vincular con las jugadoras de Soccerdonna y calcular ratings."""
     if set(lista) == set(PASOS):
         return flujo(store, sd, liga_code, limit, refresco_dias, max_matches, solo_ultima=solo_ultima,
-                     retiradas=retiradas)
+                     retiradas=retiradas, similares=similares)
     con_opta = "opta" in lista
     if "soccerdonna" in lista:
         descargar(store, sd, liga_code, limit, refresco_dias, con_fotos=False, fase="antes_de_opta")
@@ -1547,7 +1562,7 @@ def pasos(store: Store, sd: SDClient, lista, liga_code: Optional[str], limit: Op
     if "fotmob" in lista:
         fotos(store, liga_code, limit, fase="antes_de_opta" if con_opta else "todas")
     if con_opta:
-        opta(store, liga_code, max_matches, solo_ultima=solo_ultima)
+        opta(store, liga_code, max_matches, solo_ultima=solo_ultima, similares=similares)
         vincular(store, liga_code)
         if "soccerdonna" in lista:
             copas_desde_opta(store, sd, liga_code, limit, refresco_dias)

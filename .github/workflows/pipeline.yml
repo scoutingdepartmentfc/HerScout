@@ -1,6 +1,6 @@
 name: Pipeline de datos (Soccerdonna + Opta + FotMob)
 run-name: >-
-  ${{ github.event_name == 'schedule' && (github.event.schedule != '17 4 * * 0,1,3,4,6' && 'Semanal: todo' || 'Diario: partidos Opta')
+  ${{ github.event_name == 'schedule' && (github.event.schedule != '17 4 * * 0,1,3,4,6' && 'Semanal: Soccerdonna + Opta' || 'Diario: partidos Opta')
   || inputs.cola && 'Cola de descargas de /admin'
   || format('Manual: {0} {1}', inputs.pasos, inputs.liga) }}
 
@@ -15,7 +15,8 @@ on:
   schedule:
     # Los cron de GitHub van en UTC (sin horario de verano) y pueden arrancar con retraso; minutos "raros" para
     # no caer en la hora en punto, la más saturada.
-    # Completa (Soccerdonna → Opta última temporada → vincular → fotos FotMob):
+    # Completa (Soccerdonna → Opta última temporada → vincular). Solo lo que falta: partidos sin procesar, fichas
+    # nuevas o de hace más de 25 días. Las fotos van aparte, una vez al mes (fotos.yml):
     #   lunes 23:07 en España (22:07 UTC; en verano será las 00:07 del martes)
     - cron: '7 22 * * 1'
     #   viernes 08:07 en España (07:07 UTC; en verano será las 09:07)
@@ -104,7 +105,7 @@ jobs:
             echo "::error::Código de liga no válido: $LIGA"; exit 1
           fi
           if [ "$EVENTO" = "schedule" ]; then
-            [ "$CRON" = "17 4 * * 0,1,3,4,6" ] && PASOS=partidos || PASOS=todo
+            [ "$CRON" = "17 4 * * 0,1,3,4,6" ] && PASOS=partidos || PASOS=soccerdonna,opta
           fi
           PASOS="$(echo "${PASOS:-todo}" | tr -d ' ')"
           if ! echo "$PASOS" | grep -Eq '^(todo|partidos|recalcular|catalogo|puntuar|(soccerdonna|opta|fotmob)(,(soccerdonna|opta|fotmob))*)$'; then
@@ -196,6 +197,8 @@ jobs:
           [ -n "$LIMITE" ] && ARGS="$ARGS --limit $LIMITE"
           [ -n "$MAX_MATCHES" ] && ARGS="$ARGS --max-matches $MAX_MATCHES"
           [ "$TODAS" = "true" ] && ARGS="$ARGS --todas-temporadas"
+          # Un job por liga: las jugadoras parecidas (leen todas las ligas) se calculan una sola vez, en el cierre
+          [ -n "${{ matrix.liga }}" ] && ARGS="$ARGS --sin-similares"
           case "$PASOS" in
             partidos)   CMD="opta-partidos" ;;
             recalcular) CMD="recalcular" ;;
@@ -254,6 +257,12 @@ jobs:
       - name: Demarcaciones manuales pendientes
         if: ${{ !cancelled() }}
         run: python -m pipeline.demarcacion_manual --pendientes
+
+      # Con un job por liga, las jugadoras parecidas se recalculan aquí una sola vez (antes, en cada liga)
+      - name: Jugadoras parecidas
+        if: ${{ !cancelled() && needs.plan.outputs.ligas != '[""]' && (needs.plan.outputs.pasos == 'todo' || contains(needs.plan.outputs.pasos, 'opta')) }}
+        continue-on-error: true
+        run: python -m pipeline.ingest --solo-similares
 
       # Movimientos automáticos (SPEC v3.8 §6.13): tras cada importación se recalculan desde el historial de
       # clubes. Idempotente; si falla no tumba el resto (los movimientos son un extra sobre los datos).

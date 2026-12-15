@@ -368,6 +368,9 @@ def agregar_temporada(df_partidos: pd.DataFrame, df_scores_partido: pd.DataFrame
         row['comp_regularidad'] = calcular_regularidad_scores(series_scores.get(pid, np.array([])))
         for c in CONTEO_COLS:
             row[f'_sum_{c}'] = float(grp[c].sum())
+        # Minutos de los partidos con eventos: los únicos con xG, xA, xCA y pases progresivos
+        con_ev = grp['of_xG_p90'].notna() if 'of_xG_p90' in grp else pd.Series(False, index=grp.index)
+        row['_min_eventos'] = float(grp.loc[con_ev, 'minutes_played'].sum())
         records.append(row)
     return pd.DataFrame(records)
 
@@ -706,6 +709,10 @@ def filas_season_stats(df_temp: pd.DataFrame, competition_id: str, season_id: st
     def per90(row, c):
         return round(row[f'_sum_{c}'] / row['minutes_played'] * 90, 3) if row['minutes_played'] else 0.0
 
+    def per90_ev(row, c):
+        # Sin ningún partido con eventos: sin dato (None), no 0
+        return round(row[f'_sum_{c}'] / row['_min_eventos'] * 90, 3) if row['_min_eventos'] else None
+
     def pct(num, den):
         return round(num / den * 100, 2) if den else 0.0
 
@@ -727,12 +734,12 @@ def filas_season_stats(df_temp: pd.DataFrame, competition_id: str, season_id: st
             **{sc.replace('score_', 'percentile_'): float(r[sc.replace('score_', 'percentile_')]) for sc in SCORE_COLS},
             'goals_p90': per90(r, 'goals'),
             'assists_p90': per90(r, 'assists'),
-            'xg_p90': per90(r, 'xg'),
-            'xa_p90': per90(r, 'xa'),
-            'xca_p90': per90(r, 'xca'),
+            'xg_p90': per90_ev(r, 'xg'),
+            'xa_p90': per90_ev(r, 'xa'),
+            'xca_p90': per90_ev(r, 'xca'),
             'passes_p90': per90(r, 'passes_completed'),
             'passes_pct': pct(r['_sum_passes_completed'], r['_sum_passes_total']),
-            'progressive_passes_p90': per90(r, 'progressive_passes'),
+            'progressive_passes_p90': per90_ev(r, 'progressive_passes'),
             'takeons_p90': per90(r, 'takeons_successful'),
             'takeons_pct': pct(r['_sum_takeons_successful'], r['_sum_takeons_total']),
             'tackles_p90': per90(r, 'tackles_won'),

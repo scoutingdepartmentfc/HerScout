@@ -276,6 +276,7 @@ class FotMobClient:
         self._fichas: Dict[int, Dict[str, Any]] = {}
         # fotmob_id → player_id: una ficha de FotMob solo puede ser de una jugadora
         self._asignados: Dict[int, str] = {}
+        self._bloqueadas: set = set()  # rutas de la API que responden 401/403: no se vuelven a pedir
 
     def cargar_asignados(self, store) -> None:
         """Ids de FotMob ya vinculados en la base de datos (columna players.fotmob_id)."""
@@ -288,12 +289,21 @@ class FotMobClient:
         return dueno is None or player_id is None or dueno == player_id
 
     def _json(self, path: str, **params) -> Optional[Dict[str, Any]]:
+        if path in self._bloqueadas:
+            return None
         for attempt in range(3):
             try:
                 r = self.session.get(f"{FOTMOB_BASE_URL}/{path}", params=params, timeout=20)
                 if r.status_code == 200:
                     return r.json()
                 logger.debug(f"FotMob {path} {params} → HTTP {r.status_code}")
+                if r.status_code in (401, 403):
+                    # Protección antibots (p. ej. TURNSTILE en el buscador): insistir no sirve y costaba 9 s por búsqueda
+                    self._bloqueadas.add(path)
+                    logger.warning(f"FotMob: {path} bloqueado (HTTP {r.status_code}), se omite en esta ejecución")
+                    return None
+                if r.status_code == 404:
+                    return None
             except (requests.RequestException, ValueError) as e:
                 logger.debug(f"FotMob {path}: {e}")
             time.sleep(1.5 * (attempt + 1))

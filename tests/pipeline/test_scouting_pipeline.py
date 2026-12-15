@@ -199,6 +199,36 @@ class TestScoring(unittest.TestCase):
         s = scale_0_10(pd.Series([0, 5, 10]), invert=True)
         self.assertGreater(s.iloc[0], s.iloc[2])
 
+    def test_xg_solo_con_minutos_de_partidos_con_eventos(self):
+        """Champions: rondas previas sin eventos. El xG por 90 no se diluye con esos minutos y sin ninguno es None."""
+        from pipeline.scoring import filas_season_stats
+        ceros = {c: 0 for c in ['goals', 'assists', 'xa', 'xca', 'passes_completed', 'passes_total',
+                                'progressive_passes', 'takeons_successful', 'takeons_total', 'tackles_won',
+                                'tackles_total', 'interceptions', 'recoveries', 'aerials_won', 'aerials_total']}
+        filas = [{'match_id': f'm{m}', 'player_id': p, 'team_id': 't', 'player_name': p,
+                  'match_date': f'2026-10-{m + 10}T16:00:00Z', 'demarcacion': 'Delantero',
+                  'grupo_demarcacion': 'Delanteros', 'minutes_played': 90, 'is_starter': True, **ceros,
+                  'xg': 0.5 if p == 'mixta' and m >= 2 else 0.0,
+                  'of_xG_p90': 0.5 if p == 'mixta' and m >= 2 else np.nan, 'of_goles_p90': 0.0}
+                 for m in range(4) for p in ('mixta', 'sin')]
+        _, df_temp = calcular_temporada(pd.DataFrame(filas))
+        out = {r['player_id']: r for r in filas_season_stats(df_temp, 'c', 's', 'ts')}
+        self.assertEqual(out['mixta']['xg_p90'], 0.5)
+        self.assertEqual(out['mixta']['radar_data']['metricas']['of_xG_p90'][0], 0.5)
+        self.assertIsNone(out['sin']['xg_p90'])
+
+    def test_eventos_nuevos(self):
+        """Solo se vuelven a procesar los partidos guardados sin eventos que Opta ya los da."""
+        from unittest import mock
+        from pipeline.ingest import IngestionPipeline
+        pipe = IngestionPipeline(dry_run=True)
+        pipe.adapter = mock.Mock()
+        pipe.adapter.get_match_events.side_effect = lambda mid: {'liveData': {}} if mid == 'b' else None
+        cache = pd.DataFrame({'match_id': ['a', 'b', 'c'], 'of_xG_p90': [0.1, np.nan, np.nan]})
+        self.assertEqual(pipe.eventos_nuevos(cache), {'b'})
+        self.assertEqual(pipe.adapter.get_match_events.call_count, 2)  # el que ya tiene eventos no se pide
+        self.assertEqual(pipe.eventos_nuevos(cache.drop(columns='of_xG_p90')), {'b'})
+
     def test_temporada(self):
         rng = np.random.default_rng(0)
         filas = []

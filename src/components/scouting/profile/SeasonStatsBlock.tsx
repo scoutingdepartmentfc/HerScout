@@ -14,7 +14,8 @@ export interface SeasonCompRow {
   starts: number;
   goals: number;
   assists: number;
-  xg: number;
+  xg: number | null; // null = no match with events (Opta gives no xG)
+  xgMinutes: number; // minutes of the matches with events
   yellowCards: number;
   passPct: number | null;
   minutes: number;
@@ -52,7 +53,10 @@ export const SeasonStatsBlock: React.FC<SeasonStatsBlockProps> = ({
       acc.starts += r.starts;
       acc.goals += r.goals;
       acc.assists += r.assists;
-      acc.xg += r.xg;
+      if (r.xg != null) {
+        acc.xg = (acc.xg ?? 0) + r.xg;
+        acc.xgMinutes += r.xgMinutes;
+      }
       acc.yel += r.yellowCards;
       acc.minutes += r.minutes;
       if (r.passPct != null && r.minutes > 0) {
@@ -65,7 +69,7 @@ export const SeasonStatsBlock: React.FC<SeasonStatsBlockProps> = ({
       }
       return acc;
     },
-    { apps: 0, starts: 0, goals: 0, assists: 0, xg: 0, yel: 0, minutes: 0, passWeighted: 0, passMinutes: 0, ratingWeighted: 0, ratingMinutes: 0 }
+    { apps: 0, starts: 0, goals: 0, assists: 0, xg: null as number | null, xgMinutes: 0, yel: 0, minutes: 0, passWeighted: 0, passMinutes: 0, ratingWeighted: 0, ratingMinutes: 0 }
   );
 
   const totalPassPct = totals.passMinutes > 0 ? Math.round(totals.passWeighted / totals.passMinutes) : null;
@@ -76,6 +80,13 @@ export const SeasonStatsBlock: React.FC<SeasonStatsBlockProps> = ({
     if (mins <= 0) return "—";
     return ((val * 90) / mins).toFixed(2);
   };
+
+  const xgTitle = (xg: number | null, xgMinutes: number, minutes: number) =>
+    xg == null
+      ? "No event data from Opta: xG not available"
+      : xgMinutes < minutes
+        ? `xG from the matches with event data only (${xgMinutes}' of ${minutes}')`
+        : undefined;
 
   const renderTable = () => (
     <table className="w-full border-collapse text-[11.5px] tabular-nums">
@@ -118,8 +129,8 @@ export const SeasonStatsBlock: React.FC<SeasonStatsBlockProps> = ({
               <td className="py-[5px] px-1.5 text-right text-[#e6edf7]">
                 {fmtStat(r.assists, r.minutes)}
               </td>
-              <td className="py-[5px] px-1.5 text-right text-[#e6edf7]">
-                {fmtStat(r.xg, r.minutes, 1)}
+              <td className="py-[5px] px-1.5 text-right text-[#e6edf7]" title={xgTitle(r.xg, r.xgMinutes, r.minutes)}>
+                {r.xg != null ? fmtStat(r.xg, r.xgMinutes, 1) : "—"}
               </td>
               <td className="py-[5px] px-1.5 text-right text-[#e6edf7]">
                 {fmtStat(r.yellowCards, r.minutes)}
@@ -156,8 +167,11 @@ export const SeasonStatsBlock: React.FC<SeasonStatsBlockProps> = ({
             <td className="py-[5px] px-1.5 text-right text-[#e6edf7]">
               {fmtStat(totals.assists, totals.minutes)}
             </td>
-            <td className="py-[5px] px-1.5 text-right text-[#e6edf7]">
-              {fmtStat(totals.xg, totals.minutes, 1)}
+            <td
+              className="py-[5px] px-1.5 text-right text-[#e6edf7]"
+              title={xgTitle(totals.xg, totals.xgMinutes, totals.minutes)}
+            >
+              {totals.xg != null ? fmtStat(totals.xg, totals.xgMinutes, 1) : "—"}
             </td>
             <td className="py-[5px] px-1.5 text-right text-[#e6edf7]">
               {fmtStat(totals.yel, totals.minutes)}

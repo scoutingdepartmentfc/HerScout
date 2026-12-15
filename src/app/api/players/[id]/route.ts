@@ -253,6 +253,7 @@ export async function GET(
         goals: number;
         assists: number;
         xg: number;
+        xgMinutes: number; // minutes of matches with events (the only ones with xG)
         yellowCards: number;
         passesCompleted: number;
         passesTotal: number;
@@ -279,6 +280,7 @@ export async function GET(
         goals: 0,
         assists: 0,
         xg: 0,
+        xgMinutes: 0,
         yellowCards: 0,
         passesCompleted: 0,
         passesTotal: 0,
@@ -305,7 +307,10 @@ export async function GET(
         c.ratingSum += Number(sc.score_general);
         c.ratingCount += 1;
       }
-      if (r.matches?.has_events) c.withEvents += 1;
+      if (r.matches?.has_events) {
+        c.withEvents += 1;
+        c.xgMinutes += Number(r.minutes_played) || 0;
+      }
       if (r.matches?.has_stats !== false) c.withStats += 1;
       coverage.set(k, c);
     }
@@ -320,11 +325,11 @@ export async function GET(
           ? Math.round(Number(s.passes_pct))
           : null;
       const xgTotal =
-        cov && cov.xg > 0
-          ? Math.round(cov.xg * 10) / 10
+        cov
+          ? cov.withEvents > 0 ? Math.round(cov.xg * 10) / 10 : null // no match with events: no data, not 0
           : s.xg_p90 != null && mins > 0
           ? Math.round(((Number(s.xg_p90) * mins) / 90) * 10) / 10
-          : 0;
+          : null;
       const avgMatchRating =
         cov && cov.ratingCount > 0
           ? Math.round((cov.ratingSum / cov.ratingCount) * 100) / 100
@@ -344,6 +349,7 @@ export async function GET(
         assists: cov?.assists ?? (s.assists_p90 != null && mins > 0 ? Math.round((Number(s.assists_p90) * mins) / 90) : 0),
         starts: cov?.starts ?? s.starts ?? 0,
         xg: xgTotal,
+        xgMinutes: cov ? cov.xgMinutes : mins,
         yellowCards: cov?.yellowCards ?? 0,
         passPct,
         avgMatchRating,
@@ -376,7 +382,8 @@ export async function GET(
           minutes_played: c.minutes,
           goals: c.goals,
           assists: c.assists,
-          xg: Math.round(c.xg * 10) / 10,
+          xg: c.withEvents > 0 ? Math.round(c.xg * 10) / 10 : null,
+          xgMinutes: c.xgMinutes,
           yellowCards: c.yellowCards,
           passPct: c.passesTotal > 0 ? Math.round((c.passesCompleted / c.passesTotal) * 100) : null,
           avgMatchRating: c.ratingCount > 0 ? Math.round((c.ratingSum / c.ratingCount) * 100) / 100 : null,

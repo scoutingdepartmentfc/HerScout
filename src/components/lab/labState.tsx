@@ -20,6 +20,18 @@ export interface LabFilters {
   minMinutes: number;
   contractMonths: number | null;
   metrics: MetricFilter[];
+  // "+ Filter" extras. Optional: boards saved before they existed do not have them
+  countries?: string[];
+  /** club names */
+  clubs?: string[];
+  /** T1–T7 */
+  clubTiers?: string[];
+  /** right | left | both */
+  feet?: string[];
+  /** cm */
+  height?: [number, number] | null;
+  /** € */
+  value?: [number | null, number | null] | null;
 }
 
 export const DEFAULT_FILTERS: LabFilters = {
@@ -30,6 +42,12 @@ export const DEFAULT_FILTERS: LabFilters = {
   minMinutes: 450,
   contractMonths: null,
   metrics: [],
+  countries: [],
+  clubs: [],
+  clubTiers: [],
+  feet: [],
+  height: null,
+  value: null,
 };
 
 export function monthsLeft(until?: string | null) {
@@ -51,6 +69,12 @@ export function applyFilters(data: LabPlayer[], pcts: Map<string, Record<string,
       const m = monthsLeft(p.contractUntil);
       if (m == null || m > f.contractMonths) continue;
     }
+    if (f.countries?.length && !f.countries.includes(p.country || "")) continue;
+    if (f.clubs?.length && !f.clubs.includes(p.teamName)) continue;
+    if (f.clubTiers?.length && !f.clubTiers.includes(p.clubTier || "")) continue;
+    if (f.feet?.length && !f.feet.includes(p.foot || "")) continue;
+    if (f.height && (p.height == null || p.height < f.height[0] || p.height > f.height[1])) continue;
+    if (f.value && (p.marketValue == null || (f.value[0] != null && p.marketValue < f.value[0]) || (f.value[1] != null && p.marketValue > f.value[1]))) continue;
     let pass = true;
     for (const mf of f.metrics) {
       const v = mf.mode === "pct" ? pcts.get(p.id)?.[mf.key] : p.v[mf.key];

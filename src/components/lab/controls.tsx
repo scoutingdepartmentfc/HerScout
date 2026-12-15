@@ -16,6 +16,7 @@ export function Dropdown({
   width = 300,
   align = "left",
   pill = true,
+  startOpen = false,
 }: {
   label?: string;
   value: React.ReactNode;
@@ -25,8 +26,10 @@ export function Dropdown({
   width?: number;
   align?: "left" | "right";
   pill?: boolean;
+  /** Opens as soon as it appears (a filter just added). */
+  startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;

@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
+import { Bandera } from "@/components/scouting/Bandera";
+import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
+import { CLUB_TIERS } from "@/lib/clubTiers";
 import { Check, Plus } from "lucide-react";
 import { Dropdown, HistSlider, MetricPicker, Segmented, Toggle, mono } from "./controls";
 import { LabPlayer, POSITION_GROUPS, fmtMetric, metricOf } from "./labData";
@@ -13,6 +16,85 @@ function Check2({ on }: { on: boolean }) {
     <span className={`flex h-4 w-4 shrink-0 items-center justify-center border ${on ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]" : "border-[var(--text-dim)]"}`}>
       {on && <Check className="h-3 w-3" strokeWidth={3} />}
     </span>
+  );
+}
+
+/** The extras of "+ Filter": a pill shows while it is open or has a value. */
+type Extra = "countries" | "clubs" | "clubTiers" | "feet" | "height" | "value";
+const EXTRAS: { id: Extra; label: string }[] = [
+  { id: "countries", label: "Nationality" },
+  { id: "clubs", label: "Club" },
+  { id: "clubTiers", label: "Club tier" },
+  { id: "value", label: "Market value" },
+  { id: "feet", label: "Preferred foot" },
+  { id: "height", label: "Height" },
+];
+const FEET = [
+  { id: "right", label: "Right" },
+  { id: "left", label: "Left" },
+  { id: "both", label: "Both" },
+];
+const VALUE_MAX = 2_000_000;
+const euro = (v: number) => (v >= 1e6 ? `€${(v / 1e6).toFixed(v % 1e6 ? 1 : 0)}m` : `€${Math.round(v / 1e3)}k`);
+
+/** Searchable checklist: picked first, then by number of players. */
+function PickList({ options, value, onChange, placeholder }: { options: { id: string; n: number; icon?: React.ReactNode }[]; value: string[]; onChange: (v: string[]) => void; placeholder: string }) {
+  const [q, setQ] = useState("");
+  const s = q.trim().toLowerCase();
+  const shown = options.filter((o) => !s || o.id.toLowerCase().includes(s)).sort((a, b) => Number(value.includes(b.id)) - Number(value.includes(a.id)) || b.n - a.n);
+  return (
+    <div>
+      <input
+        autoFocus
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder={placeholder}
+        className="h-9 w-full border border-[var(--rule-strong)] bg-black/40 px-3 text-[14px] outline-none focus:border-[var(--text-muted)]"
+      />
+      <div className="mt-2 max-h-[280px] overflow-y-auto">
+        {shown.slice(0, 120).map((o) => {
+          const on = value.includes(o.id);
+          return (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(on ? value.filter((x) => x !== o.id) : [...value, o.id])}
+              className="flex w-full items-center gap-2.5 px-1 py-1.5 text-left text-[13px] hover:bg-[var(--hi)]"
+            >
+              <Check2 on={on} />
+              {o.icon}
+              <span className="flex-1 truncate">{o.id}</span>
+              <span className="font-mono text-[11px] text-[var(--text-dim)]">{o.n}</span>
+            </button>
+          );
+        })}
+        {!shown.length && <p className="px-1 py-3 text-[12.5px] text-[var(--text-dim)]">Nothing matches.</p>}
+        {shown.length > 120 && <p className="px-1 py-2 text-[12px] text-[var(--text-dim)]">{shown.length - 120} more: type to search.</p>}
+      </div>
+    </div>
+  );
+}
+
+function ChipRow({ options, value, onChange }: { options: { id: string; label: string; title?: string }[]; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((o) => {
+        const on = value.includes(o.id);
+        return (
+          <button
+            key={o.id}
+            type="button"
+            title={o.title}
+            aria-pressed={on}
+            onClick={() => onChange(on ? value.filter((x) => x !== o.id) : [...value, o.id])}
+            className={`h-8 border px-2.5 font-mono text-[11.5px] ${on ? "border-[var(--paper)] bg-[var(--paper)] font-bold text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -44,6 +126,33 @@ export function FilterBar({
   const ages = useMemo(() => pool.map((p) => p.age).filter((a): a is number => a != null), [pool]);
   const minutes = useMemo(() => pool.map((p) => p.minutes), [pool]);
   const maxMin = useMemo(() => Math.max(900, ...minutes.slice(0, 5000)), [minutes]);
+
+  const countries = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of pool) if (p.country) m.set(p.country, (m.get(p.country) || 0) + 1);
+    return Array.from(m.entries()).map(([id, n]) => ({ id, n, icon: <Bandera country={id} size="xs" className="shrink-0" /> }));
+  }, [pool]);
+  const clubs = useMemo(() => {
+    const m = new Map<string, { n: number; p: LabPlayer }>();
+    for (const p of pool) {
+      if (!p.teamName || p.teamName === "Without club") continue;
+      const c = m.get(p.teamName);
+      if (c) c.n++;
+      else m.set(p.teamName, { n: 1, p });
+    }
+    return Array.from(m.entries()).map(([id, { n, p }]) => ({ id, n, icon: <EscudoEquipo badgeUrl={p.badgeUrl} name={id} size={16} /> }));
+  }, [pool]);
+  const [opened, setOpened] = useState<Extra[]>([]);
+  const hasValue = (x: Extra) => {
+    const v = f[x];
+    return Array.isArray(v) && v.length > 0;
+  };
+  const extras = EXTRAS.filter((x) => opened.includes(x.id) || hasValue(x.id));
+  const removeExtra = (x: Extra) => {
+    setOpened((o) => o.filter((y) => y !== x));
+    set({ [x]: x === "height" || x === "value" ? null : [] });
+  };
+  const listLabel = (v: string[] | undefined, many: string) => (!v?.length ? "Any" : v.length === 1 ? v[0] : `${v.length} ${many}`);
 
   const posLabel = f.positions.length ? f.positions.map((g) => POSITION_GROUPS.find((x) => x.id === g)?.code).join("·") : "All";
   const leagueLabel =
@@ -184,8 +293,70 @@ export function FilterBar({
         </Dropdown>
       )}
 
+      {extras.map(({ id, label }) => {
+        const common = { label, active: hasValue(id), onClear: () => removeExtra(id), startOpen: opened.includes(id) && !hasValue(id) };
+        if (id === "countries")
+          return (
+            <Dropdown key={id} {...common} value={listLabel(f.countries, "countries")} width={300}>
+              {() => <PickList options={countries} value={f.countries || []} onChange={(v) => set({ countries: v })} placeholder="Search country…" />}
+            </Dropdown>
+          );
+        if (id === "clubs")
+          return (
+            <Dropdown key={id} {...common} value={listLabel(f.clubs, "clubs")} width={320}>
+              {() => <PickList options={clubs} value={f.clubs || []} onChange={(v) => set({ clubs: v })} placeholder="Search club…" />}
+            </Dropdown>
+          );
+        if (id === "clubTiers")
+          return (
+            <Dropdown key={id} {...common} value={f.clubTiers?.length ? [...f.clubTiers].sort().join("·") : "Any"} width={340}>
+              {() => <ChipRow options={CLUB_TIERS.map((t) => ({ id: t.id, label: t.id, title: t.name }))} value={f.clubTiers || []} onChange={(v) => set({ clubTiers: v })} />}
+            </Dropdown>
+          );
+        if (id === "feet")
+          return (
+            <Dropdown key={id} {...common} value={f.feet?.length ? FEET.filter((x) => f.feet!.includes(x.id)).map((x) => x.label).join("·") : "Any"} width={240}>
+              {() => <ChipRow options={FEET} value={f.feet || []} onChange={(v) => set({ feet: v })} />}
+            </Dropdown>
+          );
+        if (id === "height")
+          return (
+            <Dropdown key={id} {...common} value={f.height ? `${f.height[0]}–${f.height[1]} cm` : "Any"} width={320}>
+              {() => (
+                <HistSlider
+                  values={pool.map((p) => p.height).filter((h): h is number => h != null)}
+                  min={145}
+                  max={195}
+                  value={f.height ? [f.height[0], f.height[1]] : [null, null]}
+                  onChange={([a, b]) => set({ height: a == null && b == null ? null : [a ?? 145, b ?? 195] })}
+                  fmt={(v) => `${v} cm`}
+                />
+              )}
+            </Dropdown>
+          );
+        const [lo, hi] = f.value || [null, null];
+        return (
+          <Dropdown key={id} {...common} value={lo != null && hi != null ? `${euro(lo)}–${euro(hi)}` : lo != null ? `≥ ${euro(lo)}` : hi != null ? `≤ ${euro(hi)}` : "Any"} width={340}>
+            {() => (
+              <HistSlider
+                values={pool.map((p) => p.marketValue).filter((v): v is number => v != null && v > 0)}
+                min={0}
+                max={VALUE_MAX}
+                step={10_000}
+                value={[lo, hi]}
+                // The right end means "no limit": a few players are worth more
+                onChange={([a, b]) => set({ value: !a && (b == null || b >= VALUE_MAX) ? null : [a || null, b != null && b < VALUE_MAX ? b : null] })}
+                fmt={euro}
+              />
+            )}
+          </Dropdown>
+        );
+      })}
+
       {!hide.includes("metrics") && (
         <AddFilter
+          extras={EXTRAS.filter((x) => !extras.includes(x))}
+          onExtra={(x) => setOpened((o) => [...o, x])}
           onMetric={(key) => set({ metrics: [...f.metrics, { key, mode: "pct", min: 80, max: null }] })}
           onContract={() => set({ contractMonths: 12 })}
           exclude={f.metrics.map((m) => m.key)}
@@ -198,7 +369,13 @@ export function FilterBar({
           <span className={`${mono} text-[11px] text-[var(--text-muted)]`}> / {pool.length.toLocaleString("en-GB")} players</span>
         </span>
         <DisplayMenu />
-        <button type="button" onClick={() => setFilters(DEFAULT_FILTERS)} className={`${mono} text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]`}>
+        <button
+          type="button"
+          onClick={() => {
+            setOpened([]);
+            setFilters(DEFAULT_FILTERS);
+          }} className={`${mono} text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]`}
+        >
           Reset
         </button>
       </div>
@@ -206,7 +383,19 @@ export function FilterBar({
   );
 }
 
-function AddFilter({ onMetric, onContract, exclude }: { onMetric: (k: string) => void; onContract: () => void; exclude: string[] }) {
+function AddFilter({
+  onMetric,
+  onContract,
+  exclude,
+  extras,
+  onExtra,
+}: {
+  onMetric: (k: string) => void;
+  onContract: () => void;
+  exclude: string[];
+  extras: { id: Extra; label: string }[];
+  onExtra: (x: Extra) => void;
+}) {
   return (
     <div className="[&>div>button]:border-dashed">
       <Dropdown value={<span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Plus className="h-3.5 w-3.5" />Filter</span>} width={340}>
@@ -218,10 +407,24 @@ function AddFilter({ onMetric, onContract, exclude }: { onMetric: (k: string) =>
                 onContract();
                 close();
               }}
-              className="mb-1 block w-full px-2 py-1.5 text-left text-[13.5px] text-[var(--text)] hover:bg-[var(--hi)]"
+              className="block w-full px-2 py-1.5 text-left text-[13.5px] text-[var(--text)] hover:bg-[var(--hi)]"
             >
               Contract left ≤ …
             </button>
+            {extras.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                onClick={() => {
+                  onExtra(x.id);
+                  close();
+                }}
+                className="block w-full px-2 py-1.5 text-left text-[13.5px] text-[var(--text)] hover:bg-[var(--hi)]"
+              >
+                {x.label}
+              </button>
+            ))}
+            <div className={`${mono} mt-2 border-t border-[var(--rule-strong)] px-2 pt-2.5 pb-1.5 text-[10.5px] text-[var(--text-dim)]`}>Any metric</div>
             <MetricPicker
               exclude={[...exclude, "@minutes", "@age"]}
               onPick={(k) => {

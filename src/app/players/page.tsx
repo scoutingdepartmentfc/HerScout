@@ -21,6 +21,7 @@ import { leagueId, leagueMatches, normLeague, parseLeagueId, playerInLeagues } f
 import { lowSampleLast } from "@/lib/sampleSize";
 import { PlayerListHeader, PlayerListRow } from "@/components/players/PlayerListRow";
 import { FilterPill, RangePopover, rangeLabel } from "@/components/players/FilterBar";
+import { FilterModal, FilterTick } from "@/components/players/FilterModal";
 import { PositionPopover, positionsLabel } from "@/components/players/PitchPositionPicker";
 import {
   ContractPopover,
@@ -489,7 +490,10 @@ const EDITABLE_POSITIONS = [
     });
     const qs = params.toString();
     const newPath = qs ? `/players?${qs}` : "/players";
-    window.history.replaceState(null, "", newPath);
+    // Only when it changes: Next.js drops a navigation in progress when the URL is rewritten
+    if (newPath !== window.location.pathname + window.location.search) {
+      window.history.replaceState(null, "", newPath);
+    }
   };
 
   const applyResponse = (json: PlayersResponse) => {
@@ -1294,75 +1298,46 @@ const EDITABLE_POSITIONS = [
         </div>
       </div>
       {leaguesModalOpen && (
-        <div
-          className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 pb-4 px-4"
-          onClick={() => setLeaguesModalOpen(false)}
+        <FilterModal
+          title="Leagues"
+          subtitle={
+            selectedLeagues.length > 0
+              ? `${selectedLeagues.length} selected · ${filteredAvailableLeagues.length} available`
+              : `${filteredAvailableLeagues.length} available`
+          }
+          search={leagueModalSearch}
+          onSearch={setLeagueModalSearch}
+          placeholder="Search league or country…"
+          onClear={selectedLeagues.length > 0 ? () => setSelectedLeagues([]) : undefined}
+          onClose={() => setLeaguesModalOpen(false)}
+          maxWidth={640}
         >
-          <div
-            className="w-full max-w-2xl max-h-[calc(100vh-7rem)] rounded-2xl border border-border/80 bg-[#0b1222] shadow-2xl flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-4 border-b border-border/60 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-white">Leagues / Competitions</h3>
-                <p className="text-xs text-slate-400">
-                  {selectedLeagues.length > 0
-                    ? `${selectedLeagues.length} selected · ${filteredAvailableLeagues.length} available`
-                    : `${filteredAvailableLeagues.length} leagues available`}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 flex-1 max-w-sm">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={leagueModalSearch}
-                    onChange={(e) => setLeagueModalSearch(e.target.value)}
-                    placeholder="Search league or country..."
-                    autoFocus
-                    className="w-full h-9 pl-9 pr-3 rounded-lg bg-navy-950 border border-border/80 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-                {selectedLeagues.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSelectedLeagues([])}
-                    className="text-xs text-slate-300 hover:text-white"
-                  >
-                    Clear
-                  </Button>
-                )}
-                <Button size="sm" onClick={() => setLeaguesModalOpen(false)}>
-                  Done
-                </Button>
-              </div>
-            </div>
-
-            <div className="p-4 overflow-y-auto flex flex-col gap-4">
-              {(() => {
-                const q = leagueModalSearch.trim().toLowerCase();
-                const filtered = filteredAvailableLeagues.filter(
-                  (l) => !q || l.name.toLowerCase().includes(q) || (l.country || "").toLowerCase().includes(q)
-                );
-                const byCountry = new Map<string, typeof filtered>();
-                for (const l of filtered) {
-                  const c = l.country || "Other";
-                  if (!byCountry.has(c)) byCountry.set(c, []);
-                  byCountry.get(c)!.push(l);
-                }
-                const countries = Array.from(byCountry.keys()).sort((a, b) => a.localeCompare(b));
-                return countries.map((country) => {
+          {(() => {
+            const q = leagueModalSearch.trim().toLowerCase();
+            const filtered = filteredAvailableLeagues.filter(
+              (l) => !q || l.name.toLowerCase().includes(q) || (l.country || "").toLowerCase().includes(q)
+            );
+            if (filtered.length === 0) return <div className="py-3 text-[12px] text-[var(--text-muted)]">No league matches.</div>;
+            const byCountry = new Map<string, typeof filtered>();
+            for (const l of filtered) {
+              const c = l.country || "Other";
+              if (!byCountry.has(c)) byCountry.set(c, []);
+              byCountry.get(c)!.push(l);
+            }
+            const countries = Array.from(byCountry.keys()).sort((a, b) => a.localeCompare(b));
+            return (
+              <div className="space-y-5">
+                {countries.map((country) => {
                   // Preservar el orden por nivel/categoría de sortLeaguesByCountryAndTier
                   const items = byCountry.get(country)!;
                   const allSelected = items.every((i) => selectedLeagues.includes(i.id));
                   return (
-                    <div key={country} className="space-y-2">
-                      <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <div key={country}>
+                      <div className="mb-1 flex items-center justify-between border-b border-[var(--rule-strong)] pb-1.5 font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
                         <div className="flex items-center gap-2">
-                          {country !== "Other" && <Bandera country={country} size="sm" />}
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-200">{country}</span>
-                          <span className="text-[11px] text-slate-400">({items.length})</span>
+                          {country !== "Other" && <Bandera country={country} size="xs" />}
+                          <span>{country}</span>
+                          <span className="text-[var(--text-dim)]">{items.length}</span>
                         </div>
                         <button
                           type="button"
@@ -1374,147 +1349,98 @@ const EDITABLE_POSITIONS = [
                                 : Array.from(new Set([...prev, ...ids]))
                             );
                           }}
-                          className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300"
+                          className="uppercase hover:text-[var(--text)]"
                         >
-                          {allSelected ? "Deselect all" : "All"}
+                          {allSelected ? "Clear" : "All"}
                         </button>
                       </div>
-                      <div className="flex flex-col gap-1.5">
-                        {items.map((opt) => {
-                          const selected = selectedLeagues.includes(opt.id);
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() =>
-                                setSelectedLeagues((prev) =>
-                                  prev.includes(opt.id) ? prev.filter((id) => id !== opt.id) : [...prev, opt.id]
-                                )
-                              }
-                              className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg border text-left transition-all ${selected
-                                  ? "bg-emerald-500/15 border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.18)]"
-                                  : "bg-navy-950/60 border-border/60 hover:border-slate-500 hover:bg-navy-900/70"
-                                }`}
-                            >
-                              <div className="w-7 h-7 rounded-md bg-white/5 flex items-center justify-center p-0.5 shrink-0">
-                                {opt.logoUrl ? (
-                                  <img src={opt.logoUrl} alt={opt.name} className="w-6 h-6 object-contain" loading="lazy" />
-                                ) : opt.country ? (
-                                  <Bandera country={opt.country} size="sm" />
-                                ) : (
-                                  <span className="text-sm">🏆</span>
-                                )}
-                              </div>
-                              <span className={`text-xs font-semibold leading-tight flex-1 ${selected ? "text-emerald-300" : "text-white"}`}>
-                                {opt.name}
-                              </span>
-                              <span
-                                className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${selected
-                                    ? "bg-emerald-500 border-emerald-400 text-navy-950 font-black"
-                                    : "border-white/20 text-transparent"
-                                  }`}
-                              >
-                                ✓
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {items.map((opt) => {
+                        const selected = selectedLeagues.includes(opt.id);
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() =>
+                              setSelectedLeagues((prev) =>
+                                prev.includes(opt.id) ? prev.filter((id) => id !== opt.id) : [...prev, opt.id]
+                              )
+                            }
+                            className={`flex h-[36px] w-full items-center gap-2.5 px-1 text-left text-[13px] hover:bg-white/[0.04] ${selected ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}
+                          >
+                            <FilterTick on={selected} />
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                              {opt.logoUrl ? (
+                                <img src={opt.logoUrl} alt="" className="h-6 w-6 object-contain" loading="lazy" />
+                              ) : opt.country ? (
+                                <Bandera country={opt.country} size="xs" />
+                              ) : null}
+                            </span>
+                            <span className="truncate">{opt.name}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   );
-                });
-              })()}
-            </div>
-          </div>
-        </div>
+                })}
+              </div>
+            );
+          })()}
+        </FilterModal>
       )}
 
       {teamsModalOpen && (
-        <div
-          className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 pb-4 px-4"
-          onClick={() => setTeamsModalOpen(false)}
+        <FilterModal
+          title="Clubs"
+          subtitle={
+            selectedTeams.length > 0
+              ? `${selectedTeams.length} selected · ${filteredAvailableTeams.length} available`
+              : `${filteredAvailableTeams.length} available`
+          }
+          search={teamModalSearch}
+          onSearch={setTeamModalSearch}
+          placeholder="Search club…"
+          onClear={selectedTeams.length > 0 ? () => setSelectedTeams([]) : undefined}
+          onClose={() => setTeamsModalOpen(false)}
+          maxWidth={900}
         >
-          <div
-            className="w-full max-w-4xl max-h-[calc(100vh-7rem)] rounded-2xl border border-border/80 bg-[#0b1222] shadow-2xl flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-4 border-b border-border/60 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-white">Clubs / Teams</h3>
-                <p className="text-xs text-slate-400">
-                  {selectedTeams.length > 0
-                    ? `${selectedTeams.length} selected · ${filteredAvailableTeams.length} available`
-                    : `${filteredAvailableTeams.length} clubs available`}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 flex-1 max-w-sm">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={teamModalSearch}
-                    onChange={(e) => setTeamModalSearch(e.target.value)}
-                    placeholder="Search club..."
-                    autoFocus
-                    className="w-full h-9 pl-9 pr-3 rounded-lg bg-navy-950 border border-border/80 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-                {selectedTeams.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSelectedTeams([])}
-                    className="text-xs text-slate-300 hover:text-white"
-                  >
-                    Clear
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  onClick={() => setTeamsModalOpen(false)}
-                >
-                  Done
-                </Button>
-              </div>
-            </div>
-
-            <div className="p-4 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-              {filteredAvailableTeams
-                .filter((t) => !teamModalSearch.trim() || t.name.toLowerCase().includes(teamModalSearch.trim().toLowerCase()))
-                .map((opt) => {
+          {(() => {
+            const q = teamModalSearch.trim().toLowerCase();
+            const shown = filteredAvailableTeams.filter((t) => !q || t.name.toLowerCase().includes(q));
+            if (shown.length === 0) return <div className="py-3 text-[12px] text-[var(--text-muted)]">No club matches.</div>;
+            return (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+                {shown.map((opt) => {
                   const selected = selectedTeams.includes(opt.id);
                   return (
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() =>
                         setSelectedTeams((prev) =>
                           prev.includes(opt.id) ? prev.filter((id) => id !== opt.id) : [...prev, opt.id]
                         )
                       }
-                      className={`group flex flex-col items-center text-center gap-2.5 p-3.5 rounded-xl border transition-all ${selected
-                          ? "bg-emerald-500/15 border-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.2)]"
-                          : "bg-navy-950/60 border-border/60 hover:border-slate-500 hover:bg-navy-900/70"
-                        }`}
+                      className={`relative flex flex-col items-center gap-2.5 rounded-[2px] border p-3.5 text-center transition-colors ${
+                        selected
+                          ? "border-[var(--paper)] bg-[var(--hi)] text-[var(--text)]"
+                          : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:border-[#5A5A57] hover:text-[var(--text)]"
+                      }`}
                     >
-                      <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
-                        <EscudoEquipo
-                          teamId={opt.teamId}
-                          badgeUrl={opt.badgeUrl}
-                          name={opt.name}
-                          size={44}
-                          className="shrink-0"
-                        />
-                      </div>
-                      <span className={`text-sm font-semibold leading-snug line-clamp-2 ${selected ? "text-emerald-300" : "text-white"}`}>
-                        {opt.name}
+                      <span className="absolute right-2 top-2">
+                        <FilterTick on={selected} />
                       </span>
+                      {/* Inside the filter the crest selects too, it does not open the club page */}
+                      <EscudoEquipo teamId={opt.teamId} badgeUrl={opt.badgeUrl} name={opt.name} size={44} className="pointer-events-none shrink-0" />
+                      <span className="line-clamp-2 text-[13px] leading-snug">{opt.name}</span>
                     </button>
                   );
                 })}
-            </div>
-          </div>
-        </div>
+              </div>
+            );
+          })()}
+        </FilterModal>
       )}
 
       {/* Custom Modal: Edit Player Position + Confirmation */}

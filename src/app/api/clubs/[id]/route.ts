@@ -53,26 +53,17 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       if (!cRes.error) comp = cRes.data;
     }
 
-    // Tier history
-    const histRes = await db
-      .from("club_tier_history")
-      .select("id, old_tier, new_tier, changed_by, changed_at")
-      .eq("team_id", clubId)
-      .order("changed_at", { ascending: false })
-      .limit(15);
-    const tierHistory = histRes.error ? [] : histRes.data || [];
-
     // 2. Squad players (match current_team_id, linked Opta/SD teams via sd_team_id, alias teams, or fm_team_name)
     const normClub = normalizeClubKey(team.name);
     const [{ data: linkedOptaRows }, { data: candidateTeams }] = await Promise.all([
       clubId.startsWith("sd-")
         ? db
             .from("teams")
-            .select("id, name, opta_rating, opta_global_rank, opta_rating_updated_at")
+            .select("id, name, competition_id, tier, tier_updated_by, tier_updated_at, opta_rating, opta_global_rank, opta_rating_updated_at")
             .eq("sd_team_id", clubId)
         : Promise.resolve({ data: [] }),
       normClub
-        ? db.from("teams").select("id, name, opta_rating, opta_global_rank, opta_rating_updated_at").ilike("name", `%${normClub.split(" ")[0]}%`)
+        ? db.from("teams").select("id, name, competition_id, tier, tier_updated_by, tier_updated_at, opta_rating, opta_global_rank, opta_rating_updated_at").ilike("name", `%${normClub.split(" ")[0]}%`)
         : Promise.resolve({ data: [] }),
     ]);
     const linkedOptas = linkedOptaRows || [];
@@ -82,6 +73,29 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         (t.id.startsWith("sd-") && normalizeClubKey(t.name) === normClub) ||
         (clubId.startsWith("sd-") && !t.id.startsWith("sd-") && normalizeClubKey(t.name) === normClub)
     );
+    // The tier may be on the linked Opta club instead of the Soccerdonna one (same rule as the list, /api/clubs):
+    // by sd_team_id, or by name within the same league when nothing is linked
+    const tierSource = team.tier
+      ? null
+      : (linkedOptas.length
+          ? linkedOptas
+          : aliasMatches.filter((t: any) => clubId.startsWith("sd-") && !t.id.startsWith("sd-") && comp?.id && t.competition_id === comp.id)
+        ).find((t: any) => t.tier) || null;
+    if (tierSource) {
+      team.tier = tierSource.tier;
+      team.tier_updated_by = tierSource.tier_updated_by;
+      team.tier_updated_at = tierSource.tier_updated_at;
+    }
+
+    // Tier history
+    const histRes = await db
+      .from("club_tier_history")
+      .select("id, old_tier, new_tier, changed_by, changed_at")
+      .in("team_id", tierSource ? [clubId, tierSource.id] : [clubId])
+      .order("changed_at", { ascending: false })
+      .limit(15);
+    const tierHistory = histRes.error ? [] : histRes.data || [];
+
     const optaWithRating =
       linkedOptas.find((o: any) => o.opta_rating != null) ||
       aliasMatches.find((o: any) => !o.id.startsWith("sd-") && o.opta_rating != null) ||

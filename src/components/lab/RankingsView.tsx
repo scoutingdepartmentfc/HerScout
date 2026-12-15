@@ -56,7 +56,7 @@ export function RankingsView() {
   }, [metricSet, s.extra, s.removed, s.order]);
 
   const keys = useMemo(() => Array.from(new Set([...cols, ...filters.metrics.map((m) => m.key)])), [cols, filters.metrics]);
-  const { data, loading, error } = useLabData(keys);
+  const { data, loading, error, retry } = useLabData(keys);
   const pcts = useMemo(() => percentiles(data, keys), [data, keys]);
   const pass = useMemo(() => applyFilters(data, pcts, filters), [data, pcts, filters]);
   const rows = useMemo(() => data.filter((p) => pass.has(p.id)), [data, pass]);
@@ -165,7 +165,12 @@ export function RankingsView() {
         </div>
 
         {error ? (
-          <p className="py-16 text-center text-[13px] text-[var(--alert)]">{error}</p>
+          <div className="py-16 text-center">
+            <p className="text-[14px] text-[var(--text)]">{error}</p>
+            <button type="button" onClick={retry} className={`${mono} mt-4 h-9 bg-[var(--paper)] px-4 text-[11.5px] font-bold text-[var(--ink)] hover:bg-white`}>
+              Try again
+            </button>
+          </div>
         ) : loading ? (
           <p className={`${mono} py-24 text-center text-[11px] text-[var(--text-dim)]`}>Loading players…</p>
         ) : (

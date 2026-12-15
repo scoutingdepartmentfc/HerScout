@@ -21,7 +21,7 @@ type Snapshot<T> = { builtFrom: number; season: string; value: T };
 
 const fileFor = (season: string) => `${DIR}/${encodeURIComponent(season).replace(/%/g, "_")}.json.gz`;
 
-async function downloadBytes(path: string): Promise<Buffer | null> {
+export async function downloadCacheFile(path: string): Promise<Buffer | null> {
   const db = supabaseAdmin as any;
   if (!db?.storage) return null;
   const { data, error } = await db.storage.from(BUCKET).download(path);
@@ -29,8 +29,9 @@ async function downloadBytes(path: string): Promise<Buffer | null> {
   return Buffer.from(await data.arrayBuffer());
 }
 
-async function invalidatedAt(): Promise<number> {
-  const buf = await downloadBytes(MARKER);
+/** When the pipeline (or an edit) last marked the saved copies as old. Also used by lib/labDataset. */
+export async function playersInvalidatedAt(): Promise<number> {
+  const buf = await downloadCacheFile(MARKER);
   if (!buf) return 0;
   try {
     return Number(JSON.parse(buf.toString("utf8")).at) || 0;
@@ -42,7 +43,7 @@ async function invalidatedAt(): Promise<number> {
 /** El listado guardado de esa temporada, o null si no hay uno válido. Nunca lanza. */
 export async function readPlayersSnapshot<T>(season: string): Promise<{ value: T; builtFrom: number } | null> {
   try {
-    const [buf, invAt] = await Promise.all([downloadBytes(fileFor(season)), invalidatedAt()]);
+    const [buf, invAt] = await Promise.all([downloadCacheFile(fileFor(season)), playersInvalidatedAt()]);
     if (!buf) return null;
     const snap = JSON.parse(gunzipSync(buf).toString("utf8")) as Snapshot<T>;
     if (snap.season !== season || !snap.builtFrom) return null;
@@ -54,7 +55,7 @@ export async function readPlayersSnapshot<T>(season: string): Promise<{ value: T
   }
 }
 
-async function upload(path: string, body: Buffer, contentType: string) {
+export async function uploadCacheFile(path: string, body: Buffer, contentType: string) {
   const db = supabaseAdmin as any;
   const put = () => db.storage.from(BUCKET).upload(path, body, { contentType, upsert: true, cacheControl: "0" });
   let { error } = await put();
@@ -71,9 +72,9 @@ async function upload(path: string, body: Buffer, contentType: string) {
  */
 export async function writePlayersSnapshot<T>(season: string, value: T, builtFrom: number) {
   try {
-    if (builtFrom <= (await invalidatedAt())) return;
+    if (builtFrom <= (await playersInvalidatedAt())) return;
     const snap: Snapshot<T> = { builtFrom, season, value };
-    await upload(fileFor(season), gzipSync(Buffer.from(JSON.stringify(snap))), "application/gzip");
+    await uploadCacheFile(fileFor(season), gzipSync(Buffer.from(JSON.stringify(snap))), "application/gzip");
   } catch (e) {
     console.warn("[PLAYERS_SNAPSHOT] write failed:", e);
   }
@@ -83,7 +84,7 @@ export async function writePlayersSnapshot<T>(season: string, value: T, builtFro
 export async function invalidatePlayersSnapshots() {
   (globalThis as { __herscoutPlayersCacheResetAt?: number }).__herscoutPlayersCacheResetAt = Date.now();
   try {
-    await upload(MARKER, Buffer.from(JSON.stringify({ at: Date.now() })), "application/json");
+    await uploadCacheFile(MARKER, Buffer.from(JSON.stringify({ at: Date.now() })), "application/json");
   } catch (e) {
     console.warn("[PLAYERS_SNAPSHOT] invalidate failed:", e);
   }

@@ -19,11 +19,13 @@ let baseCache: LabBase | null = null;
 
 export async function labBase(db: any): Promise<LabBase> {
   if (baseCache && Date.now() - baseCache.at < 10 * 60 * 1000) return baseCache;
-  const [{ data: seasons }, compsRes, { data: teams }] = await Promise.all([
+  const [{ data: seasons, error: seasonsError }, compsRes, { data: teams }] = await Promise.all([
     db.from("seasons").select("id, name, is_active, end_date"),
     db.from("competitions").select("id, name, country, tier, transfer_window"),
     db.from("teams").select("id, tier").not("tier", "is", null).limit(20000),
   ]);
+  // Without seasons every view would come out empty, and stay so for 10 min
+  if (seasonsError || !seasons?.length) throw new Error(seasonsError?.message || "No seasons");
   // transfer_window arrives with the v3.8 migration
   const comps = compsRes.error ? (await db.from("competitions").select("id, name, country, tier")).data : compsRes.data;
   const seasonIds = (seasons || []).filter((s: any) => isCurrentSeason(s)).map((s: any) => s.id);

@@ -152,6 +152,10 @@ export interface LabPlayer {
   contractUntil: string | null;
   marketValue: number | null;
   last5?: number[];
+  /** right | left | both */
+  foot: string | null;
+  /** cm */
+  height: number | null;
   row: PlayerListRow;
   /** lab key → value */
   v: Record<string, number | null>;
@@ -191,17 +195,20 @@ export function useLabData(keys: string[]) {
   const need = useMemo(() => storedKeys(keys), [keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   const [wire, setWire] = useState<Wire | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
     setError(null);
     fetchWire(need)
+      // One silent second try: the server keeps what it had already read
+      .catch(() => new Promise((r) => setTimeout(r, 1500)).then(() => fetchWire(need)))
       .then((w) => alive && setWire(w))
       .catch((e) => alive && setError(e.message));
     return () => {
       alive = false;
     };
-  }, [need.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [need.join(","), attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const data = useMemo<LabPlayer[]>(() => {
     if (!wire || !players.length) return [];
@@ -240,6 +247,8 @@ export function useLabData(keys: string[]) {
         contractUntil: p.contractUntil ?? null,
         marketValue: p.marketValue ?? null,
         last5: p.last5Ratings,
+        foot: typeof p.preferredFoot === "string" ? p.preferredFoot.toLowerCase() : null,
+        height: Number(p.height) > 100 ? Number(p.height) : null,
         row: p,
         v: {},
       };
@@ -249,7 +258,10 @@ export function useLabData(keys: string[]) {
     return out;
   }, [wire, players, scoreMode, keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { data, loading: listLoading || (!wire && !error), error, total: players.length };
+  /** The rows on screen do not have the metric just picked yet */
+  const refreshing = !!wire && !error && need.some((k) => !wire.keys.includes(k));
+  const retry = () => setAttempt((n) => n + 1);
+  return { data, loading: (listLoading && !players.length) || (!wire && !error), refreshing, error, retry, total: players.length };
 }
 
 function valueOf(key: string, p: LabPlayer, raw: Record<string, number | null>): number | null {

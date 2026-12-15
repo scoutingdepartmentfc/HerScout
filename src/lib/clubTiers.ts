@@ -45,6 +45,8 @@ export function normalizeClubKey(name?: string | null): string {
 export function getPositionGroup(pos?: string | null): PositionGroupKey {
   const s = (pos || "").toLowerCase();
   if (s.includes("porter") || s.includes("goalkeeper") || s === "gk") return "GOALKEEPERS";
+  // Before the defenders: "Mediocentro Defensivo", "Defensive Midfielder" and "Central Midfielder" are midfielders
+  if (s.includes("medio") || s.includes("midfield") || s.includes("pivote")) return "MIDFIELDERS";
   if (
     s.includes("defens") ||
     s.includes("lateral") ||

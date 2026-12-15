@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/apiQueue";
 import React, { useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Navbar } from "./Navbar";

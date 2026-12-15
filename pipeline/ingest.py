@@ -430,20 +430,30 @@ class IngestionPipeline:
         } for r in df_sp.itertuples()]
         season_rows = filas_season_stats(df_temp, cid, sid, ts)
         if actualizar_jugadoras:
-            # Demarcación principal = la de más minutos en la temporada (se asegura que existan en players antes de FK)
+            # Se asegura que existan en players antes de FK. La demarcación de la temporada solo se pone a las que no
+            # tienen: la principal (más minutos en total) la fija scripts/recompute_scores.mjs a la vez que las notas.
+            # Pisarla aquí dejaba la nota guardada y el perfil con posiciones distintas.
+            from .demarcaciones import SIN_DEMARCACION
+            con_demarcacion = {p['id'] for p in self.store.select_all('players', 'id,primary_position')
+                               if p.get('primary_position') not in SIN_DEMARCACION} if self.store.online else set()
             principal = cache.groupby(['player_id', 'demarcacion'])['minutes_played'].sum().reset_index() \
                 .sort_values('minutes_played').drop_duplicates('player_id', keep='last')
             nombres = cache.drop_duplicates('player_id', keep='last').set_index('player_id')['player_name']
-            filas = []
+            filas, sin_tocar_dem = [], []
             for r in principal.itertuples():
                 if r.player_id in manuales:
                     continue  # demarcación fijada a mano: no se pisa
                 perfil = perfiles.get(r.player_id, {})
-                filas.append({'id': r.player_id, 'name': perfil.get('name') or nombres.get(r.player_id) or 'Jugador',
+                nombre = perfil.get('name') or nombres.get(r.player_id) or 'Jugador'
+                if r.player_id in con_demarcacion:
+                    sin_tocar_dem.append({'id': r.player_id, 'name': nombre, 'updated_at': ts})
+                    continue
+                filas.append({'id': r.player_id, 'name': nombre,
                               'primary_position': r.demarcacion,
                               'grupo_demarcacion': cache.loc[cache['demarcacion'] == r.demarcacion, 'grupo_demarcacion'].iloc[0],
                               'updated_at': ts})
             self.store.upsert('players', filas)
+            self.store.upsert('players', sin_tocar_dem)
         else:
             # Sin crear fichas: fuera las jugadoras de la caché que ya no están en players (fusionadas o borradas),
             # que romperían la clave foránea. Siguen contando como referencia en el cálculo de la liga.

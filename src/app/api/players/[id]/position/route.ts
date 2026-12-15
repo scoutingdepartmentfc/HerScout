@@ -1,22 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { invalidatePlayersSnapshots } from "@/lib/playersSnapshot";
+import { POSITION_GROUPS } from "@/lib/mainPosition";
 
 export const runtime = "nodejs";
-
-const POSITION_GROUPS: Record<string, string> = {
-  Portero: "Porteros",
-  "Lateral Derecho": "Laterales",
-  "Lateral Izquierdo": "Laterales",
-  "Central Derecho": "Centrales",
-  "Central Izquierdo": "Centrales",
-  Mediocentro: "Medios",
-  "Mediocentro Defensivo": "Medios",
-  Mediapunta: "Mediapuntas",
-  "Extremo Derecho": "Extremos",
-  "Extremo Izquierdo": "Extremos",
-  Delantero: "Delanteros",
-};
 
 /**
  * Saves a position fixed by hand (players.manual_overrides.primary_position) and marks it as pending

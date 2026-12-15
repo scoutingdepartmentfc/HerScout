@@ -543,6 +543,8 @@ def import_wyscout_excel(
         p_country = str(rec.get("Passport country") or rec.get("Birth country") or country).split(",")[0].strip()
 
         previa = emp.jugadoras.get(pid) or {}
+        # La demarcación guardada (más minutos en total, scripts/recompute_scores.mjs) no se pisa al reimportar
+        conocida = previa.get("primary_position") not in (None, "", "Desconocida")
         players_rows.append({
             "id": pid,
             "sd_id": -int(pid_hash, 16),
@@ -552,8 +554,8 @@ def import_wyscout_excel(
             "birth_date": birth_date,
             "height": _int_or_none(rec.get("Height")),
             "weight": _int_or_none(rec.get("Weight")),
-            "primary_position": dem,
-            "grupo_demarcacion": grupo,
+            "primary_position": previa["primary_position"] if conocida else dem,
+            "grupo_demarcacion": get_grupo_demarcacion(previa["primary_position"]) if conocida else grupo,
             "current_team_id": tinfo["id"],
             "current_league_name": full_name,
             "updated_at": now_iso,

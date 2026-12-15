@@ -72,6 +72,12 @@ export function seasonRatingRow<T extends RatingRowLike & { seasons?: (SeasonInf
 ): T | null {
   const current = rated.filter((r) => isCurrentSeason(r.seasons));
   if (current.length) return ratingRow(current);
-  const sorted = [...rated].sort((a, b) => String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")));
+  // Two seasons starting the same day: the one with most minutes, then by name (never the order the rows arrive in)
+  const sorted = [...rated].sort(
+    (a, b) =>
+      String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")) ||
+      (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0) ||
+      String(a.seasons?.name || "").localeCompare(String(b.seasons?.name || ""))
+  );
   return ratingRow(sorted.filter((r) => r.seasons?.name === sorted[0]?.seasons?.name));
 }

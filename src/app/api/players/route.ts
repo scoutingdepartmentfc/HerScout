@@ -10,10 +10,10 @@ import { isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
 import { ratingRow } from "@/lib/internationalCompetitions";
 import { getLeagueSubPriority } from "@/lib/leagueCountry";
 import { fetchSeasonStatsRows, perfilSelect } from "@/lib/seasonStatsRows";
-import { cdnCacheHeaders } from "@/lib/cdnCache";
-import { readPlayersSnapshot, writePlayersSnapshot } from "@/lib/playersSnapshot";
+import { playersInvalidatedAt, readPlayersSnapshot, writePlayersSnapshot } from "@/lib/playersSnapshot";
 import { encodeRows } from "@/lib/compactRows";
 import { coefFor } from "@/lib/positionalScoring";
+import { POSITION_GROUPS, knownPosition } from "@/lib/mainPosition";
 
 /** Country shown for international competitions in the league filter (grouped apart from countries) */
 const INTERNATIONAL_COUNTRY = "Internacional";
@@ -447,25 +447,11 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
       )[0];
       const p = preferOptaClub(latestRow.players);
 
-      // Pick the position with the most minutes played across the rows in scope,
-      // matching the profile page's primaryPosition logic instead of using the single latest row.
-      const minutesByPos = new Map<string, number>();
-      for (const r of playerRows) {
-        const pos = r.demarcacion || p.primary_position;
-        if (!pos) continue;
-        minutesByPos.set(pos, (minutesByPos.get(pos) || 0) + (Number(r.minutes_played) || 0));
-      }
-      let mostPlayedPosition = latestRow.demarcacion || p.primary_position || "Centrocampista";
-      let bestPosMins = -1;
-      for (const [pos, mins] of Array.from(minutesByPos.entries())) {
-        if (mins > bestPosMins) {
-          bestPosMins = mins;
-          mostPlayedPosition = pos;
-        }
-      }
-      // Position fixed by hand in /players wins over the minutes played (until and after the engine re-rates her)
+      // Her position (most minutes, or fixed by hand) as saved with the ratings (lib/mainPosition): the one behind
+      // ovr_league / ovr_world and the one the profile shows
       const manualPos: string | undefined = p.manual_overrides?.primary_position;
-      if (manualPos) mostPlayedPosition = manualPos;
+      const mostPlayedPosition: string =
+        manualPos || knownPosition(p.primary_position) || latestRow.demarcacion || "Centrocampista";
       const positionRow =
         [...playerRows]
           .filter((r: any) => (r.demarcacion || p.primary_position) === mostPlayedPosition)
@@ -502,7 +488,9 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
       // OVR (v3.9): her domestic league's row of the current season (same as the profile), not an average with
       // the Champions League or national-team games. No rated row this season → her latest rated season.
       const rated = (rows: any[]) => rows.filter((r: any) => Number(r.ovr_league) > 0);
-      const scoreRow: any = ratingRow(rated(recentRows)) ?? seasonRatingRow(rated(playerRows));
+      // Every season in scope = exactly the profile header's row
+      const scoreRow: any =
+        (season === "all" ? null : ratingRow(rated(recentRows))) ?? seasonRatingRow(rated(playerRows));
       const latestNotaGlobal = scoreRow?.ovr_league != null ? Number(scoreRow.ovr_league) : null;
       const latestNotaWorld = scoreRow?.ovr_world != null ? Number(scoreRow.ovr_world) : null;
       const getScopeRating = (k: string) => (scoreRow?.[k] != null && Number.isFinite(Number(scoreRow[k])) ? Number(scoreRow[k]) : null);
@@ -542,7 +530,7 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         birthDate: p.birth_date,
         photoUrl: p.manual_overrides?.photoUrl || p.fotmob_photo_url || p.photo_url,
         position: mostPlayedPosition,
-        grupoDemarcacion: (manualPos && p.grupo_demarcacion) || positionRow.grupo_demarcacion || p.grupo_demarcacion || "General",
+        grupoDemarcacion: POSITION_GROUPS[mostPlayedPosition] || positionRow.grupo_demarcacion || p.grupo_demarcacion || "General",
         positionPending: !!p.manual_overrides?.position_pending,
         perfil: positionRow.perfil || latestRow.perfil || null,
         shirtNumber: p.shirt_number,
@@ -754,7 +742,23 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
 // Listado por temporada: memoria de la instancia → listado guardado en Storage → cálculo desde la base de datos
 const processedInflight = new Map<string, Promise<ProcessedSeason>>();
 
+/**
+ * New scores (pipeline) or an edit on another instance: the copies in this instance's memory stop being valid too,
+ * so the list never keeps older ratings than the profile. The mark is read at most every 30 s.
+ */
+let markReadAt = 0;
+async function syncInvalidation() {
+  if (Date.now() - markReadAt < 30_000) return;
+  markReadAt = Date.now();
+  const at = await playersInvalidatedAt().catch(() => 0);
+  if (at > (cacheResetStore.__herscoutPlayersCacheResetAt ?? 0)) cacheResetStore.__herscoutPlayersCacheResetAt = at;
+}
+
+// Short CDN life and no stale copies: ratings must match the profile, which reads the database
+const LIST_CACHE = { "Vercel-CDN-Cache-Control": "max-age=60", "Cache-Control": "private, max-age=30" };
+
 async function getProcessed(db: any, season: string): Promise<ProcessedSeason> {
+  await syncInvalidation();
   const resetAt = cacheResetStore.__herscoutPlayersCacheResetAt ?? 0;
   const hit = processedCache.get(season);
   if (hit && hit.timestamp >= resetAt && Date.now() - hit.timestamp < CACHE_TTL_MS) return hit.value;
@@ -965,7 +969,7 @@ export async function GET(req: NextRequest) {
         filters: processed.filters,
         ...(processed.incomplete ? { incomplete: true } : {}),
       }, {
-        headers: processed.incomplete ? NO_STORE : cdnCacheHeaders(),
+        headers: processed.incomplete ? NO_STORE : LIST_CACHE,
       });
     }
 
@@ -976,7 +980,7 @@ export async function GET(req: NextRequest) {
       filters: processed.filters,
       ...(processed.incomplete ? { incomplete: true } : {}),
     }, {
-      headers: processed.incomplete ? NO_STORE : cdnCacheHeaders(),
+      headers: processed.incomplete ? NO_STORE : LIST_CACHE,
     });
   } catch (err: any) {
     console.error("[API_PLAYERS_ERROR]", err);

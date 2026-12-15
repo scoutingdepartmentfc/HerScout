@@ -1,3 +1,4 @@
+import { knownPosition } from "@/lib/mainPosition";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
@@ -183,8 +184,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       const rows = (statsByPlayer.get(p.id) || []).sort((a, b) =>
         String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || ""))
       );
-      // Most-played position across rows
-      const minsByPos = new Map<string, number>();
       let mp = 0;
       let min = 0;
       let gls = 0;
@@ -193,8 +192,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       const latestSeasonName = rows[0]?.seasons?.name || null;
       const inScope = (r: any) => (currentRows.length ? currentRows.includes(r) : !latestSeasonName || r.seasons?.name === latestSeasonName);
       for (const r of rows) {
-        const pos = r.demarcacion || p.primary_position;
-        if (pos) minsByPos.set(pos, (minsByPos.get(pos) || 0) + (Number(r.minutes_played) || 0));
         if (inScope(r)) {
           mp += Number(r.matches_played) || 0;
           const m = Number(r.minutes_played) || 0;
@@ -202,14 +199,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
           gls += Math.round(((Number(r.goals_p90) || 0) * m) / 90);
         }
       }
-      let bestPos = p.primary_position || "Midfielder";
-      let bestMins = -1;
-      for (const [pos, m] of Array.from(minsByPos.entries())) {
-        if (m > bestMins) {
-          bestMins = m;
-          bestPos = pos;
-        }
-      }
+      // Saved with the ratings (lib/mainPosition), as in Player Database and the profile
+      const bestPos = knownPosition(p.primary_position) || rows[0]?.demarcacion || "Midfielder";
       const posRow = rows.find((r) => (r.demarcacion || p.primary_position) === bestPos && r.radar_data?.perfil) || rows[0];
       // v3.9: rating = her domestic league row of the latest season (as the profile and Player Database)
       const scoreRow = seasonRatingRow(rows.filter((r) => Number(r.nota_global) > 0));

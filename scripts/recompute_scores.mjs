@@ -5,6 +5,9 @@
  * Action "cierre") and from Administration › Leagues (after a coefficient change).
  *
  * Node ≥ 22.6 (TypeScript type stripping), no npm dependencies: Supabase REST with fetch.
+ * It first sets every player's position (players.primary_position, src/lib/mainPosition.ts): the one with most minutes,
+ * or the one fixed by hand. Position and scores are saved together, so the list and the profile always agree.
+ *
  *   node scripts/recompute_scores.mjs                 all seasons, writes
  *   node scripts/recompute_scores.mjs --dry "Irene Guerrero" "Bramblett"   no writes; stored vs new scores of those players + change per position
  * Env: SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY (.env.local is read if present).
@@ -12,6 +15,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { computeScores, coefFor } from "../src/lib/positionalScoring.ts";
 import { positionalConfigFor, withWeights } from "../src/lib/positionalStatsConfig.ts";
+import { POSITION_GROUPS, mainPosition } from "../src/lib/mainPosition.ts";
 import { RATING_POSITIONS, validateWeights } from "../src/lib/ratingCatalogue.ts";
 
 if (existsSync(".env.local")) {
@@ -93,7 +97,7 @@ const coefOf = (id) => coefMap.get(id) ?? coefFor(null);
 async function getStats() {
   const out = [];
   let last = "";
-  const cols = "id,player_id,competition_id,season_id,team_id,grupo_demarcacion,minutes_played,nota_global,ovr_league,ovr_world,metricas:radar_data->metricas";
+  const cols = "id,player_id,competition_id,season_id,team_id,demarcacion,grupo_demarcacion,minutes_played,nota_global,ovr_league,ovr_world,metricas:radar_data->metricas";
   for (;;) {
     const page = await get(`player_season_stats?select=${cols}&order=id&limit=200${last ? `&id=gt.${last}` : ""}`, 200);
     const fetched = page.length;
@@ -104,13 +108,45 @@ async function getStats() {
   return out;
 }
 
-const [raw, seasons, players] = await Promise.all([
+/** Minutes by position of every match (keyset pagination). */
+async function getMatches() {
+  const out = [];
+  let last = "";
+  for (;;) {
+    const page = await get(`player_match_stats?select=id,player_id,competition_id,season_id,demarcacion,minutes_played&order=id&limit=1000${last ? `&id=gt.${last}` : ""}`, 1000);
+    out.push(...page);
+    if (page.length < 1000) break;
+    last = page[page.length - 1].id;
+  }
+  return out;
+}
+const groupByPlayer = (list) => {
+  const m = new Map();
+  for (const r of list) (m.get(r.player_id) || m.set(r.player_id, []).get(r.player_id)).push(r);
+  return m;
+};
+
+const [raw, seasons, players, matches] = await Promise.all([
   getStats(),
   get("seasons?select=id,name&order=id"),
-  get("players?select=id,name,match_name,primary_position&order=id"),
+  get("players?select=id,name,match_name,primary_position,grupo_demarcacion,manual:manual_overrides->>primary_position&order=id"),
+  getMatches(),
 ]);
 const seasonName = new Map(seasons.map((s) => [s.id, s.name]));
 const playerById = new Map(players.map((p) => [p.id, p]));
+
+// Position of every player with minutes
+const matchesBy = groupByPlayer(matches);
+const seasonsBy = groupByPlayer(raw);
+const positionChanges = [];
+for (const p of players) {
+  if (!matchesBy.has(p.id) && !seasonsBy.has(p.id)) continue;
+  const pos = mainPosition(matchesBy.get(p.id) || [], seasonsBy.get(p.id) || [], { manual: p.manual, current: p.primary_position });
+  if (!pos || (pos === p.primary_position && p.grupo_demarcacion === POSITION_GROUPS[pos])) continue;
+  if (!p.manual && POSITION_GROUPS[pos]) positionChanges.push({ id: p.id, from: p.primary_position, to: pos });
+  p.primary_position = pos;
+}
+console.log(`Posición por minutos (${matches.length} partidos): ${positionChanges.length} jugadoras cambian`);
 const rows = raw.map((r) => {
   const p = playerById.get(r.player_id);
   return { ...r, players: p, season_name: seasonName.get(r.season_id) ?? null, primary_position: p?.primary_position ?? null };
@@ -182,15 +218,41 @@ if (dry && moversLeagues.length) {
 }
 if (dry) process.exit(0);
 
+// Positions first, then the scores worked out with them. A position fixed by hand meanwhile is never overwritten.
+for (const pos of Object.keys(POSITION_GROUPS)) {
+  const ids = positionChanges.filter((c) => c.to === pos).map((c) => c.id);
+  for (let i = 0; i < ids.length; i += 100) {
+    const list = ids.slice(i, i + 100).map((id) => `"${id}"`).join(",");
+    const res = await fetch(`${URL_}/rest/v1/players?id=in.(${encodeURIComponent(list)})&manual_overrides->>primary_position=is.null`, {
+      method: "PATCH",
+      headers: { ...H, Prefer: "return=minimal" },
+      body: JSON.stringify({ primary_position: pos, grupo_demarcacion: POSITION_GROUPS[pos] }),
+    });
+    if (!res.ok) throw new Error(`players (${pos}): HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+  }
+}
+
+/** Saves a batch; on a timeout or an overloaded database it retries in halves (a stop midway would leave old and new scores mixed). */
+async function saveScores(batch, attempt = 1) {
+  let error;
+  try {
+    const res = await fetch(`${URL_}/rest/v1/rpc/apply_season_scores`, { method: "POST", headers: H, body: JSON.stringify({ rows: batch }) });
+    if (res.ok) return;
+    error = `HTTP ${res.status} ${(await res.text()).slice(0, 300)}`;
+  } catch (e) {
+    error = String(e);
+  }
+  if (attempt >= 7) throw new Error(`apply_season_scores: ${error}`);
+  await new Promise((r) => setTimeout(r, 1500 * attempt));
+  const half = Math.ceil(batch.length / 2);
+  await saveScores(batch.slice(0, half), attempt + 1);
+  if (half < batch.length) await saveScores(batch.slice(half), attempt + 1);
+}
 let done = 0;
-for (let i = 0; i < updates.length; i += 500) {
-  const res = await fetch(`${URL_}/rest/v1/rpc/apply_season_scores`, {
-    method: "POST",
-    headers: H,
-    body: JSON.stringify({ rows: updates.slice(i, i + 500) }),
-  });
-  if (!res.ok) throw new Error(`apply_season_scores: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
-  done += Math.min(500, updates.length - i);
+for (let i = 0; i < updates.length; i += 200) {
+  const batch = updates.slice(i, i + 200);
+  await saveScores(batch);
+  done += batch.length;
 }
 console.log(`Guardadas ${done} filas en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 

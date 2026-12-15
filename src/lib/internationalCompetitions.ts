@@ -50,7 +50,14 @@ export function isDomesticRow(r: RatingRowLike): boolean {
  */
 export function ratingRow<T extends RatingRowLike>(rows: T[]): T | null {
   if (!rows.length) return null;
-  const byMinutes = [...rows].sort((a, b) => (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0));
+  // Same minutes: latest season, then competition id, so the order the rows arrive in never changes the rating
+  const start = (r: T) => String((r as { seasons?: { start_date?: string | null } | null }).seasons?.start_date || "");
+  const byMinutes = [...rows].sort(
+    (a, b) =>
+      (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0) ||
+      start(b).localeCompare(start(a)) ||
+      String(a.competition_id || "").localeCompare(String(b.competition_id || ""))
+  );
   const domestic = byMinutes.filter(isDomesticRow);
   return domestic.find((r) => !CUP_NAME.test(r.competitions?.name || "")) ?? domestic[0] ?? byMinutes[0];
 }

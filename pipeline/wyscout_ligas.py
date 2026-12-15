@@ -235,7 +235,7 @@ class Emparejador:
         for r in store.select_all("player_season_stats", "player_id,team_id", competition_id=comp_id):
             self.previas[r["player_id"]].add(r.get("team_id"))
         for p in store.select_all("players", "id,name,first_name,last_name,match_name,birth_date,country,"
-                                             "current_team_id,sd_league_code,sd_id,cz_id"):
+                                             "current_team_id,sd_league_code,sd_id,cz_id,primary_position,grupo_demarcacion"):
             self.anadir(p)
 
     def anadir(self, p: Dict[str, Any]):

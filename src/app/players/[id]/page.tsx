@@ -24,7 +24,7 @@ import { UpcomingMatchesBlock } from "@/components/scouting/profile/UpcomingMatc
 import { StrengthsWeaknessesBlock } from "@/components/scouting/profile/StrengthsWeaknessesBlock";
 import { ScoutingHistoryBlock } from "@/components/scouting/profile/ScoutingHistoryBlock";
 import { FitToScreenCanvas, FitMode } from "@/components/scouting/profile/FitToScreenCanvas";
-import { competitionWeighted, isCurrentSeason } from "@/lib/currentSeason";
+import { competitionWeighted, isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
 import { ratingRow } from "@/lib/internationalCompetitions";
 import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
 import { normalizeClubKey } from "@/lib/clubTiers";
@@ -159,7 +159,9 @@ export default function PlayerProfilePage() {
                 s.competitions?.name || ""
               )
             );
+          // The season her rating comes from (same row as Player Database), else the current domestic one
           const preferred =
+            seasonRatingRow(seasonsList.filter((s) => !s.sinNotas && Number(s.nota_global) > 0)) ||
             seasonsList.find((s) => isCurrentSeason(s.seasons) && !isIntlRow(s)) ||
             seasonsList.find((s) => !isIntlRow(s)) ||
             seasonsList.find((s) => isCurrentSeason(s.seasons)) ||
@@ -220,6 +222,8 @@ export default function PlayerProfilePage() {
     }
   }, [availableCompetitions, selectedCompetition]);
 
+  const scoresStamp = useMemo(() => seasonStats.map((r) => r.nota_global ?? "").join("_"), [seasonStats]);
+
   const radarMemCache = useMemo(() => {
     const g = globalThis as { __herscoutRadarMemCache?: Map<string, PositionalApiResponse> };
     if (!g.__herscoutRadarMemCache) g.__herscoutRadarMemCache = new Map();
@@ -236,6 +240,7 @@ export default function PlayerProfilePage() {
     if (comparePlayerId) qs.set("comparePlayerId", comparePlayerId);
     if (customWeights) qs.set("tw", "1"); // "Try for me only" weights (RATING_SPEC)
     if (weightsVersion) qs.set("wv", String(weightsVersion));
+    if (scoresStamp) qs.set("sv", scoresStamp); // new stored scores → new URL, never an old CDN copy
 
     const url = `/api/players/${playerId}/radar?${qs.toString()}`;
     const cached = radarMemCache.get(url);
@@ -278,7 +283,7 @@ export default function PlayerProfilePage() {
       cancel = true;
       if (timer) clearTimeout(timer);
     };
-  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId, radarMemCache, customWeights, weightsVersion]);
+  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId, radarMemCache, customWeights, weightsVersion, scoresStamp]);
 
   // Filtered season rows driving Header facts (Block 1) and Season Stats table (Block 7)
   const seasonScopeRows = useMemo(() => {
@@ -300,10 +305,15 @@ export default function PlayerProfilePage() {
     const goals = rows.reduce((n, r) => n + (Number(r.goals) || 0), 0);
     const assists = rows.reduce((n, r) => n + (Number(r.assists) || 0), 0);
 
-    const currentRated = seasonStats.filter((r) => isCurrentSeason(r.seasons) && !r.sinNotas && r.nota_global != null);
-    const rated = currentRated.length ? currentRated : rows.filter((r) => !r.sinNotas && r.nota_global != null);
-    // v3.9: her domestic league's rating of the current season (the radar computes the same row)
-    const scoreRow = ratingRow(rated);
+    const isRated = (r: any) => !r.sinNotas && Number(r.nota_global) > 0;
+    const currentRated = seasonStats.filter((r) => isCurrentSeason(r.seasons) && isRated(r));
+    const rated = currentRated.length ? currentRated : rows.filter(isRated);
+    // The stored rating of the same row Player Database shows; with another season or competition chosen, that one's
+    const mainRow = seasonRatingRow(seasonStats.filter(isRated));
+    const isMainView =
+      selectedCompetition === "all" &&
+      (!selectedSeasonName || selectedSeasonName === "all" || selectedSeasonName === mainRow?.seasons?.name);
+    const scoreRow = isMainView ? mainRow : ratingRow(rows.filter(isRated));
     const overallScore = scoreRow?.nota_global != null ? Number(scoreRow.nota_global) : null;
     const worldScore = scoreRow?.ovr_world != null ? Number(scoreRow.ovr_world) : null;
     const availNote = competitionWeighted(rated, "nota_disponibilidad");
@@ -320,11 +330,13 @@ export default function PlayerProfilePage() {
     const avgRating = ratingMin > 0 ? ratingSum / ratingMin : overallScore != null ? overallScore / 10 : null;
 
     return { matches, minutes, goals, assists, overallScore, worldScore, avgRating, availNote };
-  }, [filteredHeaderRows, seasonStats]);
+  }, [filteredHeaderRows, seasonStats, selectedCompetition, selectedSeasonName]);
 
-  // Header OVERALL (v3.9 §1) = media de los percentiles de Positional Stats: League en su liga y World ajustada por
-  // el coeficiente de la liga (mismo cálculo que player_season_stats.ovr_league / ovr_world, src/lib/positionalScoring).
-  const positionalOverall = posData?.ovrLeague ?? null;
+  // Header OVERALL = the STORED score (player_season_stats.ovr_league / ovr_world), the one Player Database lists, never
+  // the one the radar works out live: both must always be the same number. Only "Try for me only" weights use the radar.
+  const liveScores = !!posData?.customWeights;
+  const shownLeague = liveScores ? posData?.ovrLeague ?? null : headerAgg.overallScore;
+  const shownWorld = liveScores ? posData?.ovrWorld ?? null : headerAgg.worldScore;
   // Positional radar follows the League | World | Both switch (Both = League, as Positional Stats by default)
   const { scoreMode } = useScoreMode();
   const radarStats = useMemo(
@@ -338,7 +350,6 @@ export default function PlayerProfilePage() {
         : posData?.stats || [],
     [posData, scoreMode]
   );
-  const positionalWorld = posData?.ovrWorld ?? null;
 
   // Block 7: Season Stats rows by competition
   const seasonTableRows: SeasonCompRow[] = useMemo(() => {
@@ -603,8 +614,8 @@ export default function PlayerProfilePage() {
         {/* BLOCK 1: Header */}
         <PlayerHeaderBlock
           player={p}
-          overallScore={posLoading ? null : positionalOverall ?? headerAgg.overallScore}
-          worldScore={posLoading ? null : positionalWorld ?? headerAgg.worldScore}
+          overallScore={customWeights && posLoading ? null : shownLeague}
+          worldScore={customWeights && posLoading ? null : shownWorld}
           leagueCoef={posData?.competition?.coef ?? null}
           scoreLeagueName={posData?.competition?.name ?? null}
           reliability={posLoading ? null : posData?.reliability ?? null}

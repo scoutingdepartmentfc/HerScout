@@ -4,6 +4,7 @@ import { isCurrentSeason, competitionWeighted } from "@/lib/currentSeason";
 import { ratingRow } from "@/lib/internationalCompetitions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { invalidatePlayersSnapshots } from "@/lib/playersSnapshot";
+import { knownPosition } from "@/lib/mainPosition";
 
 // Fields that can be edited by hand from the profile (stored in players.manual_overrides)
 const EDITABLE: Record<string, "text" | "number" | "date" | "list"> = {
@@ -428,7 +429,7 @@ export async function GET(
 
     const qualifyingSecondaryPositions = Object.entries(posCounts)
       .filter(([pos, data]) => {
-        if (pos === sortedPlayedPositions[0]) return false;
+        if (pos === (knownPosition(p.primary_position) || sortedPlayedPositions[0])) return false;
         if (totalMinutesPlayed <= 0) return false;
         return data.min / totalMinutesPlayed >= 0.2;
       })
@@ -437,8 +438,8 @@ export async function GET(
 
     const { data: manual } = await db.from("players").select("manual_overrides").eq("id", playerId).maybeSingle();
     const o: Record<string, any> = manual?.manual_overrides || {};
-    // Position fixed by hand in /players (manual_overrides.primary_position) wins over the matches played
-    const scrapedPrimary = o.primary_position || sortedPlayedPositions[0] || p.primary_position || "Midfielder";
+    // Fixed by hand, else the saved one (most minutes, lib/mainPosition): the position her rating was worked out with
+    const scrapedPrimary = o.primary_position || knownPosition(p.primary_position) || sortedPlayedPositions[0] || p.primary_position || "Midfielder";
 
     // Pick `perfiles` from the season_stats row that matches her most-used position (with most minutes),
     // instead of blindly taking the first row (which could be a cup/national-team cameo in another position).

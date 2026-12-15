@@ -328,7 +328,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     // Copies: the share-of-team metric is added to metricas without touching the cached rows
     const all: Row[] = loaded.map((r) => ({ ...r }));
     const ownRow: Row = all.find((r) => r.player_id === playerId && r.competition_id === mine.competition_id && r.season_id === mine.season_id) ||
-      ({ ...mine, grupo_demarcacion: cfg.grupo } as Row);
+      ({ ...mine } as Row); // own position group kept: same pools as computeScores (stored scores)
     if (!all.includes(ownRow)) all.push(ownRow);
     addTeamShare(all, teamRows);
     addRatingMetrics(all, teamRows); // RATING_SPEC: rt_… metrics (catalogue), share of team xG

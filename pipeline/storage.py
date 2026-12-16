@@ -52,11 +52,11 @@ def _reintentar(fn, que: str):
             time.sleep(espera)
 
 
-REINTENTOS_LECTURA = 5
+REINTENTOS_BD = 5
 
 
-def _lectura_transitoria(e: Exception) -> bool:
-    """Fallo de una lectura que se arregla esperando: BD saturada (57014 statement timeout, sin conexiones),
+def _transitorio(e: Exception) -> bool:
+    """Fallo de la BD que se arregla esperando: BD saturada (57014 statement timeout, sin conexiones),
     5xx de Supabase/Cloudflare o conexión cortada. Un error de la consulta (columna que no existe...) no."""
     if isinstance(e, httpx.TransportError):
         return True
@@ -65,16 +65,17 @@ def _lectura_transitoria(e: Exception) -> bool:
         or re.fullmatch(r"5\d\d", codigo) is not None
 
 
-def _leer(fn, que: str):
-    """Ejecuta una lectura de Postgres, con reintentos y espera creciente si el fallo es transitorio."""
-    for intento in range(REINTENTOS_LECTURA):
+def _con_reintentos(fn, que: str):
+    """Ejecuta una operación de Postgres que se puede repetir sin efectos (leer, update, delete; un insert no), con
+    reintentos y espera creciente si el fallo es transitorio."""
+    for intento in range(REINTENTOS_BD):
         try:
             return fn()
         except Exception as e:
-            if not _lectura_transitoria(e) or intento == REINTENTOS_LECTURA - 1:
+            if not _transitorio(e) or intento == REINTENTOS_BD - 1:
                 raise
             espera = 10 * (intento + 1)
-            logger.warning(f"Fallo al leer {que} ({str(e)[:120].strip()}), reintento en {espera}s")
+            logger.warning(f"Fallo al {que} ({str(e)[:120].strip()}), reintento en {espera}s")
             time.sleep(espera)
 
 
@@ -162,7 +163,7 @@ class Store:
         q = self.client.table(table).update(values)
         for k, v in eq.items():
             q = q.eq(k, v)
-        q.execute()
+        _con_reintentos(q.execute, f"actualizar {table}")
 
     def delete(self, table: str, **eq):
         if not self.client:
@@ -170,13 +171,13 @@ class Store:
         q = self.client.table(table).delete()
         for k, v in eq.items():
             q = q.eq(k, v)
-        q.execute()
+        _con_reintentos(q.execute, f"borrar en {table}")
 
     def delete_in(self, table: str, column: str, values: List[Any], batch: int = 100):
         if not self.client:
             return
         for chunk in chunked(values, batch):
-            self.client.table(table).delete().in_(column, chunk).execute()
+            _con_reintentos(self.client.table(table).delete().in_(column, chunk).execute, f"borrar en {table}")
 
     def select_all(self, table: str, columns: str, page: int = 1000, no_nulo: Optional[str] = None,
                    **eq) -> List[Dict[str, Any]]:
@@ -192,7 +193,7 @@ class Store:
             if no_nulo:
                 q = q.not_.is_(no_nulo, "null")
             q = q.range(start, start + page - 1)
-            data = _leer(q.execute, table).data or []
+            data = _con_reintentos(q.execute, f"leer {table}").data or []
             out.extend(data)
             if len(data) < page:
                 return out

@@ -83,12 +83,14 @@ jobs:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v6
+        if: inputs.pasos != 'puntuar'
         with:
           python-version: '3.11'
           cache: 'pip'
           cache-dependency-path: pipeline/requirements.txt
 
       - name: Instalar dependencias
+        if: inputs.pasos != 'puntuar'
         run: |
           python -m pip install --upgrade pip
           pip install -r pipeline/requirements.txt -c pipeline/constraints.txt
@@ -115,7 +117,7 @@ jobs:
           echo "▶ Pasos: $PASOS" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Tests del motor
-        if: steps.plan.outputs.pasos != 'partidos'
+        if: steps.plan.outputs.pasos != 'partidos' && inputs.pasos != 'puntuar'
         run: python -m unittest discover -s tests/pipeline -t tests/pipeline
 
       # Descarga por partes de todas las ligas activas: un job por liga. Con liga elegida, la cola, partidos,
@@ -137,6 +139,7 @@ jobs:
 
   descarga:
     needs: plan
+    if: needs.plan.outputs.pasos != 'puntuar'   # solo notas: no hay nada que descargar
     name: descarga ${{ matrix.liga || inputs.liga || '' }}
     runs-on: ubuntu-latest
     # Máximo de GitHub: 360. La descarga se corta antes (340 min) para poder dejarla en la cola.
@@ -167,7 +170,7 @@ jobs:
           python -m pipeline.sd_ligas catalogo
 
       - name: Descarga (${{ needs.plan.outputs.pasos }})
-        if: needs.plan.outputs.pasos != 'catalogo' && needs.plan.outputs.pasos != 'puntuar'
+        if: needs.plan.outputs.pasos != 'catalogo'
         env:
           PASOS: ${{ needs.plan.outputs.pasos }}
           LIGA: ${{ matrix.liga || inputs.liga }}
@@ -219,6 +222,8 @@ jobs:
           exit $RC
 
   # Lo que va una sola vez al final, haya ido bien o mal la descarga (pero no si fallan los tests del motor).
+  # Con "puntuar" (cambio de pesos o coeficientes) solo se recalculan las notas, para que se vean cuanto antes:
+  # demarcaciones pendientes, movimientos y cola quedan para la siguiente descarga.
   cierre:
     needs: [plan, descarga]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
@@ -228,19 +233,21 @@ jobs:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v6
+        if: needs.plan.outputs.pasos != 'puntuar'
         with:
           python-version: '3.11'
           cache: 'pip'
           cache-dependency-path: pipeline/requirements.txt
 
       - name: Instalar dependencias
+        if: needs.plan.outputs.pasos != 'puntuar'
         run: |
           python -m pip install --upgrade pip
           pip install -r pipeline/requirements.txt -c pipeline/constraints.txt
 
       # Primera semana del mes: revisar también las retiradas (Soccerdonna). Es global: una vez, no por liga.
       - name: Retiradas (primera semana del mes)
-        if: ${{ !inputs.cola }}
+        if: ${{ !inputs.cola && needs.plan.outputs.pasos != 'puntuar' }}
         continue-on-error: true
         env:
           PASOS: ${{ needs.plan.outputs.pasos }}
@@ -255,7 +262,7 @@ jobs:
       # Demarcaciones cambiadas a mano en /players (marcadas como pendientes): se recalculan todas de una vez, cada
       # liga-temporada una sola vez.
       - name: Demarcaciones manuales pendientes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'puntuar' }}
         run: python -m pipeline.demarcacion_manual --pendientes
 
       # Con un job por liga, las jugadoras parecidas se recalculan aquí una sola vez (antes, en cada liga)
@@ -267,7 +274,7 @@ jobs:
       # Movimientos automáticos (SPEC v3.8 §6.13): tras cada importación se recalculan desde el historial de
       # clubes. Idempotente; si falla no tumba el resto (los movimientos son un extra sobre los datos).
       - name: Movimientos automáticos
-        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' }}
+        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' && needs.plan.outputs.pasos != 'puntuar' }}
         continue-on-error: true
         run: python -m pipeline.movimientos
 
@@ -308,7 +315,7 @@ jobs:
       # Relevo: lo que se cortó por las 6 h (o se pidió en /admin mientras tanto) sigue en otra ejecución.
       # Un workflow_dispatch lanzado con GITHUB_TOKEN sí arranca una ejecución nueva (espera a que acabe esta).
       - name: Relevo (seguir lo que quedó en la cola)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'puntuar' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

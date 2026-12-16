@@ -10,7 +10,7 @@ a las 16 ligas sin URLs a mano:
    dorsal + nombre, o nombre muy parecido.
 4. Se descarga la imagen y se sube a los buckets públicos `player-photos` / `team-badges`.
 
-Además aprovecha la plantilla FotMob para completar altura y valor de mercado.
+Además aprovecha la plantilla FotMob para completar la altura (el valor de mercado es solo el de Soccerdonna).
 
 Prioridad de fotos: Opta (misma fuente que los datos) > FotMob > Transfermarkt > SoccerWiki.
 Las fotos Opta se guardan como `{player_id}_opta.jpg` para saber cuáles ya vienen de Opta.
@@ -717,8 +717,6 @@ def sincronizar_fotos(store, fotmob: FotMobClient, league_fotmob_id: int,
             row = {"id": p["id"], "name": p["name"], "fotmob_id": m["id"], "updated_at": now_iso}
             if m.get("height") and not p.get("height"):
                 row["height"] = int(m["height"])
-            if m.get("transferValue"):
-                row["market_value"] = int(m["transferValue"])
             tiene_opta = p["id"] in foto_opta or p["id"] in con_foto_opta
             if not tiene_opta and (refrescar or p["id"] not in ya_con_foto):
                 img = fotmob.image(FOTMOB_PLAYER_IMG.format(id=m["id"]))

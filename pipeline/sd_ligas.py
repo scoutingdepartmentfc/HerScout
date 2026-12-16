@@ -605,7 +605,8 @@ def descargar(store: Store, sd: SDClient, liga_code: Optional[str], limit: Optio
                 tot["jugadoras"] += 1
                 tot["nuevas"] += 0 if previa else 1
             for grupo in _homogeneo(pendiente.pop("players", [])):
-                limpios = [{k: v for k, v in r.items() if v is not None} for r in grupo]
+                # market_value None = valor retirado en Soccerdonna: se guarda vacío
+                limpios = [{k: v for k, v in r.items() if v is not None or k == "market_value"} for r in grupo]
                 raw_sd_players = []
                 for r in limpios:
                     sd_pid = r.get("id")

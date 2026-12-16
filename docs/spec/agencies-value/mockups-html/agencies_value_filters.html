@@ -1,0 +1,256 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sponda · v3.9 proposals</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Unbounded:wght@300;500;700;900&family=Space+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mono.css"><script src="mono.js"></script>
+<style>
+.ph{display:inline-block;flex:none;border-radius:50%;background:url(faces.jpg) no-repeat;filter:grayscale(1)}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.top .h{font-size:40px}
+.pn{background:var(--panel);border:1px solid var(--panel-border);border-radius:3px}
+.seg{display:inline-flex;border:1px solid var(--rule-strong);border-radius:2px}
+.seg span{font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;padding:6px 10px;color:var(--text-muted);border-left:1px solid var(--rule-strong)}
+.seg span:first-child{border-left:0}.seg span.on{background:var(--paper);color:var(--ink)}
+.lbl{font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted)}
+.mu{color:var(--text-muted)}
+/* filter panel A */
+.lay{display:flex;gap:16px;align-items:flex-start}
+.fp{flex:none;width:286px;padding:16px 16px 10px}
+.fp .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.fg{padding:12px 0;border-top:1px solid var(--rule)}
+.fg .lbl{display:flex;justify-content:space-between;margin-bottom:8px}
+.inp{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border:1px solid var(--rule-strong);border-radius:2px;font-size:13.5px;color:var(--text-muted)}
+.sel{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 10px;border:1px solid var(--rule-strong);border-radius:2px;font-size:13.5px}
+.chs{display:flex;flex-wrap:wrap;gap:5px}
+.chs .chip{padding:5px 8px}
+.rng{position:relative;height:16px;margin-top:4px}.rng:before{content:'';position:absolute;left:0;right:0;top:7px;height:2px;background:#2A2A28}
+.rng i{position:absolute;top:7px;height:2px;background:var(--text)}.rng b{position:absolute;top:2px;width:12px;height:12px;border-radius:50%;background:var(--text);margin-left:-6px}
+.rail{flex:none;width:46px;display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 0}
+.rail .v{writing-mode:vertical-rl;transform:rotate(180deg);font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.08em}
+.cnt{font:700 10px var(--f-mono);background:var(--paper);color:var(--ink);border-radius:8px;padding:1px 6px}
+/* results */
+.res{flex:1;min-width:0;overflow:hidden}
+.rh{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--rule)}
+.act{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 16px;border-bottom:1px solid var(--rule)}
+.act .chip{color:var(--text)}
+.tr{display:grid;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--rule)}
+.tr.hd{height:38px}.tr.hd span{font:400 10.5px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim)}
+.tr.r{height:62px}
+.pl{display:flex;align-items:center;gap:12px;min-width:0}
+.pl .n{font:700 14.5px var(--f-text);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .s{display:flex;gap:6px;align-items:center;margin-top:3px;font:400 11px var(--f-mono);text-transform:uppercase;color:var(--text-muted)}
+.cl{display:flex;align-items:center;gap:10px;min-width:0}
+.cl .n{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl .s{display:flex;gap:6px;align-items:center;margin-top:3px;font:400 10.5px var(--f-mono);text-transform:uppercase;color:var(--text-muted);white-space:nowrap}
+.lv{font:700 10px var(--f-mono);padding:1px 5px;border:1px solid #5A5A57;border-radius:2px;color:var(--text)}
+.sc{font:500 22px var(--f-num);text-align:center}
+.sc2{font:500 17px var(--f-num);text-align:center}
+.ctr{text-align:center;font-size:13.5px}
+.pos b{display:block;font:700 12px var(--f-mono)}.pos span{font:400 10.5px var(--f-mono);text-transform:uppercase;color:var(--text-muted)}
+.frm{display:inline-flex;align-items:flex-end;gap:3px;height:22px}.frm i{width:5px}
+.bt{height:30px;padding:0 10px;font:400 11px var(--f-mono);text-transform:uppercase;border:1px solid var(--rule-strong);border-radius:2px;display:inline-flex;align-items:center;color:var(--text)}
+.bt.pri{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.grp{padding:10px 16px;font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);border-bottom:1px solid var(--rule);background:#111110}
+/* option B bar */
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;position:relative;overflow:visible!important;min-height:58px;z-index:6!important;box-sizing:border-box;flex:none}
+.pill{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid var(--rule-strong);border-radius:17px;font-size:13px;white-space:nowrap}
+.pill small{font:400 10.5px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted)}
+.pill.on{border-color:var(--paper)}
+.pop{position:absolute;z-index:9;background:#161615;border:1px solid #3A3A38;border-radius:3px;padding:14px 16px;box-shadow:0 18px 40px rgba(0,0,0,.6)}
+/* sheet */
+.cap{display:flex;align-items:baseline;gap:14px;margin:6px 0 10px}
+.cap b{font:800 22px var(--f-head);text-transform:uppercase}
+.note{font-size:13px;color:#A9A9A5;line-height:1.5}
+.tag{font:700 11px var(--f-mono);text-transform:uppercase;padding:3px 7px;background:var(--paper);color:var(--ink);border-radius:2px}
+.x{opacity:.55;margin-left:4px}
+.ql{font-size:19px;line-height:2.3;color:var(--text)}
+.ql .f{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--rule-strong);border-radius:2px;font-size:16px;vertical-align:middle;line-height:1}
+.ql .f.n{border-width:0 0 1px;border-radius:0;padding:0 4px;font:500 18px var(--f-num)}
+.expl{border-left:2px solid var(--paper);padding:8px 14px;background:#151514;font-size:14px;color:#CFCFCB;line-height:1.5}
+/* compare */
+.pc{position:relative;display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--panel-border);background:var(--panel);border-radius:3px}
+.key{display:flex;align-items:center;gap:6px;font:400 11px var(--f-mono);text-transform:uppercase;color:var(--text-muted);margin-top:6px}
+.mk{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font:700 11px var(--f-mono);background:var(--paper);color:var(--ink)}
+.leg{display:flex;gap:8px;flex-wrap:wrap}
+.leg span{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border:1px solid var(--rule-strong);border-radius:16px;font-size:13px}
+.leg span.dim{opacity:.35}
+.mrow{display:grid;grid-template-columns:130px minmax(0,1fr) 56px;gap:10px;align-items:center;height:22px}
+.mrow .who{display:flex;align-items:center;gap:6px;font:400 11px var(--f-mono);text-transform:uppercase;white-space:nowrap}
+.mrow .tk{height:8px;background:#1E1E1C;position:relative}.mrow .tk i{position:absolute;left:0;top:0;bottom:0}
+.mrow .v{font:500 14px var(--f-num);text-align:right}
+.md{position:fixed!important;inset:0;background:rgba(0,0,0,.65);z-index:20!important}
+.mod{position:absolute!important;z-index:21!important;left:50%;top:40px;transform:translateX(-50%);width:1080px;background:#111110;border:1px solid #3A3A38;border-radius:3px;padding:22px 24px}
+</style></head><body><div class="page" id="p"></div>
+<script>
+const V=location.hash.slice(1)||'dbA';
+const ph=(i,sz=40)=>`<span class="ph" style="width:${sz}px;height:${sz}px;background-size:${sz*11}px ${sz}px;background-position:-${(i%11)*sz}px 0"></span>`;
+const frm=a=>`<span class="frm">${a.map(v=>`<i style="height:${Math.round(v*2.2)}px;background:${S.col(v*10)}"></i>`).join('')}</span>`;
+// data: name, flag, nat, age, pos, role, crest, club, league, level, lge, glb, value, contract, months, mp, min, gls, last3, form
+const P=[
+['Clàudia Pina','ESP','Spain',25,'LW','Interior winger','FCB','FC Barcelona','Liga F','L1',84,88,'€2.00m','30/06/2029','31 months',17,"1128'",21,'▼',[9,8,9,8,9]],
+['A. Russo','ENG','England',27,'ST','False 9','ARS','Arsenal','WSL','L1',71,79,'€1.80m','—','',16,"1387'",9,'▲',[8,7,7,6,7]],
+['K. Bühl','GER','Germany',26,'LW','Classic winger','FCB','Bayern Munich','Frauen-Bundesliga','L1',81,84,'€1.65m','30/06/2027','7 months',17,"1417'",10,'▲',[8,8,9,7,7]],
+['Patri Guijarro','ESP','Spain',28,'CDM','Creative','FCB','FC Barcelona','Liga F','L1',81,86,'€1.60m','30/06/2027','7 months',20,"1398'",5,'→',[8,8,8,8,8]],
+['Aitana Bonmatí','ESP','Spain',28,'CAM','Classic 10','FCB','FC Barcelona','Liga F','L1',69,74,'€1.60m','30/06/2028','19 months',13,"741'",1,'→',[7,6,7,6,7]],
+['M. Dumornay','FRA','Haiti',23,'CAM','Classic 10','OL','OL Lyonnes','Première Ligue','L1',79,85,'€1.55m','30/06/2030','43 months',15,"1150'",17,'▲',[8,9,8,7,8]],
+['F. Schröder','SWE','Sweden',19,'ST','Classic 9','RMA','Real Madrid','Liga F','L1',80,83,'€1.50m','30/06/2030','43 months',25,"1621'",18,'▼',[8,7,8,8,7]],
+['Clara Serrajordi','ESP','Spain',19,'CDM','Creative','FCB','FC Barcelona','Liga F','L1',72,76,'€1.50m','30/06/2028','19 months',17,"1092'",2,'→',[8,8,7,8,7]],
+['Irene Guerrero','ESP','Spain',29,'CAM','Classic 10','AME','Club América','Liga MX Femenil','L2',95,79,'€1.40m','30/06/2026','Expired',14,"956'",8,'▲',[9,9,8,9,8]],
+['E. Pajor','POL','Poland',30,'ST','Classic 9','FCB','FC Barcelona','Liga F','L1',77,81,'€1.35m','30/06/2027','7 months',16,"1294'",8,'▼',[7,7,8,9,7]],
+['K. Shaw','USA','Jamaica',29,'ST','Classic 9','MCI','Manchester City','WSL','L1',83,89,'€1.30m','30/06/2030','43 months',16,"1293'",17,'→',[8,9,8,8,9]]];
+const red=m=>m.includes('7 m')||m=='Expired';
+function row(d,i,cols,mode,opts={}){const[n,f,nat,a,pos,role,cr,cl,lg,lv,lge,glb,val,ct,mo,mp,mn,gl,l3,fm]=d;
+ const sc=mode=='both'?`<span class="sc" style="color:${S.col(lge)}">${lge}</span><span class="sc" style="color:${S.col(glb)}">${glb}</span>`:`<span class="sc" style="color:${S.col(mode=='glb'?glb:lge)}">${mode=='glb'?glb:lge}</span>`;
+ return `<div class="tr r" style="grid-template-columns:${cols}"><div class="pl">${ph(i,42)}<div style="min-width:0"><div class="n">${n}</div><div class="s">${S.fl(f,16,11)} ${nat}</div></div></div>
+<span class="ctr" style="color:${l3=='→'?'var(--text-muted)':'var(--text)'}">${l3}</span><span class="ctr">${a}</span><div class="pos" style="text-align:center"><b>${pos}</b><span>${role}</span></div>
+${opts.noclub?'':`<div class="cl">${S.cr(cr,30,36)}<div style="min-width:0"><div class="n">${cl}</div><div class="s">${lg} <span class="lv">${lv}</span></div></div></div>`}
+${sc}<span class="ctr">${val}</span><div style="text-align:center"><div style="font-size:13px;color:${red(mo)?'var(--alert)':'var(--text)'}">${ct}</div><div style="font:400 10.5px var(--f-mono);text-transform:uppercase;margin-top:2px;color:${red(mo)?'var(--alert)':'var(--text-muted)'}">${mo}</div></div>
+<span class="ctr">${mp}</span><span class="ctr" style="font-family:var(--f-mono);font-size:12.5px">${mn}</span><span class="ctr">${gl}</span><div style="text-align:center">${frm(fm)}</div>
+<div style="display:flex;gap:6px;justify-content:flex-end"><span class="bt">☆</span><span class="bt pri">→</span></div></div>`;}
+function table(mode,opts={}){const sc=mode=='both'?'58px 58px':'64px';
+ const cols=`minmax(176px,1.5fr) 30px 32px 104px ${opts.noclub?'':'minmax(170px,1.4fr) '}${sc} 64px 96px 30px 54px 34px 48px 74px`;
+ const H=['Player','3M','Age','Position',...(opts.noclub?[]:['Club']),...(mode=='both'?['LGE ↓','WLD']:[mode=='glb'?'OVR · World ↓':'OVR · League ↓']),'Value','Contract','MP','Min','Gls','Form',''];
+ let h=`<div class="tr hd" style="grid-template-columns:${cols}">${H.map((x,k)=>`<span style="text-align:${k==0||(!opts.noclub&&k==4)?'left':k==H.length-1?'right':'center'}">${x}</span>`).join('')}</div>`;
+ const rows=(opts.rows||P).map((d,i)=>row(d,i,cols,mode,opts));
+ if(opts.groups){let out='';opts.groups.forEach(([g,a,b])=>{out+=`<div class="grp">${g}</div>`+rows.slice(a,b).join('')});return h+out;}
+ return h+rows.join('');}
+const sw=(m)=>`<div class="row" style="gap:10px"><span class="lbl">Score</span><span class="seg"><span class="${m=='lge'?'on':''}">League</span><span class="${m=='glb'?'on':''}">World</span><span class="${m=='both'?'on':''}">Both</span></span></div>`;
+const legend=`<div class="row" style="gap:12px"><span class="lbl">Scoring</span>${[['90–100',95],['80–89',85],['72–79',75],['60–71',65],['0–59',40]].map(([t,v])=>`<span class="lbl" style="color:${S.col(v)};font-weight:700">${t}</span>`).join('')}</div>`;
+const title=(t,sub,right='')=>`<div class="top"><div><div class="h">${t}</div>${sub?`<div style="font-size:14px;color:var(--text-muted);margin-top:10px">${sub}</div>`:''}</div>${right}</div>`;
+const rng=(a,b,l,r)=>`<div class="lbl"><span>${l}</span><span style="color:var(--text)">${r}</span></div><div class="rng"><i style="left:${a}%;right:${100-b}%"></i><b style="left:${a}%"></b><b style="left:${b}%"></b></div>`;
+const lvChips=(on)=>`<div class="chs">${['L1','L2','L3','L4','L5'].map(l=>`<span class="chip ${on.includes(l)?'on':''}">${l}</span>`).join('')}</div>`;
+const conChips=(on)=>`<div class="chs">${['Expired','≤ 6 m','≤ 12 m','≤ 24 m','> 24 m'].map(l=>`<span class="chip ${l==on?'on':''}">${l}</span>`).join('')}</div>`;
+let html='';
+Object.assign(S.FL,{ARG:'linear-gradient(#74ACDF 0 33%,#fff 33% 66%,#74ACDF 66%)',AUT:'linear-gradient(#ED2939 0 33%,#fff 33% 66%,#ED2939 66%)',BEL:'linear-gradient(90deg,#000 0 33%,#FDDA24 33% 66%,#EF3340 66%)',CAN:'linear-gradient(90deg,#D52B1E 0 25%,#fff 25% 75%,#D52B1E 75%)',CHN:'#DE2910',CZE:'linear-gradient(#fff 0 50%,#D7141A 50%)',TUR:'#E30A17',JPN:'radial-gradient(circle,#BC002D 0 28%,#fff 30%)'});
+const css2=`<style>
+.hd2{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.crumb{font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin-bottom:10px}
+.ag{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:2px;background:#1E1E1C;border:1px solid #3A3A38;font:700 12px var(--f-mono);color:var(--text)}
+.card{padding:18px 20px}
+.kv{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:42px;border-top:1px solid var(--rule)}
+.kv:first-of-type{border-top:0}
+.cb{display:flex;align-items:center;justify-content:space-between;height:40px;padding:0 12px;border:1px solid var(--rule-strong);border-radius:2px;font-size:14px}
+.cb.on{border-color:var(--paper)}
+.ico2{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--rule-strong);border-radius:2px;font-size:13px}
+.dd{background:#161615;border:1px solid #3A3A38;border-radius:3px;box-shadow:0 18px 40px rgba(0,0,0,.6);padding:6px 0}
+.dd .o{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 12px;font-size:14px}
+.dd .o.hl{background:#1E1E1C}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld .in{height:38px;display:flex;align-items:center;padding:0 10px;border:1px solid var(--rule-strong);border-radius:2px;font-size:14px}
+.est{font:700 9.5px var(--f-mono);padding:1px 5px;border:1px solid #5A5A57;border-radius:2px;color:var(--text-muted);margin-left:6px;vertical-align:2px}
+.sd{font:700 9.5px var(--f-mono);padding:1px 5px;border-radius:2px;color:var(--text-dim);margin-left:6px;vertical-align:2px}
+.bg{font:700 9.5px var(--f-mono);letter-spacing:.05em;padding:2px 6px;border-radius:2px;background:var(--paper);color:var(--ink)}
+.tip{position:absolute!important;z-index:9!important;width:330px;background:#161615;border:1px solid #5A5A57;border-radius:3px;padding:12px 14px;font-size:13px;line-height:1.5;box-shadow:0 18px 40px rgba(0,0,0,.6)}
+.rw{display:grid;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--rule);height:60px}
+.rw.h{height:38px}.rw.h span{font:400 10.5px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim)}
+.lg-mod{position:relative;width:1180px;margin:0 auto;background:#111110;border:1px solid #3A3A38;border-radius:3px}
+.lg-h{display:flex;align-items:center;gap:14px;padding:18px 22px;border-bottom:1px solid var(--rule)}
+.reg{display:flex;gap:0;border:1px solid var(--rule-strong);border-radius:2px}
+.reg span{padding:8px 14px;font:400 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);border-left:1px solid var(--rule-strong)}.reg span:first-child{border-left:0}.reg span.on{background:var(--paper);color:var(--ink)}
+.cgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 26px;padding:14px 22px 18px}
+.cty{padding:10px 0 4px;border-bottom:1px solid var(--rule)}
+.cty .ct{display:flex;align-items:center;gap:8px;font:700 11.5px var(--f-mono);text-transform:uppercase;letter-spacing:.05em}
+.lr{display:grid;grid-template-columns:18px minmax(0,1fr) auto auto;gap:10px;align-items:center;height:34px;font-size:13.5px}
+.ck{width:16px;height:16px;border:1px solid #5A5A57;border-radius:2px;display:flex;align-items:center;justify-content:center;font-size:11px}
+.ck.on{background:var(--paper);border-color:var(--paper);color:var(--ink)}
+.lv2{font:700 9.5px var(--f-mono);padding:1px 4px;border:1px solid #5A5A57;border-radius:2px}
+.src{font:400 9.5px var(--f-mono);color:var(--text-dim);width:24px;text-align:right}
+.cl-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:16px 22px}
+.clc{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px 12px;background:#151514;border:1px solid #2A2A28;border-radius:3px;text-align:center}
+.clc.on{border-color:var(--paper)}
+.clc .tk2{position:absolute;top:8px;right:8px;width:18px;height:18px;border-radius:2px;background:var(--paper);color:var(--ink);font-size:11px;display:flex;align-items:center;justify-content:center}
+.clc .n{font-size:13.5px;font-weight:600}.clc .s{font:400 10px var(--f-mono);text-transform:uppercase;color:var(--text-muted)}
+.az{display:flex;gap:2px;flex-wrap:wrap}.az span{width:24px;height:24px;display:flex;align-items:center;justify-content:center;font:400 11px var(--f-mono);color:var(--text-muted);border-radius:2px}.az span.on{background:var(--paper);color:var(--ink)}
+.ft{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-top:1px solid var(--rule)}
+</style>`;
+const agI=(t,sz=36)=>`<span class="ag" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz/3)}px">${t}</span>`;
+const pdHead=(right='')=>`<div class="hd2"><div><div class="h" style="font-size:40px">Player Database</div><div style="font-size:14px;color:var(--text-muted);margin-top:10px">Searchable registry of women’s football profiles.</div></div><div class="row" style="gap:22px">${right}<span class="bt">Agencies →</span></div></div>`;
+
+// ===== REPRESENTATION + VALUE IN PROFILE =====
+if(V=='rep'){
+ html=S.meta(['Player Database'],'Players')+S.grain()+css2+`<div class="row" style="gap:22px;align-items:center">${ph(8,92)}<div><div class="crumb" style="margin:0 0 6px">Irene Guerrero Sanmartín #8</div><div style="font:800 56px/1 var(--f-head);text-transform:uppercase">Irene Guerrero</div><div class="row lbl" style="gap:10px;margin-top:10px">${S.fl('ESP',16,11)} Spain · 29 yrs · CAM · ${S.cr('AME',18,21)} Club América · Liga MX Femenil <span class="lv">L2</span></div></div></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:6px">
+<div class="pn card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="lbl" style="color:var(--text)">Representation</span><span class="lbl">✎ Edit · History (2)</span></div>
+<div class="kv"><span class="lbl">Agency</span><div class="row" style="gap:10px">${agI('WS',30)}<span style="font-weight:600">Wasserman</span></div><span class="lbl">View →</span></div>
+<div class="kv"><span class="lbl">Agent</span><span>Laura Ruiz</span><span></span></div>
+<div class="kv"><span class="lbl">Phone</span><span style="font-family:var(--f-mono);font-size:13px">${S.fl('ESP',14,10)} +34 612 345 678</span><span class="row" style="gap:6px"><span class="ico2">☏</span><span class="ico2">✉︎</span></span></div>
+<div class="kv"><span class="lbl">Email</span><span style="font-size:13.5px">l.ruiz@wasserman.com</span><span></span></div>
+<div class="kv"><span class="lbl">Since</span><span style="font-size:13.5px">07/2025 · added by Fonsi</span><span></span></div></div>
+<div class="pn card" style="position:relative;z-index:5!important"><div class="row" style="justify-content:space-between;margin-bottom:12px"><span class="lbl" style="color:var(--text)">Representation · editing</span><span class="lbl">Cancel</span></div>
+<div class="fld"><span class="lbl">Agency</span><div class="cb on"><span>Promo<span style="display:inline-block;width:2px;height:16px;background:var(--text);vertical-align:-3px;margin-left:1px"></span></span><span class="lbl">▾</span></div></div>
+<div class="dd" style="margin-top:6px">${[['PE','Promoesport','ESP','14 players'],['PL','Promo Ladies Mgmt','MEX','3 players']].map(([i,n,f,c],k)=>`<div class="o ${k==0?'hl':''}">${agI(i,30)}<div><div>${n}</div><div class="lbl" style="margin-top:2px;display:flex;gap:6px;align-items:center">${S.fl(f,13,9)} ${c}</div></div><span class="lbl">${k==0?'↵':''}</span></div>`).join('')}<div class="o" style="border-top:1px solid var(--rule)"><span class="ico2" style="width:30px">+</span><div>Create agency “<b>Promo</b>”</div><span></span></div></div>
+<div class="fld" style="margin-top:12px"><span class="lbl">Agent · from Promoesport</span><div class="cb"><span style="color:var(--text-muted)">Choose or create agent</span><span class="lbl">▾</span></div></div>
+<div class="row" style="margin-top:14px;justify-content:flex-end"><span class="bt pri">Save</span></div></div>
+<div class="pn card"><div class="row" style="justify-content:space-between;margin-bottom:12px"><span class="lbl" style="color:var(--text)">New agency · inline</span><span class="lbl">✕</span></div>
+<div class="fld"><span class="lbl">Name</span><div class="in">Promo Talent</div></div>
+<div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;margin-top:10px"><div class="fld"><span class="lbl">Prefix</span><div class="in" style="gap:6px">${S.fl('ESP',14,10)} +34 ▾</div></div><div class="fld"><span class="lbl">Phone</span><div class="in" style="font-family:var(--f-mono);font-size:13px">600 112 233</div></div></div>
+<div class="fld" style="margin-top:10px"><span class="lbl">Email</span><div class="in">info@promotalent.es</div></div>
+<div class="fld" style="margin-top:10px"><span class="lbl">Country</span><div class="in" style="gap:6px">${S.fl('ESP',14,10)} Spain ▾</div></div>
+<label class="row" style="gap:10px;margin-top:12px;font-size:13.5px"><span class="ck on">✓</span>Independent agent — the agent is the agency</label>
+<div class="row" style="margin-top:14px;justify-content:space-between"><span class="lbl">Rest of the data later, in the agency page</span><span class="bt pri">Create & link</span></div></div></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<div class="pn card" style="grid-column:span 2;position:relative"><div class="row" style="justify-content:space-between;margin-bottom:12px"><span class="lbl" style="color:var(--text)">Market value</span><span class="lbl">? How is this calculated</span></div>
+<div class="row" style="gap:40px;align-items:flex-end"><div><div class="lbl">Market value</div><div style="font:500 40px/1 var(--f-num);margin-top:8px">€120k<span class="est">EST</span></div><div class="lbl" style="margin-top:6px">range €90k – €170k · Soccerdonna: no value</div></div>
+<div><div class="lbl">Performance value</div><div style="font:500 40px/1 var(--f-num);margin-top:8px;color:var(--text)">€400k</div><div class="lbl" style="margin-top:6px">based on her rating, age and position</div></div>
+<div style="margin-left:auto;text-align:right"><span class="bg">BARGAIN</span><div style="font-size:14px;color:#CFCFCB;margin-top:8px;max-width:330px;line-height:1.5">Performs like players valued around <b style="color:var(--text)">€400k</b>, but her market value is <b style="color:var(--text)">€120k</b> (3× less).</div></div></div>
+<div class="row" style="gap:12px;margin-top:16px;padding-top:12px;border-top:1px solid var(--rule)"><span class="lbl">Valued like</span>${[[4,'A. Bonmatí','€380k'],[5,'M. Dumornay','€450k'],[9,'E. Pajor','€360k'],[0,'C. Pina','€420k']].map(([i,n,v])=>`<span class="chip" style="gap:8px;padding:4px 10px 4px 4px;text-transform:none;letter-spacing:0;font:13px var(--f-text)">${ph(i,22)}${n} <span class="lbl">${v}</span></span>`).join('')}<span class="lbl">+6 more</span></div></div>
+<div class="pn card"><div class="lbl" style="color:var(--text);margin-bottom:12px">Contract</div><div style="font-size:15px">No contract data</div><div class="note" style="margin-top:8px;font-size:13px;color:#A9A9A5;line-height:1.5">Without a contract date the estimate uses the other data only; the range is a bit wider.</div><div class="bt" style="margin-top:12px">+ Add contract end</div></div></div>`;
+}
+// ===== AGENCIES LIST =====
+if(V=='agencies'){
+ const A=[['WS','Wasserman','ENG','Agency · 6 agents',38,['WSL','Liga F','NWSL'],78,9,4],['PE','Promoesport','ESP','Agency · 3 agents',14,['Liga F','Liga MX'],74,5,2],['LR','Laura Ruiz','ESP','Independent',6,['Liga F'],71,2,1],['NM','Nordic Football Mgmt','SWE','Agency · 2 agents',21,['Damallsvenskan','Toppserien'],70,7,3],['BR','Brazuca Sports','BRA','Agency · 4 agents',17,['Brasileirão A1'],72,'—',0],['JK','Jan Kowalski','POL','Independent',4,['Ekstraliga'],66,1,1]];
+ html=S.meta(['Player Database'],'Players')+S.grain()+css2+`<div class="crumb">Player Database / Agencies</div><div class="hd2"><div><div class="h" style="font-size:40px">Agencies</div><div style="font-size:14px;color:var(--text-muted);margin-top:10px">Agencies and agents of the players in Sponda. Built by your team, shared across the organisation.</div></div><div class="row" style="gap:10px"><span class="bt">← Players</span><span class="bt pri">+ New agency</span></div></div>
+<div class="pn bar"><span class="inp" style="width:320px">⌕ Search agency or agent…</span><span class="pill"><small>Country</small>All ▾</span><span class="pill"><small>Type</small>All ▾</span><span class="pill"><small>League</small>All ▾</span><span class="pill"><small>Contracts ≤ 12 m</small>Any ▾</span><span class="lbl" style="margin-left:auto">112 agencies · 168 agents</span></div>
+<section class="pn res"><div class="rw h" style="grid-template-columns:minmax(0,1.6fr) 160px 80px minmax(0,1.3fr) 70px 110px 110px 90px"><span>Agency</span><span>Type</span><span style="text-align:center">Players</span><span>Leagues</span><span style="text-align:center">Avg LGE</span><span style="text-align:center">Contracts ≤ 12 m</span><span style="text-align:center">Portfolios</span><span></span></div>
+${A.map(([i,n,f,t,p,l,avg,ct,pf])=>`<div class="rw" style="grid-template-columns:minmax(0,1.6fr) 160px 80px minmax(0,1.3fr) 70px 110px 110px 90px"><div class="row" style="gap:12px">${agI(i,38)}<div><div style="font-size:15px;font-weight:600">${n}</div><div class="lbl" style="margin-top:3px;display:flex;gap:6px;align-items:center">${S.fl(f,14,10)} ${f}</div></div></div><span style="font-size:13px;color:#CFCFCB">${t}</span><span class="ctr" style="font:500 16px var(--f-num)">${p}</span><span style="font-size:13px;color:#A9A9A5">${l.join(' · ')}</span><span class="ctr" style="font:500 16px var(--f-num);color:${S.col(avg)}">${avg}</span><span class="ctr" style="font:500 15px var(--f-num);color:${ct!=='—'&&ct>0?'var(--alert)':'var(--text-muted)'}">${ct}</span><span class="ctr lbl">${pf?pf+' PDF':'—'}</span><div style="text-align:right"><span class="bt">→</span></div></div>`).join('')}</section>`;
+}
+// ===== AGENCY PAGE =====
+if(V=='agency'){
+ html=S.meta(['Player Database'],'Players')+S.grain()+css2+`<div class="crumb">Player Database / Agencies / Promoesport</div>
+<div class="hd2" style="align-items:center"><div class="row" style="gap:18px">${agI('PE',72)}<div><div class="h" style="font-size:40px">Promoesport</div><div class="row lbl" style="gap:12px;margin-top:10px">${S.fl('ESP',16,11)} Spain · Agency · 3 agents · promoesport.com</div></div></div>
+<div class="row" style="gap:30px">${[['Players','14'],['Avg LGE','74',74],['Leagues','2'],['Contracts ≤ 12 m','5','r']].map(([l,v,c])=>`<div><div class="lbl">${l}</div><div style="font:500 26px var(--f-num);margin-top:6px;color:${c=='r'?'var(--alert)':c?S.col(c):'var(--text)'}">${v}</div></div>`).join('')}<span class="bt">✎ Edit</span></div></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start">
+<div class="pn card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="lbl" style="color:var(--text)">Contact</span></div>
+<div class="kv"><span class="lbl">Phone</span><span style="font-family:var(--f-mono);font-size:13px">${S.fl('ESP',14,10)} +34 911 223 344</span><span class="row" style="gap:6px"><span class="ico2">☏</span></span></div>
+<div class="kv"><span class="lbl">Email</span><span style="font-size:13.5px">info@promoesport.com</span><span class="ico2">✉︎</span></div></div>
+<div class="pn card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="lbl" style="color:var(--text)">Agents · 3</span><span class="lbl">+ Add</span></div>
+${[['Marta Gil','+34 612 000 111','m.gil@promoesport.com',7],['Javier Sanz','+52 55 1234 5678','j.sanz@promoesport.com',5],['Ana López','+34 699 222 333','a.lopez@promoesport.com',2]].map(([n,t,e,c])=>`<div style="padding:10px 0;border-top:1px solid var(--rule)"><div class="row" style="justify-content:space-between"><span style="font-weight:600">${n}</span><span class="lbl">${c} players</span></div><div class="row" style="justify-content:space-between;margin-top:6px"><span style="font:400 12px var(--f-mono);color:#A9A9A5">${t} · ${e}</span><span class="row" style="gap:6px"><span class="ico2">☏</span><span class="ico2">✉︎</span></span></div></div>`).join('')}</div>
+<div class="pn card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="lbl" style="color:var(--text)">Portfolios · 2</span><span class="lbl">+ Upload PDF</span></div>
+${[['Promoesport_2026-27.pdf','2026/27 · 24 pages · 02/09/2026'],['Promoesport_winter_2026.pdf','Winter 2026 · 9 pages · 12/01/2026']].map(([n,m])=>`<div class="row" style="gap:12px;padding:10px 0;border-top:1px solid var(--rule)"><span style="width:38px;height:48px;border:1px solid #3A3A38;border-radius:2px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;font:700 9px var(--f-mono);color:var(--text-muted);background:linear-gradient(#1E1E1C 0 30%,#151514 30%)">PDF</span><div style="flex:1;min-width:0"><div style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</div><div class="lbl" style="margin-top:3px">${m}</div></div><span class="lbl">Preview</span></div>`).join('')}
+<div style="margin-top:10px;border:1px dashed #5A5A57;border-radius:2px;padding:14px;text-align:center" class="lbl">Drop PDF here</div></div></div><section class="pn res"><div class="rh"><span class="lbl" style="color:var(--text)">Players · 14</span><span class="lbl" style="margin-left:auto">Same filters and columns as Player Database</span></div>${table('lge',{rows:[P[8],P[3],P[4],P[7],P[0]]})}</section>`;
+}
+// ===== VALUE IN DATABASE =====
+if(V=='value'){
+ const R=[[0,'Clàudia Pina','ESP','LW','FCB','FC Barcelona','Liga F','L1',93,'€2.00m','SD',0,'30/06/2029'],[3,'Patri Guijarro','ESP','CDM','FCB','FC Barcelona','Liga F','L1',85,'€1.60m','SD',0,'30/06/2027'],[1,'Brena','BRA','CAM','PAL','Palmeiras','Brasileirão A1','L3',85,'€180k','EST',1,'—'],[2,'Bia Menezes','BRA','LB','SPF','São Paulo','Brasileirão A1','L3',85,'€140k','EST',1,'31/12/2027'],[10,'Bia Zaneratto','BRA','ST','PAL','Palmeiras','Brasileirão A1','L3',84,'€210k','EST',0,'—'],[6,'Jhonson','BRA','ST','COR','Corinthians','Brasileirão A1','L3',84,'€120k','EST',1,'—'],[5,'Cecilia Marcos','ESP','LW','RSO','Real Sociedad','Liga F','L1',86,'€40k','SD',1,'30/06/2027'],[9,'Fiamma Benítez','ESP','CAM','ATM','Atlético','Liga F','L1',84,'€600k','SD',0,'30/06/2027']];
+ const cols='minmax(0,1.5fr) 90px minmax(0,1.5fr) 70px 190px 120px 80px';
+ html=S.meta(['Player Database'],'Players')+S.grain()+css2+pdHead(`<div class="row" style="gap:10px"><span class="lbl">Score</span><span class="seg"><span class="on">League</span><span>World</span><span>Both</span></span></div>`)+`
+<div class="pn bar"><span class="inp" style="width:280px">⌕ Search player, club or league…</span><span class="pill"><small>Position</small>All ▾</span><span class="pill"><small>Level</small>All ▾</span><span class="pill on"><small>League</small>2 leagues ▾</span><span class="pill"><small>Club</small>Any ▾</span><span class="pill on"><small>Value</small>€30k – €2m · incl. est. ▾</span><span class="pill"><small>Contract</small>Any ▾</span><span class="pill" style="gap:8px"><span class="ck" style="width:14px;height:14px"></span>Bargains only</span><span class="lbl" style="margin-left:auto">Reset</span></div>
+<section class="pn res" style="position:relative"><div class="rh"><span class="lbl" style="color:var(--text)">Results</span><span class="lbl" style="border:1px solid var(--rule-strong);padding:2px 8px">951 of 13,268</span><span class="lbl" style="margin-left:16px">SD = Soccerdonna · EST = estimated by Sponda</span><span class="lbl" style="margin-left:auto">Sorted by League score ↓</span></div>
+<div class="rw h" style="grid-template-columns:${cols}"><span>Player</span><span style="text-align:center">Pos</span><span>Club</span><span style="text-align:center">OVR</span><span style="text-align:right">Value</span><span style="text-align:center">Contract</span><span></span></div>
+${R.map(([i,n,f,pos,cr,cl,lg,lv,o,v,src,bg,ct],k)=>`<div class="rw" style="grid-template-columns:${cols}"><div class="pl">${ph(i,40)}<div><div class="n">${n}</div><div class="s">${S.fl(f,16,11)} ${f}</div></div></div><span class="ctr" style="font:700 12px var(--f-mono)">${pos}</span><div class="cl">${S.cr(cr,28,33)}<div><div class="n">${cl}</div><div class="s">${lg} <span class="lv">${lv}</span></div></div></div><span class="sc" style="color:${S.col(o)}">${o}</span><div style="text-align:right;font:500 15px var(--f-num)">${bg?'<span class="bg" style="margin-right:10px">BARGAIN</span>':''}${v}<span class="${src=='SD'?'sd':'est'}">${src}</span></div><span class="ctr" style="font-size:13px;color:${ct=='—'?'var(--text-muted)':'var(--text)'}">${ct}</span><div style="text-align:right"><span class="bt pri">→</span></div></div>`).join('')}
+<div class="tip" style="top:300px;right:330px"><span class="bg">BARGAIN</span><div style="margin-top:8px"><b>Brena</b> performs like players valued around <b>€520k</b>, but her market value is <b>€180k</b> (2.9× less).</div><div class="lbl" style="margin-top:8px;text-transform:none;letter-spacing:0">Estimated: no Soccerdonna value · range €130k–€250k · 10 comparable players</div></div></section>`;
+}
+// ===== LEAGUES FILTER =====
+if(V=='leagues'){
+ const C=[['Argentina','ARG',[['Primera A Femenina','L4',212,'WY']]],['Australia','AUS',[['A-League Women','L3',188,'OP']]],['Austria','AUT',[['Frauen Bundesliga','L4',164,'WY']]],['Belgium','BEL',[['Super League','L3',199,'WY']]],['Brazil','BRA',[['Brasileirão A1','L3',488,'WY',1],['Brasileirão A2','L5',301,'WY']]],['Canada','CAN',[['Northern Super League','L3',140,'OP']]],['China','CHN',[['Chinese Women’s Super League','L3',320,'WY']]],['Czech Republic','CZE',[['1. liga žen','L4',193,'WY']]],['England','ENG',[['WSL','L1',262,'OP'],['WSL 2','L2',280,'WY']]],['France','FRA',[['Première Ligue','L1',240,'OP'],['Seconde Ligue','L3',230,'WY']]],['Germany','GER',[['Frauen-Bundesliga','L1',236,'OP']]],['Mexico','MEX',[['Liga MX Femenil','L2',410,'OP']]],['Spain','ESP',[['Liga F','L1',272,'OP',1],['Primera Federación','L3',320,'WY']]],['Sweden','SWE',[['Damallsvenskan','L2',360,'WY'],['Elitettan','L4',350,'WY']]],['USA','USA',[['NWSL','L1',330,'OP']]]];
+ html=S.meta(['Player Database'],'Players')+S.grain()+css2+`<div style="height:20px"></div><div class="lg-mod">
+<div class="lg-h"><div><div style="font:800 26px var(--f-head);text-transform:uppercase">Leagues / Competitions</div><div class="lbl" style="margin-top:4px">2 selected · 78 available</div></div><span class="inp" style="margin-left:auto;width:340px">⌕ Search league or country…</span></div>
+<div style="padding:14px 22px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--rule)">
+<div class="row" style="gap:10px"><span class="lbl" style="width:90px">Selected</span><span class="chip on">${S.fl('BRA',14,10)} Brasileirão A1 <span class="x">✕</span></span><span class="chip on">${S.fl('ESP',14,10)} Liga F <span class="x">✕</span></span></div>
+<div class="row" style="gap:10px"><span class="lbl" style="width:90px">Quick pick</span><span class="chip">All L1</span><span class="chip">All L2</span><span class="chip">L3</span><span class="chip">L4</span><span class="chip">L5</span><span style="width:1px;height:20px;background:var(--rule-strong)"></span><span class="chip">Opta leagues</span><span class="chip">Wyscout leagues</span><span style="width:1px;height:20px;background:var(--rule-strong)"></span><span class="chip">International cups</span><span class="lbl" style="margin-left:auto">Recent: WSL · Liga MX · NWSL</span></div>
+<div class="row" style="gap:10px"><span class="lbl" style="width:90px">Region</span><span class="reg"><span class="on">All</span><span>Europe</span><span>Americas</span><span>Asia</span><span>Africa</span><span>Oceania</span><span>International</span></span></div></div>
+<div class="cgrid">${C.map(([n,f,L])=>`<div class="cty"><div class="row" style="justify-content:space-between"><span class="ct">${S.fl(f,18,12)} ${n}</span><span class="lbl">${L.some(l=>l[4])?'Deselect':'All'}</span></div>${L.map(([ln,lv,pl,src,on])=>`<div class="lr"><span class="ck ${on?'on':''}">${on?'✓':''}</span><span style="${on?'font-weight:600':''}">${ln}</span><span class="lv2">${lv}</span><span class="src">${src}</span></div>`).join('')}</div>`).join('')}</div>
+<div class="ft"><span class="lbl">Level · Source (OP = Opta, WY = Wyscout) · player counts on hover</span><div class="row" style="gap:10px"><span class="lbl">760 players</span><span class="bt">Clear</span><span class="bt pri">Done</span></div></div></div>`;
+}
+// ===== CLUBS FILTER =====
+if(V=='clubs'){
+ const K=[['COR','Corinthians','Brasileirão A1','L3',0],['FCB','FC Barcelona','Liga F','L1',1],['ATM','Atlético','Liga F','L1',0],['PAL','Palmeiras','Brasileirão A1','L3',1],['RMA','Real Madrid','Liga F','L1',0],['RSO','Real Sociedad','Liga F','L1',0],['SPF','São Paulo','Brasileirão A1','L3',0],['LEV','Levante','Liga F','L1',0],['MCF','Madrid CFF','Liga F','L1',0],['FLA','Flamengo','Brasileirão A1','L3',0]];
+ html=S.meta(['Player Database'],'Players')+S.grain()+css2+`<div style="height:20px"></div><div class="lg-mod">
+<div class="lg-h"><div><div style="font:800 26px var(--f-head);text-transform:uppercase">Clubs / Teams</div><div class="lbl" style="margin-top:4px">2 selected · 34 clubs in your 2 leagues · 983 in total</div></div><span class="inp" style="margin-left:auto;width:340px">⌕ Search club…</span></div>
+<div style="padding:14px 22px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--rule)">
+<div class="row" style="gap:10px"><span class="lbl" style="width:90px">Selected</span><span class="chip on">${S.cr('FCB',16,19)} FC Barcelona <span class="x">✕</span></span><span class="chip on">${S.cr('PAL',16,19)} Palmeiras <span class="x">✕</span></span></div>
+<div class="row" style="gap:10px"><span class="lbl" style="width:90px">Show</span><span class="seg"><span class="on">Clubs in selected leagues (34)</span><span>All clubs (983)</span></span><span class="lbl" style="margin-left:16px">Group</span><span class="seg"><span class="on">A–Z</span><span>By league</span></span></div>
+<div class="row" style="gap:10px"><span class="lbl" style="width:90px">Jump to</span><div class="az">${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(c=>`<span class="${c=='A'?'on':''}">${c}</span>`).join('')}</div></div></div>
+<div class="cl-grid">${K.map(([c,n,l,lv,on])=>`<div class="clc ${on?'on':''}">${on?'<span class="tk2">✓</span>':''}${S.cr(c,40,47)}<div class="n">${n}</div><div class="s">${l} · ${lv}</div></div>`).join('')}</div>
+<div class="ft"><span class="lbl">Click to select · several allowed</span><div class="row" style="gap:10px"><span class="bt">Clear</span><span class="bt pri">Done</span></div></div></div>`;
+}
+document.getElementById('p').innerHTML=html;
+</script></body></html>

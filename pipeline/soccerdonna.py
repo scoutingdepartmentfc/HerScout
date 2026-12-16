@@ -479,11 +479,15 @@ def filas_jugadora(p: Dict[str, Any], c: Dict[str, Any], prof: Dict[str, Any], t
     if prof.get("club_actual_badge"):
         row["fm_team_badge_url"] = prof["club_actual_badge"]
     row = {k: v for k, v in row.items() if v is not None}
+    # "unknown" en la ficha: Soccerdonna ha retirado el valor. Va como None explícito para borrar el que hubiera
+    if d.get("Market value") and _euros(d["Market value"]) is None:
+        row["market_value"] = None
 
     valores = {}
     for v in prof["valores"]:
         if v["date"]:
-            valores[v["date"]] = {"player_id": pid, "date": v["date"], "market_value": v["market_value"],
+            valores[v["date"]] = {"player_id": pid, "date": v["date"],
+                                  "market_value": v["market_value"] or None,  # 0 = "unknown", no un valor de 0 €
                                   "club_name": en.club(v["club_name"]), "sd_club_id": v["sd_club_id"], "age": v["age"],
                                   "club_badge_url": SD_BADGE.format(id=v["sd_club_id"]) if v["sd_club_id"] else None}
     traspasos = [{

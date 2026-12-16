@@ -3,17 +3,20 @@
  *
  * /api/clubs se guarda en el CDN de Vercel unos minutos. Para que un cambio de tier se vea al recargar,
  * cada edición sube la "versión" (localStorage) y la URL pasa a ser otra (`?v=`), que el CDN no tiene.
+ * La versión lleva también el commit publicado: tras publicar, nadie ve la lista calculada por el código anterior
+ * (el navegador podía servirla unos 10 minutos más).
  */
+const BUILD = process.env.NEXT_PUBLIC_BUILD_ID || "local";
 const VERSION_KEY = "herscout:clubs-version";
 const DATA_KEY = "herscout:clubs-data";
 let memory: { v: string; data: any } | null = null;
 
 export function clubsVersion(): string {
-  if (typeof window === "undefined") return "0";
+  if (typeof window === "undefined") return `${BUILD}.0`;
   try {
-    return localStorage.getItem(VERSION_KEY) || "0";
+    return `${BUILD}.${localStorage.getItem(VERSION_KEY) || "0"}`;
   } catch {
-    return "0";
+    return `${BUILD}.0`;
   }
 }
 

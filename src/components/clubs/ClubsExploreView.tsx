@@ -452,7 +452,7 @@ export function ClubsExploreView({
                       <div key={l.id} className="border border-[var(--panel-border)] bg-[#0C0C0C] p-3 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[13px] font-bold text-[var(--text)] truncate">{l.name}</span>
+                            <span className="text-[13px] font-bold leading-tight text-[var(--text)]">{l.name}</span>
                             {l.tier && (
                               <span className="border border-[var(--panel-border)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--text-muted)]">
                                 {l.tier}

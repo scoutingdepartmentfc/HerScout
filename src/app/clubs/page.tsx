@@ -17,6 +17,8 @@ import { bumpClubsVersion, clubsUrl, readClubsCache, writeClubsCache } from "@/l
 
 interface LeagueRow {
   id: string;
+  /** Competition that holds the tier: shared by the groups of a division (Segunda Federación I, II, III) */
+  competitionId?: string;
   name: string;
   country: string | null;
   logoUrl: string | null;
@@ -110,11 +112,14 @@ export default function ClubsPage() {
 
   const updateTier = async (kind: "league" | "club", id: string, tier: string | null) => {
     setSavingKey(`${kind}:${id}`);
+    const compOf = (l: LeagueRow) => l.competitionId || l.id;
+    const league = kind === "league" ? leagues.find((l) => l.id === id) : undefined;
+    const targetId = league ? compOf(league) : id;
     try {
       const res = await fetch("/api/clubs", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, id, tier }),
+        body: JSON.stringify({ kind, id: targetId, tier }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Failed to update tier");
@@ -122,7 +127,7 @@ export default function ClubsPage() {
 
       if (kind === "league") {
         setLeagues((prev) => {
-          const next = prev.map((l) => (l.id === id ? { ...l, tier } : l));
+          const next = prev.map((l) => (compOf(l) === targetId ? { ...l, tier } : l));
           setStats((s) => ({ ...s, leaguesWithoutTier: next.filter((l) => !l.tier).length }));
           return next;
         });

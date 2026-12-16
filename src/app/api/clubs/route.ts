@@ -224,7 +224,7 @@ export async function GET(req: NextRequest) {
     // Pass 2: Match remaining domestic sd_leagues to Opta competitions by opta_competition_id (preferring Tier 1)
     const remainingForOpta = [...domesticSdLeagues]
       .filter((l) => !claimedSdCodes.has(l.code) && l.opta_competition_id)
-      .sort((a, b) => (a.level === "Tier 1" ? 0 : 1) - (b.level === "Tier 1" ? 0 : 1));
+      .sort((a, b) => (a.level === "Tier 1" ? 0 : 1) - (b.level === "Tier 1" ? 0 : 1) || a.code.localeCompare(b.code));
     for (const l of remainingForOpta) {
       const comp = compById.get(l.opta_competition_id);
       if (comp && !String(comp.id).startsWith("wyscout-") && !sdLeagueByCompId.has(comp.id)) {
@@ -249,6 +249,22 @@ export async function GET(req: NextRequest) {
         claimedSdCodes.add(match.code);
       }
     }
+
+    // Groups of one division (Segunda Federación I, II, III): Opta has a single competition for all of them, so each
+    // of the other groups is listed as its own league, with the level (tier) of the shared competition
+    const extraGroupsByCompId = new Map<string, any[]>();
+    for (const l of [...domesticSdLeagues].sort((a, b) => a.code.localeCompare(b.code))) {
+      if (claimedSdCodes.has(l.code) || !l.opta_competition_id) continue;
+      const main = sdLeagueByCompId.get(l.opta_competition_id);
+      if (!main || main.level !== l.level || main.country !== l.country) continue;
+      extraGroupsByCompId.set(l.opta_competition_id, [...(extraGroupsByCompId.get(l.opta_competition_id) || []), l]);
+      claimedSdCodes.add(l.code);
+    }
+    /** Leagues listed for a competition: the competition itself and the other groups of the division. */
+    const listedLeagues = (compId: string): { id: string; sd: any }[] => [
+      { id: compId, sd: sdLeagueByCompId.get(compId) },
+      ...(extraGroupsByCompId.get(compId) || []).map((l) => ({ id: `${compId}:${l.code}`, sd: l })),
+    ];
 
     // Identify duplicate wyscout-* competitions whose Soccerdonna league (by name or opta_competition_id) is already claimed
     const duplicateCompIds = new Set<string>();
@@ -298,12 +314,13 @@ export async function GET(req: NextRequest) {
 
     for (const comp of comps) {
       if (duplicateCompIds.has(comp.id)) continue;
-      const sdLeague = sdLeagueByCompId.get(comp.id);
-      if (sdLeague) {
-        const sdTeams = sdTeamsByCode.get(sdLeague.code) || [];
-        for (const t of sdTeams) {
+      if (sdLeagueByCompId.has(comp.id)) {
+        const sdTeams = listedLeagues(comp.id).flatMap(({ id, sd }) =>
+          (sdTeamsByCode.get(sd.code) || []).map((t: any) => ({ t, leagueId: id, sdLeague: sd }))
+        );
+        for (const { t, leagueId, sdLeague } of sdTeams) {
           const normName = (t.name || "").trim().toLowerCase();
-          const dedupKey = `${comp.id}::${normName}`;
+          const dedupKey = `${leagueId}::${normName}`;
           if (seenClubKey.has(dedupKey)) continue;
           seenClubKey.add(dedupKey);
 
@@ -338,7 +355,7 @@ export async function GET(req: NextRequest) {
             country: t.country || sdLeague.country || comp.country || null,
             badgeUrl: t.badge_url || optaWithRating?.badge_url || null,
             competitionId: comp.id,
-            leagueId: comp.id,
+            leagueId,
             leagueName: sdLeague.name || comp.name,
             leagueTier: comp.tier || null,
             tier: t.tier || optaWithTier?.tier || null,
@@ -425,20 +442,20 @@ export async function GET(req: NextRequest) {
 
     const leagueList = comps
       .filter((c) => !duplicateCompIds.has(c.id))
-      .map((c) => {
-        const sdL = sdLeagueByCompId.get(c.id);
-        return {
-          id: c.id,
+      .flatMap((c) =>
+        listedLeagues(c.id).map(({ id, sd: sdL }) => ({
+          id,
+          competitionId: c.id, // the tier belongs to the competition: the groups of a division share it
           name: sdL?.name || c.name,
           country: sdL?.country || c.country || null,
           logoUrl: sdL?.logo_url || c.logo_url || null,
           tier: c.tier || null,
           tierUpdatedBy: c.tier_updated_by || null,
           tierUpdatedAt: c.tier_updated_at || null,
-          clubCount: clubsPerLeague.get(c.id) || 0,
+          clubCount: clubsPerLeague.get(id) || 0,
           editable: true,
-        };
-      })
+        }))
+      )
       .filter((l) => l.clubCount > 0 || l.tier != null);
 
     // Sort leagues by Tier (L1..L5, then unset), then Country alphabetically (international/none last), then Name

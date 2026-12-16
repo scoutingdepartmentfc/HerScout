@@ -246,6 +246,7 @@ export default function PlayerProfilePage() {
     if (comparePlayerId) qs.set("comparePlayerId", comparePlayerId);
     if (customWeights) qs.set("tw", "1"); // "Try for me only" weights (RATING_SPEC)
     if (weightsVersion) qs.set("wv", String(weightsVersion));
+    qs.set("rv", "2"); // bump when the response changes (2: Low sample rule), never an old CDN copy
     if (scoresStamp) qs.set("sv", scoresStamp); // new stored scores → new URL, never an old CDN copy
 
     const url = `/api/players/${playerId}/radar?${qs.toString()}`;

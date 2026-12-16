@@ -4,7 +4,8 @@ import { isRetired } from "@/lib/utils";
 import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
 import { computeRatingTrend, PlayerTrend } from "@/lib/ratingTrend";
 import { NO_CLUB_DATA, preferOptaClub } from "@/lib/playerClub";
-import { isLowSample, lowSampleLast } from "@/lib/sampleSize";
+import { fewMinutesLast, hasFewMinutes, isLowSample } from "@/lib/sampleSize";
+import { TeamMatches, fetchPlayedMatches } from "@/lib/teamMatches";
 import { leagueId, playerInLeagues } from "@/lib/leagueId";
 import { isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
 import { ratingRow } from "@/lib/internationalCompetitions";
@@ -39,6 +40,7 @@ export const maxDuration = 60;
 
 type BaseData = {
   rows: any[];
+  teamMatches: TeamMatches;
   leagueCountryByCode: Map<string, string>;
   leagueCountryByName: Map<string, string>;
   leagueLevelByCode: Map<string, string>;
@@ -194,6 +196,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
         player_id,
         season_id,
         competition_id,
+        team_id,
         seasons:season_id ( name, is_active, start_date, end_date ),
         competitions:competition_id ( name, country, logo_url, tier, strength_coef ),
         demarcacion,
@@ -294,7 +297,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
     const recentTeamsP = allPlayersP.then((ps) =>
       fetchRecentTeams(db, ps.filter((p: any) => !p.fm_team_name && !p.teams).map((p: any) => p.id))
     );
-    const [rows, sdLRes, trendsRes, allPlayers, teamsRes, recentTeamByPlayer, compLevelsRes] = await Promise.all([
+    const [rows, sdLRes, trendsRes, allPlayers, teamsRes, recentTeamByPlayer, compLevelsRes, playedMatches] = await Promise.all([
       fetchSeasonStatsRows(db, STATS_SELECT, onlyWithFicha),
       db.from("sd_leagues").select("code, name, country, level, logo_url, opta_competition_id, enabled"),
       fetchTrends(db).catch(() => ({ trendByPlayer: new Map(), last5ByPlayer: new Map() })),
@@ -302,7 +305,9 @@ async function loadBaseData(db: any): Promise<BaseData> {
       db.from("teams").select("id, name, badge_url, league_name, sd_league_code, sd_team_id"),
       recentTeamsP,
       db.from("competitions").select("id, name, tier"),
+      fetchPlayedMatches(db),
     ]);
+    const teamMatches = new TeamMatches(playedMatches, rows);
     const { trendByPlayer, last5ByPlayer } = trendsRes;
     const levelByLeagueName = new Map<string, string>();
     const levelByCompId = new Map<string, string>();
@@ -355,7 +360,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
         optaCompetitionId: l.opta_competition_id || null,
       }));
 
-    const data: BaseData = { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, levelBySdCode, levelByLeagueName, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues, incomplete: playersIncomplete };
+    const data: BaseData = { rows, teamMatches, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, levelBySdCode, levelByLeagueName, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues, incomplete: playersIncomplete };
     if (!playersIncomplete) baseCache = { timestamp: Date.now(), readStartedAt, data };
     processedCache.clear();
     return data;
@@ -370,7 +375,7 @@ async function loadBaseData(db: any): Promise<BaseData> {
 
 /** Listado completo de una temporada ("all" = todas) con sus filtros: solo depende de los datos base. */
 function processSeason(base: BaseData, season: string): ProcessedSeason {
-  const { rows, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, levelBySdCode, levelByLeagueName, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues } = base;
+  const { rows, teamMatches, leagueCountryByCode, leagueCountryByName, leagueLevelByCode, levelBySdCode, levelByLeagueName, trendByPlayer, last5ByPlayer, allPlayers, recentTeamByPlayer, teamsMaster, sdLeagues } = base;
 
   const NON_DOMESTIC_LEVELS = new Set([
     "International club cup",
@@ -583,7 +588,9 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         notaFisico,
         hasRatings: true,
         // the rating's own row decides (97′ in her league = low sample, whatever she played elsewhere)
-        lowSample: scoreRow ? isLowSample(Number(scoreRow.minutes_played) || 0, Number(scoreRow.matches_played) || 0) : isLowSample(totalMins, totalMatches),
+        lowSample: !!scoreRow && isLowSample(scoreRow.minutes_played, teamMatches.of(scoreRow), scoreRow.matches_played),
+        // order by rating: under 450′ or 3 matches after the rest, whether or not she has the tag
+        fewMinutes: scoreRow ? hasFewMinutes(scoreRow.minutes_played, scoreRow.matches_played) : hasFewMinutes(totalMins, totalMatches),
       });
     });
   }
@@ -948,9 +955,9 @@ export async function GET(req: NextRequest) {
         // order 'desc' means highest age (oldest) first -> lowest birthDate
         return order === "desc" ? valA - valB : valB - valA;
       }
-      // Ratings: low-sample players (few minutes, per-90 rating not reliable) after the rest
+      // Ratings: players with few minutes (per-90 rating not reliable) after the rest
       if (sortBy.startsWith("nota_") && sortBy !== "nota_fisico") {
-        const ls = lowSampleLast(a, b);
+        const ls = fewMinutesLast(a, b);
         if (ls) return ls;
       }
       const valA = a[field];

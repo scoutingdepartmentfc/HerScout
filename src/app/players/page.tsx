@@ -18,7 +18,7 @@ import { getPositionBadge } from "@/lib/positions";
 import { OptaLogo } from "@/components/scouting/OptaLogo";
 import { guessLeagueCountry, sortLeaguesByCountryAndTier } from "@/lib/leagueCountry";
 import { leagueId, leagueMatches, normLeague, parseLeagueId, playerInLeagues } from "@/lib/leagueId";
-import { lowSampleLast } from "@/lib/sampleSize";
+import { fewMinutesLast } from "@/lib/sampleSize";
 import { PlayerListHeader, PlayerListRow } from "@/components/players/PlayerListRow";
 import { FilterPill, RangePopover, rangeLabel } from "@/components/players/FilterBar";
 import { FilterModal, FilterTick } from "@/components/players/FilterModal";
@@ -100,6 +100,7 @@ interface PlayerRow {
   leagueCoef?: number | null;
   /** Too few minutes/matches: per-90 rating shown with a warning and sorted after the rest */
   lowSample?: boolean;
+  fewMinutes?: boolean;
   notaAtaque?: number | null;
   notaConstruccion?: number | null;
   notaDefensa?: number | null;
@@ -734,7 +735,7 @@ const EDITABLE_POSITIONS = [
       const byRating = sortBy.startsWith("nota_") && sortBy !== "nota_fisico";
       sorted.sort((a, b) => {
         if (byRating) {
-          const ls = lowSampleLast(a, b);
+          const ls = fewMinutesLast(a, b);
           if (ls) return ls;
         }
         const va = a[field] as number | null | undefined;

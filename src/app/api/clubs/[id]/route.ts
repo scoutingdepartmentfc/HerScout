@@ -9,6 +9,7 @@ import { getContractStatus } from "@/lib/scorePalette";
 import { coefFor } from "@/lib/positionalScoring";
 import { computeRatingTrend } from "@/lib/ratingTrend";
 import { isLowSample } from "@/lib/sampleSize";
+import { fetchTeamMatches } from "@/lib/teamMatches";
 
 const LEVEL_RE = /^L[1-5]$/;
 
@@ -134,7 +135,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       squadIds.length
         ? fetchSeasonStatsRows(
             db,
-            "player_id, competition_id, demarcacion, nota_global:ovr_league, ovr_world, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date, is_active, end_date), competitions(name, country)",
+            "player_id, competition_id, season_id, team_id, demarcacion, nota_global:ovr_league, ovr_world, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date, is_active, end_date), competitions(name, country)",
             (q) => q.in("player_id", squadIds)
           )
         : [],
@@ -180,6 +181,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const leagueLevel = comp?.tier && LEVEL_RE.test(String(comp.tier).trim().toUpperCase()) ? String(comp.tier).trim().toUpperCase() : null;
     const leagueCoef = comp ? coefFor(comp) : null;
 
+    // v3.9: rating = her domestic league row of the latest season (as the profile and Player Database)
+    const scoreRowOf = (pid: string) =>
+      seasonRatingRow(
+        (statsByPlayer.get(pid) || [])
+          .filter((r) => Number(r.nota_global) > 0)
+          .sort((a, b) => String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")))
+      );
+    const teamMatches = await fetchTeamMatches(db, squadIds.map(scoreRowOf));
+
     const squad = (squadRaw || []).map((p: any) => {
       const rows = (statsByPlayer.get(p.id) || []).sort((a, b) =>
         String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || ""))
@@ -202,8 +212,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       // Saved with the ratings (lib/mainPosition), as in Player Database and the profile
       const bestPos = knownPosition(p.primary_position) || rows[0]?.demarcacion || "Midfielder";
       const posRow = rows.find((r) => (r.demarcacion || p.primary_position) === bestPos && r.radar_data?.perfil) || rows[0];
-      // v3.9: rating = her domestic league row of the latest season (as the profile and Player Database)
-      const scoreRow = seasonRatingRow(rows.filter((r) => Number(r.nota_global) > 0));
+      const scoreRow = scoreRowOf(p.id);
       const ovr = scoreRow ? Math.round(Number(scoreRow.nota_global)) : null;
       const ovrWorld = scoreRow && Number(scoreRow.ovr_world) > 0 ? Math.round(Number(scoreRow.ovr_world)) : null;
       const age = p.birth_date
@@ -241,7 +250,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         notaGlobal: ovr,
         notaWorld: ovrWorld,
         ovrWorld,
-        lowSample: ovr != null && isLowSample(Number(scoreRow?.minutes_played) || 0, Number(scoreRow?.matches_played) || 0),
+        lowSample: ovr != null && isLowSample(scoreRow?.minutes_played, teamMatches.of(scoreRow), scoreRow?.matches_played),
         recentSeason: latestSeasonName,
         recentMatches: mp || null,
         recentMinutes: min || null,

@@ -28,6 +28,7 @@ export interface PlayerListRow {
   notaGlobal?: number | null; // League OVR (v3.9 §1)
   notaWorld?: number | null; // World OVR
   lowSample?: boolean;
+  fewMinutes?: boolean; // under 450′ or 3 matches: after the rest when sorting by score
   marketValue?: number | null;
   contractUntil?: string | null;
   trend?: "up" | "neutral" | "down" | null;
@@ -42,7 +43,8 @@ export type PlayersResponse<R = PlayerListRow> = { players: R[]; evaluatedPeriod
 export type PlayersWire = { compact?: CompactRows; players?: any[]; evaluatedPeriod?: string; filters?: any; incomplete?: boolean };
 // Bump the version whenever the response shape changes, so stale cached rows are not shown
 // v9: RATING_SPEC weighted scores; also drops lists cached while the database was overloaded (incomplete)
-const PLAYERS_CACHE_KEY = "players_data_v9_";
+// v10: Low sample by minutes per team match, fewMinutes for the order
+const PLAYERS_CACHE_KEY = "players_data_v10_";
 const PLAYERS_VERSION_KEY = "herscout:players-version";
 export const memoryPlayersCache = new Map<string, { v: string; data: PlayersResponse<any> }>();
 

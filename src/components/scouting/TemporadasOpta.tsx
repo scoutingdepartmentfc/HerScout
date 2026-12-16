@@ -246,10 +246,10 @@ export function TemporadasOpta({
                   ) : (
                     <span
                       className={`text-sm font-black tabular-nums ${notaClases(s.nota_global).text}`}
-                      title={isLowSample(s.minutes_played, s.matches_played) ? LOW_SAMPLE_LABEL : undefined}
+                      title={isLowSample(s.minutes_played, null, s.matches_played) ? LOW_SAMPLE_LABEL : undefined}
                     >
                       {s.nota_global != null ? Math.round(s.nota_global) : "—"}
-                      {s.nota_global != null && isLowSample(s.minutes_played, s.matches_played) && (
+                      {s.nota_global != null && isLowSample(s.minutes_played, null, s.matches_played) && (
                         <span className="ml-0.5 align-super text-[9px] text-amber-400">*</span>
                       )}
                     </span>

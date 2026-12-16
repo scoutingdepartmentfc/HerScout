@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cdnCacheHeaders } from "@/lib/cdnCache";
+import { isLowSample } from "@/lib/sampleSize";
+import { fetchTeamMatches } from "@/lib/teamMatches";
 import { supabaseAdmin } from "@/lib/supabase";
 import { statValue } from "@/lib/positionRadar";
 import { positionalConfigFor, withWeights } from "@/lib/positionalStatsConfig";
@@ -257,7 +259,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const { data: own, error: ownErr } = await db
       .from("player_season_stats")
       .select(
-        "player_id, competition_id, season_id, team_id, ovr_league, minutes_played, grupo_demarcacion, metricas:radar_data->metricas, seasons ( name, start_date ), competitions ( name, country ), players ( name, match_name, photo_url, fotmob_photo_url ), teams ( name, badge_url )"
+        "player_id, competition_id, season_id, team_id, ovr_league, minutes_played, matches_played, grupo_demarcacion, metricas:radar_data->metricas, seasons ( name, start_date ), competitions ( name, country ), players ( name, match_name, photo_url, fotmob_photo_url ), teams ( name, badge_url )"
       )
       .eq("player_id", playerId)
       .not("radar_data", "is", null);
@@ -317,11 +319,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }
 
     // 3. Pools of this season (v3.9 §1: ≥ 450′, widened to the position group if < 20 in her league)
-    const [compCoefMap, loaded, teamRows, tagInfo] = await Promise.all([
+    const [compCoefMap, loaded, teamRows, tagInfo, teamMatches] = await Promise.all([
       loadCompCoef(db),
       loadPool(db, seasonIds, broaderGroups(cfg.grupo).groups),
       loadTeamRows(db, seasonIds),
       loadTags(db, mine, allOwn, cfg.grupo).catch(() => ({ tags: [], aboveTeamGap: null })),
+      fetchTeamMatches(db, [mine]),
     ]);
     const coefOf = (id: string) => compCoefMap.get(id) ?? coefFor(null);
     const myCoef = coefOf(mine.competition_id);
@@ -526,7 +529,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       weightsVersion: official.version,
       bonusLeague: scored.bonusLeague,
       bonusWorld: scored.bonusWorld,
-      lowSample: scored.lowSample,
+      lowSample: isLowSample(mine.minutes_played, teamMatches.of(mine), mine.matches_played),
       reliability: scored.reliability,
       minMinutes: effectiveMinMinutes,
       poolWidened,

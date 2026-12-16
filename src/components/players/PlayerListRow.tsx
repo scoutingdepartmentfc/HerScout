@@ -11,7 +11,7 @@ import { scoreColor } from "@/lib/scorePalette";
 import { scoreTooltip } from "@/lib/worldScoring";
 import { getPositionBadge } from "@/lib/positions";
 import { guessLeagueCountry } from "@/lib/leagueCountry";
-import { LOW_SAMPLE_LABEL } from "@/lib/sampleSize";
+import { FEW_MINUTES_LABEL, LOW_SAMPLE_LABEL } from "@/lib/sampleSize";
 import type { ScoreMode } from "@/context/ScoreModeContext";
 
 /** Fields the shared row reads. */
@@ -35,6 +35,7 @@ export interface PlayerListItem {
   notaWorld?: number | null;
   leagueCoef?: number | null;
   lowSample?: boolean;
+  fewMinutes?: boolean;
   marketValue?: number | null;
   contractUntil?: string | null;
   recentSeason?: string | null;
@@ -305,7 +306,7 @@ export function PlayerListRow<P extends PlayerListItem>({
         });
         return (
           <TableCell key={m} className="text-center">
-            <div className="inline-flex flex-col items-center" title={player.lowSample ? `${LOW_SAMPLE_LABEL} · ${tip}` : tip}>
+            <div className="inline-flex flex-col items-center" title={[player.lowSample && LOW_SAMPLE_LABEL, player.fewMinutes && FEW_MINUTES_LABEL, tip].filter(Boolean).join(" · ")}>
               <span
                 className="font-num text-[20px] font-medium leading-none tabular-nums"
                 style={{ color: v != null ? scoreColor(Math.round(v), 100) : "#5A5A57" }}

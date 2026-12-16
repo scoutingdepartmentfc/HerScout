@@ -26,6 +26,7 @@ import { getContractStatus, scoreColor, SCORE_ON_TEXT } from "@/lib/scorePalette
 import { getTeamColors } from "@/lib/teamColors";
 import { useScoreMode } from "@/context/ScoreModeContext";
 import { scoreTooltip } from "@/lib/worldScoring";
+import { LOW_SAMPLE_LABEL } from "@/lib/sampleSize";
 
 interface PlayerHeaderBlockProps {
   player: any;
@@ -34,7 +35,7 @@ interface PlayerHeaderBlockProps {
   worldScore?: number | null;
   leagueCoef?: number | null;
   scoreLeagueName?: string | null;
-  /** RATING_SPEC: reliability of the score (●○○ < 450′ = Low sample), goal bonus, custom test weights */
+  /** RATING_SPEC: reliability of the score (●○○ < 450′), Low sample (lib/sampleSize), goal bonus, custom test weights */
   reliability?: 1 | 2 | 3 | null;
   lowSample?: boolean;
   scoreBonus?: number | null;
@@ -378,7 +379,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
                 <span
                   title={
                     reliability === 1
-                      ? "Low sample: under 450′, the score leans toward the league average"
+                      ? "Small sample: under 450′, the score leans toward the league average"
                       : reliability === 2
                         ? "Medium sample: 450–899′"
                         : "Reliable sample: 900′ or more"
@@ -389,7 +390,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
                   {"○".repeat(3 - reliability)}
                 </span>
               )}
-              {lowSample && <span className="border border-[var(--rule-strong)] px-1 text-[var(--text)]">Low sample</span>}
+              {lowSample && <span title={LOW_SAMPLE_LABEL} className="border border-[var(--rule-strong)] px-1 text-[var(--text)]">Low sample</span>}
               {scoreBonus ? <span title="Goal bonus: top 25 % in NP goals and NP xG /90">+{scoreBonus.toFixed(1)} goals</span> : null}
               {customWeights && <span className="bg-[var(--paper)] text-[var(--ink)] px-1">Custom weights</span>}
             </div>

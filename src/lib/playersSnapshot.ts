@@ -14,12 +14,14 @@ const BUCKET = "app-cache";
 // v3.9: League/World scores + leagueLevel (older snapshots ignored). Also in scripts/recompute_scores.mjs and the
 // "Refrescar listado" step of .github/workflows/pipeline.yml: change the three together.
 const DIR = "players-v39";
+// Bump when the rows change shape: copies saved by older code are ignored (the marker keeps its path)
+const SHAPE = "s2"; // s2: lowSample by minutes per team match, fewMinutes
 const MARKER = `${DIR}/_invalidated.json`;
 export const SNAPSHOT_MAX_AGE_MS = 26 * 60 * 60 * 1000;
 
 type Snapshot<T> = { builtFrom: number; season: string; value: T };
 
-const fileFor = (season: string) => `${DIR}/${encodeURIComponent(season).replace(/%/g, "_")}.json.gz`;
+const fileFor = (season: string) => `${DIR}/${SHAPE}-${encodeURIComponent(season).replace(/%/g, "_")}.json.gz`;
 
 export async function downloadCacheFile(path: string): Promise<Buffer | null> {
   const db = supabaseAdmin as any;

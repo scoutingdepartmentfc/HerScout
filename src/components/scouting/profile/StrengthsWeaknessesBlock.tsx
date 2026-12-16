@@ -2,6 +2,7 @@
 
 import React from "react";
 import { ExpandableCard } from "./ExpandableCard";
+import { LoadFailed } from "./LoadFailed";
 import { PositionalStatItem } from "./PositionalStatsBlock";
 import { scoreColor } from "@/lib/scorePalette";
 
@@ -9,10 +10,12 @@ interface Props {
   stats: PositionalStatItem[];
   metricMode: "per90" | "totals";
   loading?: boolean;
+  /** Set when the data could not be loaded: shows the error with a Retry button */
+  onRetry?: () => void;
   count?: number;
 }
 
-export const StrengthsWeaknessesBlock: React.FC<Props> = ({ stats, metricMode, loading = false, count = 3 }) => {
+export const StrengthsWeaknessesBlock: React.FC<Props> = ({ stats, metricMode, loading = false, onRetry, count = 3 }) => {
   const ranked = stats
     .filter((s) => s.leaguePercentile != null)
     .sort((a, b) => (b.leaguePercentile as number) - (a.leaguePercentile as number));
@@ -60,6 +63,8 @@ export const StrengthsWeaknessesBlock: React.FC<Props> = ({ stats, metricMode, l
   const body = () =>
     loading && stats.length === 0 ? (
       <div className="py-6 text-center text-xs text-[var(--text-muted)] animate-pulse">Computing...</div>
+    ) : stats.length === 0 && onRetry ? (
+      <LoadFailed onRetry={onRetry} />
     ) : n === 0 ? (
       <div className="py-6 text-center text-xs text-[var(--text-muted)]">Not enough positional metrics for this filter.</div>
     ) : (

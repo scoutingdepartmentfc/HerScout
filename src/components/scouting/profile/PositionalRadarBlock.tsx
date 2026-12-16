@@ -2,6 +2,7 @@
 
 import React, { useId, useState } from "react";
 import { ExpandableCard } from "./ExpandableCard";
+import { LoadFailed } from "./LoadFailed";
 import { scoreColor } from "@/lib/scorePalette";
 
 export interface RadarStat {
@@ -28,6 +29,8 @@ interface PositionalRadarBlockProps {
   selectedCompareId: string;
   onSelectCompareId: (id: string) => void;
   loading?: boolean;
+  /** Set when the data could not be loaded: shows the error with a Retry button */
+  onRetry?: () => void;
 }
 
 export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
@@ -40,6 +43,7 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
   selectedCompareId,
   onSelectCompareId,
   loading = false,
+  onRetry,
 }) => {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -307,6 +311,8 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
         <div className="flex-1 flex items-center justify-center text-xs text-[#8796b3] animate-pulse">
           Loading positional radar...
         </div>
+      ) : stats.length === 0 && onRetry ? (
+        <LoadFailed onRetry={onRetry} />
       ) : stats.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-xs text-[#8796b3]">
           No percentile radar data available.

@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { ExpandableCard } from "./ExpandableCard";
+import { LoadFailed } from "./LoadFailed";
 import { LEAGUE_AVG_COLOR, SCORE_BANDS, scoreColor } from "@/lib/scorePalette";
 import { useScoreMode } from "@/context/ScoreModeContext";
 
@@ -46,6 +47,8 @@ interface PositionalStatsBlockProps {
   stats: PositionalStatItem[];
   metricMode: "per90" | "totals";
   loading?: boolean;
+  /** Set when the data could not be loaded: shows the error with a Retry button */
+  onRetry?: () => void;
   poolWidened?: boolean;
   poolLabel?: string | null;
 }
@@ -58,6 +61,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
   stats,
   metricMode,
   loading = false,
+  onRetry,
   poolWidened = false,
   poolLabel = null,
 }) => {
@@ -205,6 +209,8 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
           <div className="py-12 text-center text-xs text-[#8796b3] animate-pulse">
             Computing positional percentiles...
           </div>
+        ) : stats.length === 0 && onRetry ? (
+          <LoadFailed onRetry={onRetry} />
         ) : stats.length === 0 ? (
           <div className="py-10 text-center text-xs text-[#8796b3]">
             No positional Opta metrics available for this filter.

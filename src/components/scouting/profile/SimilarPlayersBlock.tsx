@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { AddToWatchlistButton } from "@/components/watchlist/AddToWatchlist";
 import { ExpandableCard } from "./ExpandableCard";
+import { LoadFailed } from "./LoadFailed";
 import { Bandera } from "@/components/scouting/Bandera";
 
 export interface SimilarPlayerItem {
@@ -23,12 +24,15 @@ interface SimilarPlayersBlockProps {
   currentPlayerId: string;
   players: SimilarPlayerItem[];
   loading?: boolean;
+  /** Set when the data could not be loaded: shows the error with a Retry button */
+  onRetry?: () => void;
 }
 
 export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
   currentPlayerId,
   players,
   loading = false,
+  onRetry,
 }) => {
   const renderTable = (rows: SimilarPlayerItem[]) => (
     <table className="w-full border-collapse text-[11.5px]">
@@ -134,6 +138,8 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
         <div className="py-8 text-center text-xs text-[#8796b3] animate-pulse">
           Finding similar profiles...
         </div>
+      ) : players.length === 0 && onRetry ? (
+        <LoadFailed onRetry={onRetry} />
       ) : players.length === 0 ? (
         <div className="py-8 text-center text-xs text-[#8796b3]">
           Not enough minutes in pool for similarity match.

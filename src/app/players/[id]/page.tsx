@@ -71,6 +71,9 @@ interface PositionalApiResponse {
   compareCandidates?: { id: string; name: string; teamName: string }[];
 }
 
+/** Waits between attempts of the positional query: a busy database (score recompute, import) needs a few seconds. */
+const POS_RETRY_MS = [2_000, 5_000, 10_000];
+
 export default function PlayerProfilePage() {
   const params = useParams();
   const { currentClub, user, userRole } = useThemeContext();
@@ -107,6 +110,9 @@ export default function PlayerProfilePage() {
     };
   }, [posRaw, metricOrder]);
   const [posLoading, setPosLoading] = useState(false);
+  const [posFailed, setPosFailed] = useState(false);
+  const [posReload, setPosReload] = useState(0);
+  const retryPos = posFailed ? () => setPosReload((k) => k + 1) : undefined;
   const [comparePlayerId, setComparePlayerId] = useState<string>("");
 
   // Scouting history, match reports & stars consensus (Blocks 6 & 13)
@@ -246,6 +252,7 @@ export default function PlayerProfilePage() {
     const cached = radarMemCache.get(url);
     let cancel = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    setPosFailed(false);
 
     if (cached) {
       setPosData(cached);
@@ -269,10 +276,15 @@ export default function PlayerProfilePage() {
         })
         .catch(() => {
           if (cancel) return;
-          if (attempt < 1) {
-            timer = setTimeout(() => !cancel && load(attempt + 1), 800);
-          } else {
-            setPosLoading(false);
+          if (attempt < POS_RETRY_MS.length) {
+            timer = setTimeout(() => !cancel && load(attempt + 1), POS_RETRY_MS[attempt]);
+            return;
+          }
+          setPosLoading(false);
+          // Nothing for this filter: say so, and never leave the numbers of the previous season or league
+          if (!cached) {
+            setPosData(null);
+            setPosFailed(true);
           }
         });
     };
@@ -283,7 +295,7 @@ export default function PlayerProfilePage() {
       cancel = true;
       if (timer) clearTimeout(timer);
     };
-  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId, radarMemCache, customWeights, weightsVersion, scoresStamp]);
+  }, [playerId, data?.player?.primaryPosition, selectedCompetition, selectedSeasonName, comparePlayerId, radarMemCache, customWeights, weightsVersion, scoresStamp, posReload]);
 
   // Filtered season rows driving Header facts (Block 1) and Season Stats table (Block 7)
   const seasonScopeRows = useMemo(() => {
@@ -523,15 +535,16 @@ export default function PlayerProfilePage() {
         stats={posData?.stats || []}
         metricMode={metricMode}
         loading={posLoading}
+        onRetry={retryPos}
         poolWidened={posData?.poolWidened}
         poolLabel={posData?.poolLabel}
       />
     );
     const strengthsBlock = (
-      <StrengthsWeaknessesBlock stats={posData?.stats || []} metricMode={metricMode} loading={posLoading} />
+      <StrengthsWeaknessesBlock stats={posData?.stats || []} metricMode={metricMode} loading={posLoading} onRetry={retryPos} />
     );
     const similarBlock = (
-      <SimilarPlayersBlock currentPlayerId={playerId} players={posData?.similarPlayers || []} loading={posLoading} />
+      <SimilarPlayersBlock currentPlayerId={playerId} players={posData?.similarPlayers || []} loading={posLoading} onRetry={retryPos} />
     );
     const upcomingBlock = (
       <UpcomingMatchesBlock
@@ -552,6 +565,7 @@ export default function PlayerProfilePage() {
         selectedCompareId={comparePlayerId}
         onSelectCompareId={setComparePlayerId}
         loading={posLoading}
+        onRetry={retryPos}
       />
     );
     const reportBlock = (
@@ -600,7 +614,7 @@ export default function PlayerProfilePage() {
       </div>
     );
 
-    const noMatchData = !posLoading && !posData?.available && (data.matchLog || []).length === 0;
+    const noMatchData = !posLoading && !posFailed && !posData?.available && (data.matchLog || []).length === 0;
     const tabs: { id: typeof activeTab; label: string }[] = [
       { id: "overview", label: "Overview" },
       { id: "stats", label: "Stats" },

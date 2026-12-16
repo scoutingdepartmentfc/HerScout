@@ -7,9 +7,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { Bandera } from "@/components/scouting/Bandera";
 import {
-  AlertTriangle, BarChart3, Camera, CheckCircle2, Database, Download, ExternalLink, Link2, Plus, RefreshCw, Search,
+  AlertTriangle, BarChart3, Camera, CheckCircle2, ChevronDown, Database, Download, ExternalLink, Link2, Plus, RefreshCw, Search,
   Trash2, Trophy, X,
 } from "lucide-react";
+import { daysSince, freshnessGroup, freshnessHue, type Freshness } from "@/lib/leagueFreshness";
 
 interface SdLeague {
   code: string;
@@ -53,6 +54,12 @@ interface LeagueStats {
   photos: number;
   opta: number;
   teams: number;
+}
+
+interface LastMatch {
+  date: string | null;
+  withStats: boolean;
+  downloadedAt: string | null;
 }
 
 /** Parts of the download, in pipeline order (pipeline/sd_ligas.py `pasos`). */
@@ -109,6 +116,39 @@ function StatusCell({ value, detail, date, done, progress }: { value: string; de
       {detail && <div className="text-[10px] text-muted-foreground">{detail}</div>}
       <div className={`text-[10px] ${date ? "text-sky-300/80" : "text-amber-300/80"}`}>{ago(date)}</div>
     </div>
+  );
+}
+
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "2-digit", timeZone: "UTC" });
+
+/** Most recent of several dates. */
+const latest = (...dates: (string | null | undefined)[]) =>
+  (dates.filter(Boolean) as string[]).sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
+
+const GROUP_HUE: Record<Freshness, number> = { green: 145, yellow: 48, red: 0 };
+
+/** Date of the last downloaded match: green when recent, through yellow, to red when old. */
+function LastMatchPill({ match, hasOpta }: { match?: LastMatch; hasOpta: boolean }) {
+  if (!match?.date) {
+    return (
+      <span className="inline-flex h-6 items-center rounded border border-border/60 px-1.5 text-[10px] text-muted-foreground whitespace-nowrap"
+        title={hasOpta ? "Opta no ha dado ningún partido jugado de esta liga" : "Sin ID de Opta: no se descargan partidos"}>
+        {hasOpta ? "sin partidos" : "sin Opta"}
+      </span>
+    );
+  }
+  const days = daysSince(match.date);
+  const hue = freshnessHue(days);
+  return (
+    <span
+      className="inline-flex h-6 items-center gap-1.5 rounded border px-1.5 text-[11px] font-semibold whitespace-nowrap"
+      style={{ color: `hsl(${hue} 85% 62%)`, borderColor: `hsl(${hue} 80% 50% / 0.5)`, background: `hsl(${hue} 80% 45% / 0.14)` }}
+      title={`Último partido descargado: ${shortDate(match.date)} (hace ${days} d) · ${match.withStats ? "con estadísticas" : "solo el resultado, Opta no da estadísticas"}`}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: `hsl(${hue} 85% 55%)` }} />
+      {shortDate(match.date)}
+    </span>
   );
 }
 
@@ -190,6 +230,8 @@ function OptaIdInput({
   );
 }
 
+const PAGE_SIZE = 80;
+
 export function SoccerdonnaLeagues() {
   const [leagues, setLeagues] = useState<SdLeague[]>([]);
   const [optaCompetitions, setOptaCompetitions] = useState<OptaSeason[]>([]);
@@ -203,11 +245,15 @@ export function SoccerdonnaLeagues() {
   const [allSeasons, setAllSeasons] = useState(true);
   const [newUrl, setNewUrl] = useState("");
   // Table filters: "all" shows the whole Soccerdonna catalog (active leagues first)
-  const [view, setView] = useState<"active" | "all">("all");
+  const [view, setView] = useState<"active" | "all">("active");
   const [query, setQuery] = useState("");
   const [countryFilter, setCountryFilter] = useState<string>("all");
   const [tierOnly, setTierOnly] = useState(true);
-  const [displayLimit, setDisplayLimit] = useState(40);
+  const [displayLimit, setDisplayLimit] = useState(PAGE_SIZE);
+  // Closed by default: the panel takes one line until it is opened; each league, one line until it is clicked
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [lastMatches, setLastMatches] = useState<Record<string, LastMatch>>({});
   const [deleting, setDeleting] = useState<SdLeague | null>(null);
   const [password, setPassword] = useState("");
 
@@ -221,6 +267,7 @@ export function SoccerdonnaLeagues() {
       setOptaCalendarOnly(data.optaCalendarOnly || []);
       setOptaSeasons(data.optaSeasons || {});
       setStats(data.stats || {});
+      if (data.lastMatches) setLastMatches(data.lastMatches);
       setRunsUrl(data.runsUrl || null);
     } catch (err: any) {
       setError(err.message || "No se pudieron cargar las ligas");
@@ -232,12 +279,12 @@ export function SoccerdonnaLeagues() {
   }, [load]);
 
   useEffect(() => {
-    if (!leagues.some((l) => l.enabled)) return;
+    if (!open || !leagues.some((l) => l.enabled)) return;
     const id = setInterval(() => {
       load();
     }, 10000);
     return () => clearInterval(id);
-  }, [leagues, load]);
+  }, [open, leagues, load]);
 
   const send = async (key: string, body: Record<string, any>) => {
     setSaving(key);
@@ -292,19 +339,52 @@ export function SoccerdonnaLeagues() {
 
   const anyActive = active.length > 0;
 
+  const matchOf = (l: SdLeague) => (l.opta_competition_id ? lastMatches[l.opta_competition_id.trim()] : undefined);
+  const summary = { green: 0, yellow: 0, red: 0 };
+  for (const l of active) {
+    const date = matchOf(l)?.date;
+    if (date) summary[freshnessGroup(daysSince(date))]++;
+  }
+  const toggle = (code: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(code)) next.add(code);
+      return next;
+    });
+
   return (
     <Card className="border-border/80 bg-[#070c18] shadow-2xl">
-      <CardHeader className="border-b border-border/40 pb-5">
+      <CardHeader className={open ? "border-b border-border/40 pb-5" : "border-b-0"}>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls="ligas-a-descargar"
+          className="flex w-full flex-wrap items-center gap-2.5 text-left"
+        >
+          <span className="h-8 w-8 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <Trophy className="w-4 h-4" />
+          </span>
+          <CardTitle className="text-xl font-black text-white">Ligas a descargar</CardTitle>
+          <Badge variant="default" size="sm">{leagues.length} en el catálogo</Badge>
+          <Badge variant="success" size="sm">{active.length} activas</Badge>
+          <span className="ml-auto flex items-center gap-3 text-[11px] text-muted-foreground"
+            title="Ligas activas según su último partido descargado: hasta 10 días, hasta 40 y más de 40">
+            {(Object.keys(GROUP_HUE) as Freshness[]).map((g) => (
+              <span key={g} className="inline-flex items-center gap-1.5 font-semibold">
+                <span className="h-2 w-2 rounded-full" style={{ background: `hsl(${GROUP_HUE[g]} 85% 50%)` }} />
+                {summary[g]}
+              </span>
+            ))}
+            <span className="inline-flex items-center gap-1 text-white">
+              {open ? "Cerrar" : "Abrir"}
+              <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} />
+            </span>
+          </span>
+        </button>
+        {open && (
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="h-8 w-8 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                <Trophy className="w-4 h-4" />
-              </div>
-              <CardTitle className="text-xl font-black text-white">Ligas a descargar</CardTitle>
-              <Badge variant="default" size="sm">{leagues.length} en el catálogo</Badge>
-              <Badge variant="success" size="sm">{active.length} activas</Badge>
-            </div>
             <CardDescription className="mt-1.5 text-xs text-muted-foreground max-w-2xl">
               Soccerdonna da clubes, plantillas y fichas; Opta las estadísticas y el eventing (se vincula por el ID de
               competición); FotMob las fotos, que van aparte (una vez al mes o con su botón). Se puede lanzar todo (sin fotos) o cada parte por separado, para todas las ligas o
@@ -345,10 +425,11 @@ export function SoccerdonnaLeagues() {
               )}
             </div>
             <span className="text-[10px] text-muted-foreground">
-              Descarga automática desactivada: solo se descarga lo que lances aquí
+              Automática: lunes y viernes, Soccerdonna + Opta; los demás días, solo partidos
             </span>
           </div>
         </div>
+        )}
 
         {error && (
           <div className="mt-3 p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 flex items-start justify-between gap-2">
@@ -369,6 +450,7 @@ export function SoccerdonnaLeagues() {
         )}
 
         {/* Add a league by its Soccerdonna URL */}
+        {open && (
         <form
           className="mt-4 flex flex-col sm:flex-row gap-2"
           onSubmit={async (e) => {
@@ -395,14 +477,16 @@ export function SoccerdonnaLeagues() {
             Añadir liga
           </Button>
         </form>
+        )}
       </CardHeader>
 
-      <CardContent className="pt-4 space-y-4">
+      {open && (
+      <CardContent id="ligas-a-descargar" className="pt-4 space-y-4">
         {/* Filters: the whole Soccerdonna catalog, active leagues first */}
         <div className="flex flex-col lg:flex-row gap-2">
           <div className="flex gap-1 shrink-0">
             {([["active", `Activas (${active.length})`], ["all", `Todas (${leagues.length})`]] as const).map(([id, label]) => (
-              <button key={id} type="button" onClick={() => { setView(id); setDisplayLimit(40); }}
+              <button key={id} type="button" onClick={() => { setView(id); setDisplayLimit(PAGE_SIZE); }}
                 className={`px-3 h-9 rounded-lg border text-xs font-medium transition-colors ${
                   view === id ? "bg-primary text-white border-primary" : "bg-navy-950/60 border-border/60 text-muted-foreground hover:text-white"
                 }`}>
@@ -412,14 +496,14 @@ export function SoccerdonnaLeagues() {
           </div>
           <Input
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setDisplayLimit(40); }}
+            onChange={(e) => { setQuery(e.target.value); setDisplayLimit(PAGE_SIZE); }}
             placeholder="Buscar por liga, país o código (Liga F, WSL, ESP1…)"
             leftIcon={<Search className="w-4 h-4 text-muted-foreground" />}
             className="h-9 bg-navy-950/80 border-border text-xs"
           />
           <select
             value={countryFilter}
-            onChange={(e) => { setCountryFilter(e.target.value); setDisplayLimit(40); }}
+            onChange={(e) => { setCountryFilter(e.target.value); setDisplayLimit(PAGE_SIZE); }}
             className="h-9 text-xs rounded-lg border border-border bg-navy-950 px-2 text-white min-w-[180px]"
           >
             <option value="all">Todos los países</option>
@@ -436,75 +520,82 @@ export function SoccerdonnaLeagues() {
           </Button>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-border/60">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-border/60 bg-navy-950/80 text-[10px] uppercase tracking-wider text-muted-foreground">
-                <th className="py-2.5 px-3">Activa</th>
-                <th className="py-2.5 px-3">Liga (Soccerdonna)</th>
-                <th className="py-2.5 px-3">ID Opta</th>
-                <th className="py-2.5 px-3 min-w-[180px]">Temporadas Opta</th>
-                <th className="py-2.5 px-3">Soccerdonna</th>
-                <th className="py-2.5 px-3">Opta</th>
-                <th className="py-2.5 px-3">Fotos FotMob</th>
-                <th className="py-2.5 px-3 text-right">Descargar</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/40">
-              {rows.slice(0, displayLimit).map((l) => {
-                const s = stats[l.code] || { players: 0, photos: 0, opta: 0, teams: 0 };
-                const seasons = l.opta_competition_id ? optaSeasons[l.opta_competition_id] || [] : [];
-                const chosen = l.opta_season_ids || [];
-                const pct = (n: number) => (s.players ? Math.round((n / s.players) * 100) : 0);
-                const busy = (part: Part) => saving === `run-${part}-${l.code}`;
-                return (
-                  <tr key={l.code} className={`align-top transition-colors ${
-                    l.enabled ? "bg-emerald-950/15 hover:bg-emerald-950/25" : "bg-navy-950/30 hover:bg-navy-950/60"
-                  }`}>
-                    <td className="py-3 px-3">
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={l.enabled}
-                        disabled={saving === `en-${l.code}`}
-                        onClick={() => send(`en-${l.code}`, { action: "update", code: l.code, enabled: !l.enabled })}
-                        title={l.enabled ? "Desactivar (los datos se conservan)" : "Activar: no descarga nada hasta que pulses un botón"}
-                        className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors ${
-                          l.enabled ? "bg-emerald-500/80 border-emerald-400" : "bg-navy-950 border-border"
-                        }`}
-                      >
-                        <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
-                          l.enabled ? "translate-x-4" : "translate-x-0.5"
-                        }`} />
-                      </button>
-                    </td>
+        <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+          <span>La fecha es la del último partido descargado: de verde (reciente) a rojo (antiguo). Pulsa una liga para ver el detalle.</span>
+          {expanded.size > 0 && (
+            <button type="button" className="whitespace-nowrap text-sky-300 hover:underline" onClick={() => setExpanded(new Set())}>
+              Cerrar todas
+            </button>
+          )}
+        </div>
 
-                    <td className="py-3 px-3">
-                      <div className="flex items-center gap-2">
-                        {l.logo_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={l.logo_url} alt="" className="w-6 h-6 rounded object-contain bg-white/5" />
-                        ) : (
-                          <Bandera country={l.country} size="sm" />
+        {/* One line per league; its settings, status and download buttons open on click */}
+        <div className="grid grid-flow-dense grid-cols-1 gap-1.5 xl:grid-cols-2">
+          {rows.slice(0, displayLimit).map((l) => {
+            const s = stats[l.code] || { players: 0, photos: 0, opta: 0, teams: 0 };
+            const seasons = l.opta_competition_id ? optaSeasons[l.opta_competition_id] || [] : [];
+            const chosen = l.opta_season_ids || [];
+            const pct = (n: number) => (s.players ? Math.round((n / s.players) * 100) : 0);
+            const busy = (part: Part) => saving === `run-${part}-${l.code}`;
+            const isOpen = expanded.has(l.code);
+            const match = matchOf(l);
+            const downloaded = latest(match?.downloadedAt, l.last_opta_at);
+            return (
+              <div key={l.code} className={`min-w-0 rounded-lg border text-xs transition-colors ${isOpen ? "xl:col-span-2 border-border" : "border-border/50"} ${
+                l.enabled ? "bg-emerald-950/15 hover:bg-emerald-950/25" : "bg-navy-950/30 hover:bg-navy-950/60"
+              }`}>
+                <div className="flex items-center gap-2.5 px-2.5 py-1.5">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={l.enabled}
+                    disabled={saving === `en-${l.code}`}
+                    onClick={() => send(`en-${l.code}`, { action: "update", code: l.code, enabled: !l.enabled })}
+                    title={l.enabled ? "Desactivar (los datos se conservan)" : "Activar: no descarga nada hasta que pulses un botón"}
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors ${
+                      l.enabled ? "bg-emerald-500/80 border-emerald-400" : "bg-navy-950 border-border"
+                    }`}
+                  >
+                    <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                      l.enabled ? "translate-x-4" : "translate-x-0.5"
+                    }`} />
+                  </button>
+                  <button type="button" onClick={() => toggle(l.code)} aria-expanded={isOpen} aria-controls={`liga-${l.code}`}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                    {l.logo_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={l.logo_url} alt="" className="w-5 h-5 shrink-0 rounded object-contain bg-white/5" />
+                    ) : (
+                      <Bandera country={l.country} size="sm" />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-semibold text-white">{l.name}</span>
+                      <span className="ml-1.5 text-[10px] text-muted-foreground">
+                        <span className="font-mono">{l.code}</span> · {l.country || "Internacional"}
+                      </span>
+                    </span>
+                    {l.enabled && l.opta_competition_id && (
+                      <span className="hidden sm:inline text-[10px] text-muted-foreground whitespace-nowrap" title={`Última descarga de Opta: ${fullDate(downloaded)}`}>
+                        descarga {ago(downloaded)}
+                      </span>
+                    )}
+                    <LastMatchPill match={match} hasOpta={!!l.opta_competition_id} />
+                    <ChevronDown className={`w-4 h-4 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                  </button>
+                </div>
+
+                {isOpen && (
+                  <div id={`liga-${l.code}`} className="grid gap-4 border-t border-border/40 p-3 md:grid-cols-2 xl:grid-cols-4">
+                    <div className="space-y-2 min-w-0">
+                      <div className="text-[10px] text-muted-foreground">
+                        {[l.level, l.teams ? `${l.teams} clubes` : null].filter(Boolean).join(" · ")}
+                        {l.url && (
+                          <a href={`https://www.soccerdonna.de${l.url}`} target="_blank" rel="noreferrer"
+                            className="ml-1.5 inline-flex items-center gap-1 text-sky-300 hover:text-sky-200">
+                            Soccerdonna <ExternalLink className="w-3 h-3" />
+                          </a>
                         )}
-                        <div>
-                          <div className="font-semibold text-white">{l.name}</div>
-                          <div className="text-[10px] text-muted-foreground">
-                            <span className="font-mono">{l.code}</span> · {l.country || "Internacional"}
-                            {l.level ? ` · ${l.level}` : ""}
-                            {l.teams ? ` · ${l.teams} clubes` : ""}
-                            {l.url && (
-                              <a href={`https://www.soccerdonna.de${l.url}`} target="_blank" rel="noreferrer"
-                                className="ml-1 inline-flex align-middle text-sky-300 hover:text-sky-200">
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
                       </div>
-                    </td>
-
-                    <td className="py-3 px-3">
                       <OptaIdInput
                         league={l}
                         competitions={optaCompetitions}
@@ -512,9 +603,8 @@ export function SoccerdonnaLeagues() {
                         saving={saving === `opta-${l.code}`}
                         onSave={(id) => send(`opta-${l.code}`, { action: "update", code: l.code, optaCompetitionId: id })}
                       />
-                    </td>
-
-                    <td className="py-3 px-3">
+                    </div>
+                    <div className="min-w-0">
                       {seasons.length ? (
                         <div className="flex flex-wrap gap-1">
                           {seasons.map((season) => {
@@ -549,81 +639,69 @@ export function SoccerdonnaLeagues() {
                       ) : (
                         <span className="text-[10px] text-muted-foreground">—</span>
                       )}
-                    </td>
-
+                    </div>
                     {l.enabled || s.players > 0 ? (
-                      <>
-                        <td className="py-3 px-3">
-                          <StatusCell done={s.players > 0} value={`${s.players} jugadoras`}
-                            detail={l.last_download_at ? `${s.teams} clubes` : `${s.teams}${l.teams ? `/${l.teams}` : ""} clubes`} date={l.last_download_at}
-                            progress={l.last_download_at ? 100 : l.teams ? Math.min(99, Math.round((s.teams / l.teams) * 100)) : s.players > 0 ? 50 : 0} />
-                        </td>
-                        <td className="py-3 px-3">
-                          {l.opta_competition_id ? (
-                            <StatusCell done={s.opta > 0} value={`${s.opta} vinculadas`} detail={`${pct(s.opta)}% de la plantilla`} progress={pct(s.opta)}
-                              date={l.last_opta_at} />
-                          ) : (
-                            <span className="text-[10px] text-muted-foreground">Sin ID Opta</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3">
-                          <StatusCell done={s.photos > 0} value={`${s.photos} con foto`} detail={`${pct(s.photos)}% de la plantilla`} progress={pct(s.photos)}
-                            date={l.last_fotmob_at} />
-                        </td>
-                      </>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:col-span-2 xl:col-span-1 xl:grid-cols-1">
+                        <StatusCell done={s.players > 0} value={`${s.players} jugadoras`}
+                          detail={l.last_download_at ? `${s.teams} clubes` : `${s.teams}${l.teams ? `/${l.teams}` : ""} clubes`} date={l.last_download_at}
+                          progress={l.last_download_at ? 100 : l.teams ? Math.min(99, Math.round((s.teams / l.teams) * 100)) : s.players > 0 ? 50 : 0} />
+                        {l.opta_competition_id ? (
+                          <StatusCell done={s.opta > 0} value={`${s.opta} vinculadas con Opta`} detail={`${pct(s.opta)}% de la plantilla`} progress={pct(s.opta)}
+                            date={l.last_opta_at} />
+                        ) : (
+                          <span className="text-[10px] text-muted-foreground">Sin ID Opta</span>
+                        )}
+                        <StatusCell done={s.photos > 0} value={`${s.photos} con foto`} detail={`${pct(s.photos)}% de la plantilla`} progress={pct(s.photos)}
+                          date={l.last_fotmob_at} />
+                      </div>
                     ) : (
-                      <td colSpan={3} className="py-3 px-3 text-[10px] text-muted-foreground">Actívala para descargarla</td>
+                      <div className="text-[10px] text-muted-foreground">Actívala para descargarla</div>
                     )}
-
-                    <td className="py-3 px-3">
-                      {l.enabled ? (
-                        <div className="flex flex-col items-end gap-1.5">
-                          <div className="flex flex-wrap justify-end gap-1">
-                            <Button size="xs" isLoading={busy("todo")} leftIcon={<Download className="w-3 h-3" />}
-                              onClick={() => run("todo", l)} title="Soccerdonna → Opta → vincular (sin fotos)">
-                              Todo
-                            </Button>
-                            <Button size="xs" variant="outline" isLoading={busy("soccerdonna")} onClick={() => run("soccerdonna", l)}
-                              title="Clubes, escudos, plantillas y fichas de Soccerdonna">
-                              SD
-                            </Button>
-                            <Button size="xs" variant="outline" isLoading={busy("opta")} disabled={!l.opta_competition_id}
-                              onClick={() => run("opta", l)} title="Stats y eventing de Opta + vinculación de equipos y jugadoras">
-                              Opta
-                            </Button>
-                            <Button size="xs" variant="outline" isLoading={busy("fotmob")} onClick={() => run("fotmob", l)}
-                              title="Fotos de FotMob de las jugadoras sin foto">
-                              Fotos
-                            </Button>
-                          </div>
-                          {s.players > 0 && (
-                            <Button size="xs" variant="ghost" className="text-rose-400 hover:bg-rose-500/10"
-                              onClick={() => { setDeleting(l); setPassword(""); setError(null); }}
-                              title="Borrar todo lo descargado de esta liga" leftIcon={<Trash2 className="w-3 h-3" />}>
-                              Borrar datos
-                            </Button>
-                          )}
+                    {l.enabled && (
+                      <div className="flex flex-col items-start gap-1.5 xl:items-end">
+                        <div className="flex flex-wrap justify-end gap-1">
+                          <Button size="xs" isLoading={busy("todo")} leftIcon={<Download className="w-3 h-3" />}
+                            onClick={() => run("todo", l)} title="Soccerdonna → Opta → vincular (sin fotos)">
+                            Todo
+                          </Button>
+                          <Button size="xs" variant="outline" isLoading={busy("soccerdonna")} onClick={() => run("soccerdonna", l)}
+                            title="Clubes, escudos, plantillas y fichas de Soccerdonna">
+                            SD
+                          </Button>
+                          <Button size="xs" variant="outline" isLoading={busy("opta")} disabled={!l.opta_competition_id}
+                            onClick={() => run("opta", l)} title="Stats y eventing de Opta + vinculación de equipos y jugadoras">
+                            Opta
+                          </Button>
+                          <Button size="xs" variant="outline" isLoading={busy("fotmob")} onClick={() => run("fotmob", l)}
+                            title="Fotos de FotMob de las jugadoras sin foto">
+                            Fotos
+                          </Button>
                         </div>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="py-10 text-center text-xs text-muted-foreground">
-                    {view === "active"
-                      ? "No hay ligas activas. Pulsa «Todas» y activa las que quieras descargar."
-                      : "No hay ligas con esos filtros."}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                        {s.players > 0 && (
+                          <Button size="xs" variant="ghost" className="text-rose-400 hover:bg-rose-500/10"
+                            onClick={() => { setDeleting(l); setPassword(""); setError(null); }}
+                            title="Borrar todo lo descargado de esta liga" leftIcon={<Trash2 className="w-3 h-3" />}>
+                            Borrar datos
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {rows.length === 0 && (
+            <div className="col-span-full py-10 text-center text-xs text-muted-foreground">
+              {view === "active"
+                ? "No hay ligas activas. Pulsa «Todas» y activa las que quieras descargar."
+                : "No hay ligas con esos filtros."}
+            </div>
+          )}
         </div>
         {rows.length > displayLimit && (
           <div className="flex justify-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => setDisplayLimit((n) => n + 40)}>
+            <Button size="sm" variant="outline" onClick={() => setDisplayLimit((n) => n + PAGE_SIZE)}>
               Ver más ({rows.length - displayLimit})
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setDisplayLimit(rows.length)}>Ver todas</Button>
@@ -666,6 +744,7 @@ export function SoccerdonnaLeagues() {
           </div>
         )}
       </CardContent>
+      )}
     </Card>
   );
 }

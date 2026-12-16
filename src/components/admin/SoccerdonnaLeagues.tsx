@@ -58,7 +58,7 @@ interface LeagueStats {
 /** Parts of the download, in pipeline order (pipeline/sd_ligas.py `pasos`). */
 type Part = "todo" | "soccerdonna" | "opta" | "fotmob" | "catalogo";
 const PART_LABEL: Record<Part, string> = {
-  todo: "todo (Soccerdonna → fotos FotMob → Opta)",
+  todo: "todo (Soccerdonna → Opta, sin fotos)",
   soccerdonna: "Soccerdonna (clubes, plantillas y fichas)",
   opta: "Opta (stats y eventing + vinculación)",
   fotmob: "fotos FotMob",
@@ -307,7 +307,7 @@ export function SoccerdonnaLeagues() {
             </div>
             <CardDescription className="mt-1.5 text-xs text-muted-foreground max-w-2xl">
               Soccerdonna da clubes, plantillas y fichas; Opta las estadísticas y el eventing (se vincula por el ID de
-              competición); FotMob las fotos. Se puede lanzar todo o cada parte por separado, para todas las ligas o
+              competición); FotMob las fotos, que van aparte (una vez al mes o con su botón). Se puede lanzar todo (sin fotos) o cada parte por separado, para todas las ligas o
               para una sola. Activar una liga no descarga nada: la descarga empieza solo cuando pulsas un botón.
             </CardDescription>
           </div>
@@ -580,7 +580,7 @@ export function SoccerdonnaLeagues() {
                         <div className="flex flex-col items-end gap-1.5">
                           <div className="flex flex-wrap justify-end gap-1">
                             <Button size="xs" isLoading={busy("todo")} leftIcon={<Download className="w-3 h-3" />}
-                              onClick={() => run("todo", l)} title="Soccerdonna → Opta → vincular → fotos FotMob">
+                              onClick={() => run("todo", l)} title="Soccerdonna → Opta → vincular (sin fotos)">
                               Todo
                             </Button>
                             <Button size="xs" variant="outline" isLoading={busy("soccerdonna")} onClick={() => run("soccerdonna", l)}

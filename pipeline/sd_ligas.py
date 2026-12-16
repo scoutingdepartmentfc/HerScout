@@ -14,7 +14,7 @@ Jugadoras desde Soccerdonna, por ligas elegidas en /admin (tabla sd_leagues):
   todo       Flujo estándar completo (todas las temporadas elegidas), ver flujo():
              Soccerdonna (plantillas de la liga) → Opta de esa liga (+ Champions/copas al final) → vincular
              (en la liga y entre ligas) → completar (las de Opta sin ficha: Soccerdonna fuera de su liga) →
-             club según último partido → escudos → fotos FotMob → coche escoba (ceroacero)
+             club según último partido → escudos → coche escoba (ceroacero). Sin fotos: van aparte (`fotos`)
 
 Descargas automáticas (GitHub Action), mismo flujo:
   actualizar-opta         Martes. Flujo estándar con la última temporada Opta de cada liga (y las elegidas sin
@@ -1349,7 +1349,7 @@ def cola(store: Store, sd: SDClient, refresco_dias: int):
             continue
         d = fila.get("details") or {}
         texto = str(d.get("pasos") or "todo").strip()
-        lista = PASOS if texto == "todo" else tuple(p.strip() for p in texto.split(",") if p.strip() in PASOS)
+        lista = PASOS_TODO if texto == "todo" else tuple(p.strip() for p in texto.split(",") if p.strip() in PASOS)
         liga = d.get("liga") or None
         logger.info(f"══ Cola: {texto} {liga or '(todas las ligas activas)'}"
                     f"{' · todas las temporadas' if d.get('todas_temporadas') else ''} ══")
@@ -1422,7 +1422,7 @@ def main():
                                            "actualizar-opta", "actualizar-soccerdonna", "recalcular", "retiradas", "completar",
                                            "corregir-clubes", "cola", "plan", "encolar", "reencolar", "hay-cola"])
     parser.add_argument("--pasos", default="todo",
-                        help="pasos: 'todo' o lista separada por comas de soccerdonna,opta,fotmob")
+                        help="pasos: 'todo' (soccerdonna,opta) o lista separada por comas de soccerdonna,opta,fotmob")
     parser.add_argument("--retiradas", action="store_true", help="pasos: revisar también las retiradas (Soccerdonna)")
     parser.add_argument("--prueba", action="store_true", help="corregir-clubes: solo mostrar los cambios")
     parser.add_argument("--max-matches", type=int, help="Opta: máximo de partidos nuevos por temporada (pruebas)")
@@ -1467,7 +1467,7 @@ def main():
         raise SystemExit(0 if hay_cola(store) else 1)
     escoba = None if args.sin_coche_escoba else args.max_minutos_escoba
     if args.accion == "pasos":
-        lista = PASOS if args.pasos.strip() == "todo" else tuple(p.strip() for p in args.pasos.split(",") if p.strip())
+        lista = PASOS_TODO if args.pasos.strip() == "todo" else tuple(p.strip() for p in args.pasos.split(",") if p.strip())
         desconocidos = set(lista) - set(PASOS)
         if desconocidos or not lista:
             raise SystemExit(f"Pasos no válidos: {', '.join(desconocidos) or args.pasos} (usa {', '.join(PASOS)} o todo)")
@@ -1508,28 +1508,27 @@ def main():
 def flujo(store: Store, sd: SDClient, liga_code: Optional[str], limit: Optional[int], refresco_dias: int,
           max_matches: Optional[int], solo_ultima: bool = False, con_opta: bool = True, retiradas: bool = False,
           escudos_ligas: Optional[List[str]] = None, coche_escoba: Optional[float] = None, similares: bool = True):
-    """Proceso limpio en 3 pasos:
+    """Proceso limpio en 2 pasos (las fotos van aparte: fotos.yml una vez al mes o el botón Fotos de /admin):
       1. Soccerdonna: clubes y plantillas de las ligas activas en /admin → ficha de cada jugadora, con fm_team_name
          y current_league_name inamovibles.
-      2. FotMob: fotos de las jugadoras (con fallback a la foto de Soccerdonna recortada sin fondo blanco).
-      3. Opta: partidos, métricas (8 por demarcación + extras), ratings (porteras aisladas) y vinculación con las
+      2. Opta: partidos, métricas (8 por demarcación + extras), ratings (porteras aisladas) y vinculación con las
          jugadoras de Soccerdonna sin tocar su club ni su liga.
     """
     descargar(store, sd, liga_code, limit, refresco_dias, con_fotos=False, fase="antes_de_opta" if con_opta else "todas")
     if retiradas:
         marcar_retiradas(store, sd, refresco_dias)
-    fotos(store, liga_code, limit, fase="antes_de_opta" if con_opta else "todas")
     if con_opta:
         opta(store, liga_code, max_matches, solo_ultima=solo_ultima, similares=similares)
         vincular(store, liga_code)
         # Copas que Soccerdonna no tiene (Libertadores...): sus clubes salen de los equipos Opta recién descargados
         copas_desde_opta(store, sd, liga_code, limit, refresco_dias)
-        fotos(store, liga_code, limit, fase="desde_opta")
         marcar(store, liga_code, "last_opta_at")
 
 
 # Partes que se pueden lanzar por separado desde /admin (en este orden si van juntas)
 PASOS = ("soccerdonna", "fotmob", "opta")
+# "todo" no lleva las fotos: son lentas y, si se cortaban, la liga se quedaba sin Opta
+PASOS_TODO = ("soccerdonna", "opta")
 
 
 def marcar(store: Store, liga_code: Optional[str], campo: str):
@@ -1545,11 +1544,11 @@ def marcar(store: Store, liga_code: Optional[str], campo: str):
 def pasos(store: Store, sd: SDClient, lista, liga_code: Optional[str], limit: Optional[int], refresco_dias: int,
           max_matches: Optional[int], solo_ultima: bool = True, retiradas: bool = False,
           coche_escoba: Optional[float] = None, similares: bool = True):
-    """Descarga por partes (botones de /admin y GitHub Action). Las tres juntas = flujo limpio completo.
+    """Descarga por partes (botones de /admin y GitHub Action). "todo" = Soccerdonna + Opta, sin fotos.
       soccerdonna  Liga → clubes (nombre, escudo) → plantillas → ficha de cada jugadora con club y liga inamovibles.
       fotmob       Fotos de las jugadoras (FotMob; fallback Soccerdonna sin fondo blanco).
       opta         Temporadas Opta de la liga → vincular con las jugadoras de Soccerdonna y calcular ratings."""
-    if set(lista) == set(PASOS):
+    if set(lista) == set(PASOS_TODO):
         return flujo(store, sd, liga_code, limit, refresco_dias, max_matches, solo_ultima=solo_ultima,
                      retiradas=retiradas, similares=similares)
     con_opta = "opta" in lista

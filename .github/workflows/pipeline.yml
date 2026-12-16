@@ -32,7 +32,7 @@ on:
         required: false
         default: false
       pasos:
-        description: 'todo | soccerdonna | opta | fotmob (varias con comas: soccerdonna,fotmob) | partidos | recalcular | catalogo | puntuar (solo notas League/World)'
+        description: 'todo (soccerdonna,opta; sin fotos) | soccerdonna | opta | fotmob (varias con comas: soccerdonna,fotmob) | partidos | recalcular | catalogo | puntuar (solo notas League/World)'
         required: false
         default: todo
       liga:

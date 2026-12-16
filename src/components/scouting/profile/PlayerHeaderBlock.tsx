@@ -27,6 +27,7 @@ import { getTeamColors } from "@/lib/teamColors";
 import { useScoreMode } from "@/context/ScoreModeContext";
 import { scoreTooltip } from "@/lib/worldScoring";
 import { LOW_SAMPLE_LABEL } from "@/lib/sampleSize";
+import { RepresentationLine } from "@/components/agencies/RepresentationLine";
 
 interface PlayerHeaderBlockProps {
   player: any;
@@ -298,6 +299,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
               </>
             ) : null}
           </div>
+          {player.id && <RepresentationLine playerId={player.id} />}
         </div>
       </div>
 

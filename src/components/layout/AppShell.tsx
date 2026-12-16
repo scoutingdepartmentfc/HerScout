@@ -16,7 +16,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const fullBleed = pathname?.startsWith("/builder") || pathname?.startsWith("/matches") || pathname?.startsWith("/compare") || pathname?.startsWith("/lab");
   // The Hub uses the whole screen width
   const isHub = pathname?.startsWith("/hub");
-  const isPlayerProfile = /^\/players\/[^/]+$/.test(pathname || "");
+  const isPlayerProfile = /^\/players\/(?!agencies$)[^/]+$/.test(pathname || "");
   // Full-width pages that keep normal padding/scroll
   const fullWidth =
     pathname?.startsWith("/players") ||

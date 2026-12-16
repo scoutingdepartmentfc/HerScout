@@ -1,0 +1,32 @@
+import type { PlayerListItem, PlayerListSortKey } from "@/components/players/PlayerListRow";
+import { fewMinutesLast } from "@/lib/sampleSize";
+
+const time = (v?: string | null) => {
+  const t = v ? Date.parse(v) : NaN;
+  return isNaN(t) ? null : t;
+};
+const VALUE: Record<PlayerListSortKey, (p: PlayerListItem) => number | null | undefined> = {
+  age: (p) => (time(p.birthDate) == null ? null : -time(p.birthDate)!),
+  nota_global: (p) => p.notaGlobal,
+  nota_world: (p) => p.notaWorld,
+  market_value: (p) => p.marketValue,
+  contract: (p) => time(p.contractUntil),
+  recent_matches: (p) => p.recentMatches,
+  recent_minutes: (p) => p.recentMinutes,
+  recent_goals: (p) => p.recentGoals,
+};
+
+/** Same order as Player Database: no data last; by score, players with few minutes after the rest. */
+export function sortPlayers<P extends PlayerListItem>(list: P[], key: PlayerListSortKey, order: "asc" | "desc"): P[] {
+  const of = VALUE[key];
+  return list.slice().sort((a, b) => {
+    if (key.startsWith("nota_")) {
+      const few = fewMinutesLast(a, b);
+      if (few) return few;
+    }
+    const x = of(a);
+    const y = of(b);
+    if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+    return order === "asc" ? x - y : y - x;
+  });
+}

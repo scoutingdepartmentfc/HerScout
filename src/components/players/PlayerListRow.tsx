@@ -120,7 +120,10 @@ export function PlayerListHeader({
   sortBy,
   sortOrder,
   onSort,
+  showAgency,
 }: {
+  /** Optional column, hidden by default. */
+  showAgency?: boolean;
   scoreMode: ScoreMode;
   sortBy: string;
   sortOrder: "asc" | "desc";
@@ -148,6 +151,7 @@ export function PlayerListHeader({
       {sortable("age", "Age", "Sort by Age")}
       <TableHead className="font-normal text-[var(--text-muted)] text-center">POS</TableHead>
       <TableHead className="font-normal text-[var(--text-muted)]">Club</TableHead>
+      {showAgency && <TableHead className="font-normal text-[var(--text-muted)]">Agency</TableHead>}
       {scoreKeys.map((k) => (
         <TableHead
           key={k}
@@ -175,8 +179,11 @@ export function PlayerListRow<P extends PlayerListItem>({
   player,
   scoreMode,
   onEditPosition,
+  agency,
 }: {
   player: P;
+  /** With the Agency column on: her agency, or null. */
+  agency?: { id: string; name: string } | null;
   scoreMode: ScoreMode;
   /** When given, the position cell is a button that opens the position editor. */
   onEditPosition?: (player: P) => void;
@@ -293,6 +300,18 @@ export function PlayerListRow<P extends PlayerListItem>({
           </div>
         </div>
       </TableCell>
+
+      {agency !== undefined && (
+        <TableCell className="max-w-[160px]">
+          {agency ? (
+            <Link href={`/players/agencies/${agency.id}`} className="block truncate text-[13px] hover:underline" title={agency.name}>
+              {agency.name}
+            </Link>
+          ) : (
+            <span className="text-[var(--text-dim)]">—</span>
+          )}
+        </TableCell>
+      )}
 
       {/* OVR in Unbounded scale colour (no box) · League | World | Both (v3.9 §1C) */}
       {(scoreMode === "both" ? (["league", "world"] as const) : ([scoreMode] as const)).map((m) => {

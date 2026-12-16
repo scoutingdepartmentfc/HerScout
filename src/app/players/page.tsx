@@ -21,6 +21,9 @@ import { leagueId, leagueMatches, normLeague, parseLeagueId, playerInLeagues } f
 import { fewMinutesLast } from "@/lib/sampleSize";
 import { PlayerListHeader, PlayerListRow } from "@/components/players/PlayerListRow";
 import { FilterPill, RangePopover, rangeLabel } from "@/components/players/FilterBar";
+import Link from "next/link";
+import { useAgencies } from "@/lib/agencies/useAgencies";
+import { AgencyFilterPopover } from "@/components/agencies/AgencyFilterPopover";
 import { FilterModal, FilterTick } from "@/components/players/FilterModal";
 import { PositionPopover, positionsLabel } from "@/components/players/PitchPositionPicker";
 import {
@@ -402,6 +405,21 @@ function PlayersDirectoryContent() {
   const [assistsRange, setAssistsRange] = useState<[number, number]>(EMPTY_MORE.assists);
   const [heightRange, setHeightRange] = useState<[number, number]>(EMPTY_MORE.height);
   const [footFilter, setFootFilter] = useState<string[]>([]);
+  // Agencies: who represents each player (organisation data, loaded apart from the players list)
+  const { agencies, reps, repByPlayer, loading: agenciesLoading } = useAgencies();
+  const [selectedAgencies, setSelectedAgencies] = useState<string[]>([]);
+  const [selectedAgents, setSelectedAgents] = useState<string[]>([]);
+  const [showAgency, setShowAgency] = useState(false);
+  useEffect(() => {
+    try {
+      setShowAgency(localStorage.getItem("herscout:players-col-agency") === "1");
+    } catch { }
+  }, []);
+  const toggleAgencyColumn = () => {
+    const on = !showAgency;
+    setShowAgency(on);
+    try { localStorage.setItem("herscout:players-col-agency", on ? "1" : "0"); } catch { }
+  };
   const [seasonFilter, setSeasonFilter] = useState("all");
   const [minRatingFilter, setMinRatingFilter] = useState<string>("all");
   // v3.9 §1C: League | World | Both (app-wide). The Min score filter works on the visible score; in Both, on the
@@ -468,6 +486,8 @@ const EDITABLE_POSITIONS = [
     const splitList = (v: string | null) => (v ? v.split(",").map((x) => x.trim()).filter(Boolean) : []);
     setSelectedLevels(splitList(searchParams.get("levels") ?? getSaved("levels")));
     setSelectedNationalities(splitList(searchParams.get("nat") ?? getSaved("nat")));
+    setSelectedAgencies(splitList(searchParams.get("agency") ?? getSaved("agency")));
+    setSelectedAgents(splitList(searchParams.get("agent") ?? getSaved("agent")));
     setContractFilter(contractFromParam(searchParams.get("contract") ?? getSaved("contract")));
     const pMinAge = searchParams.get("minAge") || getSaved("minAge");
     const pMaxAge = searchParams.get("maxAge") || getSaved("maxAge");
@@ -607,13 +627,15 @@ const EDITABLE_POSITIONS = [
         levels: selectedLevels.join(","),
         nat: selectedNationalities.join(","),
         contract: contractToParam(contractFilter),
+        agency: selectedAgencies.join(","),
+        agent: selectedAgents.join(","),
         sortBy,
         order: sortOrder,
       });
     }, 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, selectedPositions, selectedTeams, selectedLeagues, seasonFilter, minRatingFilter, minScope, minAge, maxAge, selectedLevels, selectedNationalities, contractFilter, sortBy, sortOrder]);
+  }, [searchTerm, selectedPositions, selectedTeams, selectedLeagues, seasonFilter, minRatingFilter, minScope, minAge, maxAge, selectedLevels, selectedNationalities, contractFilter, selectedAgencies, selectedAgents, sortBy, sortOrder]);
 
   const deferredSearch = useDeferredValue(searchTerm);
 
@@ -656,6 +678,13 @@ const EDITABLE_POSITIONS = [
     if (selectedLevels.length > 0) list = list.filter((p) => matchesLevel(p.leagueLevel, selectedLevels));
     if (selectedNationalities.length > 0) list = list.filter((p) => matchesNationality(p.country, selectedNationalities));
     if (contractActive(contractFilter)) list = list.filter((p) => matchesContract(p.contractUntil, contractFilter, now));
+    // Agency or agent: a player of any of the chosen ones (none while the agencies are loading)
+    if (selectedAgencies.length > 0 || selectedAgents.length > 0) {
+      list = list.filter((p) => {
+        const r = repByPlayer.get(p.id);
+        return !!r && (selectedAgencies.includes(r.agency.id) || (!!r.agent && selectedAgents.includes(r.agent.id)));
+      });
+    }
     if (footFilter.length > 0) list = list.filter((p) => !!p.preferredFoot && footFilter.includes(p.preferredFoot.toLowerCase()));
     const [hLo, hHi] = heightRange;
     if (hLo > EMPTY_MORE.height[0] || hHi < EMPTY_MORE.height[1]) {
@@ -745,7 +774,7 @@ const EDITABLE_POSITIONS = [
       });
     }
     return sorted;
-  }, [allPlayers, deferredSearch, selectedPositions, selectedTeams, selectedLeagues, selectedLevels, selectedNationalities, contractFilter, footFilter, heightRange, assistsRange, minAge, maxAge, minRatingFilter, minScope, minValue, maxValue, minMinutes, maxMinutes, minGoals, maxGoals, sortBy, sortOrder]);
+  }, [allPlayers, deferredSearch, selectedPositions, selectedTeams, selectedLeagues, selectedLevels, selectedNationalities, contractFilter, selectedAgencies, selectedAgents, repByPlayer, footFilter, heightRange, assistsRange, minAge, maxAge, minRatingFilter, minScope, minValue, maxValue, minMinutes, maxMinutes, minGoals, maxGoals, sortBy, sortOrder]);
 
   // Dynamically adapt available teams based on selected leagues, and available leagues based on selected teams
   const filteredAvailableTeams = useMemo(() => {
@@ -866,6 +895,16 @@ const EDITABLE_POSITIONS = [
     for (const p of allPlayers) if (p.country) counts.set(p.country, (counts.get(p.country) || 0) + 1);
     return Array.from(counts, ([country, count]) => ({ country, count })).sort((a, b) => b.count - a.count);
   }, [allPlayers]);
+  const agencyOptions = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const r of reps) for (const k of [r.agencyId, r.agentId]) if (k) n.set(k, (n.get(k) || 0) + 1);
+    return {
+      agencies: agencies.map((a) => ({ id: a.id, name: a.name, count: n.get(a.id) || 0 })),
+      agents: agencies.flatMap((a) => a.agents.map((g) => ({ id: g.id, name: g.name, note: a.name === g.name ? undefined : a.name, count: n.get(g.id) || 0 }))),
+    };
+  }, [agencies, reps]);
+  const pickedLabel = (ids: string[], options: { id: string; name: string }[], many: string) =>
+    !ids.length ? "Any" : ids.length === 1 ? options.find((o) => o.id === ids[0])?.name || (agenciesLoading ? "…" : "1 selected") : `${ids.length} ${many}`;
   const fmtEuro = (v: number) => (v >= 1_000_000 ? `€${(v / 1_000_000).toFixed(1)}m` : `€${Math.round(v / 1000)}k`);
   const sortLabel: Record<string, string> = {
     nota_global: "League score",
@@ -880,7 +919,7 @@ const EDITABLE_POSITIONS = [
 
   const resetAllFilters = () => {
     try {
-      ["search", "position", "teams", "leagues", "season", "minRating", "minAge", "maxAge", "levels", "nat", "contract", "sortBy", "order"].forEach((k) => {
+      ["search", "position", "teams", "leagues", "season", "minRating", "minAge", "maxAge", "levels", "nat", "contract", "agency", "agent", "sortBy", "order"].forEach((k) => {
         sessionStorage.removeItem(`players_filter_${k}`);
       });
     } catch { }
@@ -891,6 +930,8 @@ const EDITABLE_POSITIONS = [
     setSelectedLevels([]);
     setSelectedNationalities([]);
     setContractFilter(EMPTY_CONTRACT);
+    setSelectedAgencies([]);
+    setSelectedAgents([]);
     setAssistsRange(EMPTY_MORE.assists);
     setHeightRange(EMPTY_MORE.height);
     setFootFilter([]);
@@ -918,6 +959,8 @@ const EDITABLE_POSITIONS = [
       levels: "",
       nat: "",
       contract: "",
+      agency: "",
+      agent: "",
       sortBy: "nota_global",
       order: "desc",
     });
@@ -930,6 +973,8 @@ const EDITABLE_POSITIONS = [
     (selectedLevels.length > 0 ? 1 : 0) +
     (selectedNationalities.length > 0 ? 1 : 0) +
     (contractActive(contractFilter) ? 1 : 0) +
+    (selectedAgencies.length > 0 ? 1 : 0) +
+    (selectedAgents.length > 0 ? 1 : 0) +
     (seasonFilter !== "all" ? 1 : 0) +
     (minAge > 15 || maxAge < 42 ? 1 : 0) +
     (minValue !== "" || maxValue !== "" ? 1 : 0) +
@@ -1000,6 +1045,9 @@ const EDITABLE_POSITIONS = [
               {b.label}
             </span>
           ))}
+          <Link href="/players/agencies" className="ml-3 inline-flex h-[34px] items-center rounded-[2px] border border-[var(--rule-strong)] px-3 text-[var(--text)] hover:border-[#5A5A57]">
+            Agencies →
+          </Link>
         </div>
       </div>
 
@@ -1079,6 +1127,24 @@ const EDITABLE_POSITIONS = [
             active={contractActive(contractFilter)}
             popoverWidth={330}
             popover={(close) => <ContractPopover value={contractFilter} onApply={setContractFilter} close={close} />}
+          />
+          <FilterPill
+            label="Agency"
+            value={pickedLabel(selectedAgencies, agencyOptions.agencies, "agencies")}
+            active={selectedAgencies.length > 0}
+            popoverWidth={320}
+            popover={(close) => (
+              <AgencyFilterPopover options={agencyOptions.agencies} value={selectedAgencies} placeholder="Search agency…" empty="No agencies yet. Add them from a player's profile." onApply={setSelectedAgencies} close={close} />
+            )}
+          />
+          <FilterPill
+            label="Agent"
+            value={pickedLabel(selectedAgents, agencyOptions.agents, "agents")}
+            active={selectedAgents.length > 0}
+            popoverWidth={320}
+            popover={(close) => (
+              <AgencyFilterPopover options={agencyOptions.agents} value={selectedAgents} placeholder="Search agent or agency…" empty="No agents yet." onApply={setSelectedAgents} close={close} />
+            )}
           />
           <FilterPill
             label="Age"
@@ -1177,7 +1243,16 @@ const EDITABLE_POSITIONS = [
               <span className="font-mono text-[11px] uppercase px-2 py-0.5 border border-[var(--rule-strong)] text-[var(--text-muted)] tabular-nums">
                 {players.length.toLocaleString("en-GB")} of {allPlayers.length.toLocaleString("en-GB")}
               </span>
-              <span className="ml-auto font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
+              <button
+                type="button"
+                aria-pressed={showAgency}
+                onClick={toggleAgencyColumn}
+                className="ml-auto inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text-muted)] hover:text-[var(--text)]"
+              >
+                <FilterTick on={showAgency} />
+                Agency column
+              </button>
+              <span className="font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
                 Sorted by {sortLabel[sortBy] || "score"} {sortOrder === "desc" ? "↓" : "↑"}
               </span>
             </div>
@@ -1268,13 +1343,14 @@ const EDITABLE_POSITIONS = [
               ) : (
                 <Table>
                   <TableHeader>
-                    <PlayerListHeader scoreMode={scoreMode} sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} />
+                    <PlayerListHeader showAgency={showAgency} scoreMode={scoreMode} sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} />
                   </TableHeader>
                   <TableBody className="divide-y divide-[var(--rule)]">
                     {visiblePlayers.map((player) => (
                       <PlayerListRow
                         key={player.id}
                         player={player}
+                        agency={showAgency ? repByPlayer.get(player.id)?.agency ?? null : undefined}
                         scoreMode={scoreMode}
                         onEditPosition={(pl) => {
                           const posCode = getPositionBadge(pl.position).code;

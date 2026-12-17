@@ -24,7 +24,7 @@ function readStored(): string | null {
  * Kept in localStorage and shared across components through a window event.
  */
 export function useCurrentScout() {
-  const { currentClub } = useThemeContext();
+  const { currentClub, authenticatedScout } = useThemeContext();
   const [scouts, setScouts] = useState<Scout[]>([]);
   const [scoutId, setScoutId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -76,6 +76,9 @@ export function useCurrentScout() {
     [currentClub.id, select]
   );
 
-  const scout = scouts.find((s) => s.id === scoutId) || null;
-  return { scouts, scout, scoutId: scout ? scoutId : null, select, create, loaded, reload: load };
+  const effectiveId = authenticatedScout ? authenticatedScout.id : scoutId;
+  const scout = authenticatedScout
+    ? { id: authenticatedScout.id, name: authenticatedScout.name }
+    : scouts.find((s) => s.id === effectiveId) || null;
+  return { scouts, scout, scoutId: scout ? scout.id : null, select, create, loaded, reload: load, locked: Boolean(authenticatedScout) };
 }

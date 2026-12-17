@@ -23,12 +23,22 @@ export const DEFAULT_THEME: ClubTheme = {
 
 export type UserRole = "chief_scout" | "scout" | "analyst";
 
+export interface AuthenticatedScout {
+  id: string;
+  name: string;
+  email: string;
+  role: "admin" | "scout" | "viewer";
+  permissions: Record<string, boolean>;
+  organizationId: string | null;
+}
+
 export interface UserContextType {
   currentClub: ClubTheme;
   setClub: (club: ClubTheme) => void;
   userRole: UserRole;
   setUserRole: (role: UserRole) => void;
   isPlatformAdmin: boolean;
+  authenticatedScout: AuthenticatedScout | null;
   refreshAdminSession: () => Promise<void>;
   // Clubs with a subscription (organizations table), to view the app as each club
   clubs: ClubTheme[];
@@ -46,15 +56,25 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [userRole, setUserRole] = useState<UserRole>("chief_scout");
   // Platform admin = logged in at /login (HTTP-only session cookie checked by the server)
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [authenticatedScout, setAuthenticatedScout] = useState<AuthenticatedScout | null>(null);
 
   const refreshAdminSession = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/login", { cache: "no-store" });
+      const res = await fetch("/api/auth/scout-session", { cache: "no-store" });
       const data = await res.json();
-      setIsPlatformAdmin(Boolean(data.admin));
-      setUser(data.admin ? { name: "Administrator", email: data.email || "" } : { name: "", email: "" });
+      setIsPlatformAdmin(Boolean(data.isPlatformAdmin));
+      setAuthenticatedScout(data.scout || null);
+      if (data.scout) {
+        setUser({ name: data.scout.name || "Scout", email: data.scout.email || "" });
+        setUserRole(data.scout.role === "admin" ? "chief_scout" : data.scout.role === "viewer" ? "analyst" : "scout");
+      } else if (data.isPlatformAdmin) {
+        setUser({ name: "Administrator", email: data.email || "" });
+      } else {
+        setUser({ name: "", email: "" });
+      }
     } catch {
       setIsPlatformAdmin(false);
+      setAuthenticatedScout(null);
     }
   }, []);
 
@@ -98,6 +118,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         userRole,
         setUserRole,
         isPlatformAdmin,
+        authenticatedScout,
         refreshAdminSession,
         clubs,
         user,

@@ -15,6 +15,8 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [magicMode, setMagicMode] = useState(false);
+  const [magicSent, setMagicSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -22,22 +24,39 @@ function LoginForm() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setMagicSent(false);
     try {
-      const res = await fetch("/api/admin/login", {
+      if (magicMode) {
+        const res = await fetch("/api/auth/magic-link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Could not send magic link");
+        setMagicSent(true);
+        setLoading(false);
+        return;
+      }
+
+      // Try platform admin first; if not admin email/password, try individual scout login (Supabase Auth)
+      let res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
+      if (res.status === 401) {
+        res = await fetch("/api/auth/scout-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       await refreshAdminSession();
-      // Only internal paths: never redirect to another site
       const next = params.get("next") || "/hub";
-      // Hard navigation, not router.replace: the client Router Cache may still hold the
-      // middleware's "redirect to /login" for that route from before the session existed,
-      // which bounced users back to the login until they refreshed the page.
       window.location.replace(next.startsWith("/") && !next.startsWith("//") ? next : "/hub");
-      // Keep the button in loading state while the browser navigates
     } catch (err: any) {
       setError(err.message || "Could not log in");
       setLoading(false);
@@ -92,41 +111,64 @@ function LoginForm() {
                 />
               </div>
 
-              <div className="space-y-1 text-left">
-                <label className="text-[11px] font-semibold tracking-wider uppercase text-white/90 drop-shadow-sm">
-                  Access Key / Password
-                </label>
-                <Input
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  placeholder="••••••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  leftIcon={<Lock className="w-4 h-4 text-sky-300" />}
-                  rightIcon={
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="cursor-pointer text-white/80 hover:text-white transition-colors focus:outline-none p-1.5 rounded hover:bg-white/10"
-                      title={showPassword ? "Hide password" : "Show password"}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4 text-sky-300" /> : <Eye className="w-4 h-4 text-sky-300" />}
-                    </button>
-                  }
-                  error={error || undefined}
-                  className="bg-black/20 border-white/25 text-white placeholder:text-white/40 focus-visible:border-sky-300 focus-visible:ring-sky-300/30 backdrop-blur-sm h-10"
-                  required
-                />
-              </div>
+              {!magicMode && (
+                <div className="space-y-1 text-left">
+                  <label className="text-[11px] font-semibold tracking-wider uppercase text-white/90 drop-shadow-sm">
+                    Access Key / Password
+                  </label>
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="••••••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    leftIcon={<Lock className="w-4 h-4 text-sky-300" />}
+                    rightIcon={
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="cursor-pointer text-white/80 hover:text-white transition-colors focus:outline-none p-1.5 rounded hover:bg-white/10"
+                        title={showPassword ? "Hide password" : "Show password"}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4 text-sky-300" /> : <Eye className="w-4 h-4 text-sky-300" />}
+                      </button>
+                    }
+                    error={error || undefined}
+                    className="bg-black/20 border-white/25 text-white placeholder:text-white/40 focus-visible:border-sky-300 focus-visible:ring-sky-300/30 backdrop-blur-sm h-10"
+                    required
+                  />
+                </div>
+              )}
+
+              {magicMode && error && (
+                <p className="text-xs text-red-300 text-left">{error}</p>
+              )}
+              {magicSent && (
+                <p className="text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-lg px-3 py-2 text-left">
+                  Magic link sent to <strong>{email}</strong>. Check your inbox and click the link to enter.
+                </p>
+              )}
 
               <Button
                 type="submit"
                 className="w-full h-10 font-bold bg-sky-500/80 hover:bg-sky-500 text-white shadow-lg shadow-sky-500/20 border border-sky-400/40 backdrop-blur-sm transition-all active:scale-[0.99] mt-2"
                 isLoading={loading}
               >
-                Sign In to Platform
+                {magicMode ? "Send Magic Link" : "Sign In to Platform"}
               </Button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMagicMode(!magicMode);
+                  setError(null);
+                  setMagicSent(false);
+                }}
+                className="w-full text-center text-[11px] text-white/75 hover:text-white transition-colors pt-1"
+              >
+                {magicMode ? "Use password instead" : "Sign in with Magic Link (email)"}
+              </button>
             </form>
 
             {/* Footer security badge */}

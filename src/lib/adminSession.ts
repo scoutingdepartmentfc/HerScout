@@ -6,6 +6,19 @@
 
 export const ADMIN_COOKIE = "hs_admin";
 export const ADMIN_SESSION_SECONDS = 12 * 60 * 60;
+export const SCOUT_COOKIE = "hs_scout";
+export const SCOUT_SESSION_SECONDS = 7 * 24 * 60 * 60;
+
+export type ScoutRole = "admin" | "scout" | "viewer";
+
+export interface ScoutSessionPayload {
+  scoutId: string;
+  authUserId: string;
+  email: string;
+  name: string;
+  role: ScoutRole;
+  exp: number;
+}
 
 const encoder = new TextEncoder();
 
@@ -41,5 +54,80 @@ export async function isValidAdminToken(token: string | undefined | null) {
     return diff === 0;
   } catch {
     return false;
+  }
+}
+
+export async function createScoutToken(data: Omit<ScoutSessionPayload, "exp">) {
+  const exp = Math.floor(Date.now() / 1000) + SCOUT_SESSION_SECONDS;
+  const payload: ScoutSessionPayload = { ...data, exp };
+  const raw = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const sig = await sign(`scout:${raw}`);
+  return `${raw}.${sig}`;
+}
+
+export async function parseScoutToken(token: string | undefined | null): Promise<ScoutSessionPayload | null> {
+  if (!token) return null;
+  const dot = token.indexOf(".");
+  if (dot <= 0) return null;
+  const raw = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (!raw || !sig) return null;
+  try {
+    const expected = await sign(`scout:${raw}`);
+    if (expected.length !== sig.length) return null;
+    let diff = 0;
+    for (let i = 0; i < sig.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
+    if (diff !== 0) return null;
+    const b64 = raw.replace(/-/g, "+").replace(/_/g, "/") + "==".slice(0, (4 - (raw.length % 4)) % 4);
+    const json = decodeURIComponent(escape(atob(b64)));
+    const parsed = JSON.parse(json) as ScoutSessionPayload;
+    if (!parsed?.scoutId || !parsed?.exp || parsed.exp < Date.now() / 1000) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export interface ScoutInvitePayload {
+  scoutId: string;
+  email: string;
+  name: string;
+  exp: number;
+}
+
+export async function createInviteToken(data: Omit<ScoutInvitePayload, "exp">, days = 7) {
+  const exp = Math.floor(Date.now() / 1000) + days * 24 * 60 * 60;
+  const payload: ScoutInvitePayload = { ...data, exp };
+  const raw = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const sig = await sign(`invite:${raw}`);
+  return `${raw}.${sig}`;
+}
+
+export async function parseInviteToken(token: string | undefined | null): Promise<ScoutInvitePayload | null> {
+  if (!token) return null;
+  const dot = token.indexOf(".");
+  if (dot <= 0) return null;
+  const raw = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (!raw || !sig) return null;
+  try {
+    const expected = await sign(`invite:${raw}`);
+    if (expected.length !== sig.length) return null;
+    let diff = 0;
+    for (let i = 0; i < sig.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
+    if (diff !== 0) return null;
+    const b64 = raw.replace(/-/g, "+").replace(/_/g, "/") + "==".slice(0, (4 - (raw.length % 4)) % 4);
+    const json = decodeURIComponent(escape(atob(b64)));
+    const parsed = JSON.parse(json) as ScoutInvitePayload;
+    if (!parsed?.scoutId || !parsed?.email || !parsed?.exp || parsed.exp < Date.now() / 1000) return null;
+    return parsed;
+  } catch {
+    return null;
   }
 }

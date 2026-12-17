@@ -43,7 +43,7 @@ const pill =
 
 export const Navbar: React.FC = () => {
   const pathname = usePathname();
-  const { currentClub, setClub, userRole, setUserRole, isPlatformAdmin, user, clubs, refreshAdminSession } = useThemeContext();
+  const { currentClub, setClub, userRole, setUserRole, isPlatformAdmin, authenticatedScout, user, clubs, refreshAdminSession } = useThemeContext();
   const [showClubMenu, setShowClubMenu] = useState(false);
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showMobileNav, setShowMobileNav] = useState(false);
@@ -72,14 +72,24 @@ export const Navbar: React.FC = () => {
     el?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [pathname]);
 
+  const visibleNavigation = navigation.filter((item) => {
+    if (item.href === "/admin") return isPlatformAdmin;
+    if (!authenticatedScout) return true;
+    const key = item.href.replace(/^\//, "");
+    return authenticatedScout.permissions?.[key] !== false;
+  });
+
   const isActive = (href: string) => pathname === href || (href !== "/hub" && pathname.startsWith(href));
-  const activeItem = navigation.find((item) => isActive(item.href)) ?? navigation[0];
+  const activeItem = visibleNavigation.find((item) => isActive(item.href)) ?? visibleNavigation[0] ?? navigation[0];
   const ActiveIcon = activeItem.icon;
 
   const initials = (user.name || user.email || "?").slice(0, 2).toUpperCase();
 
   const logout = async () => {
-    await fetch("/api/admin/login", { method: "DELETE" });
+    await Promise.all([
+      fetch("/api/admin/login", { method: "DELETE" }),
+      fetch("/api/auth/scout-login", { method: "DELETE" }),
+    ]);
     await refreshAdminSession();
     window.location.href = "/login";
   };
@@ -255,7 +265,7 @@ export const Navbar: React.FC = () => {
       {/* Main nav (desktop, 62 px, Big Shoulders 20 px uppercase) */}
       <nav className="relative hidden lg:flex items-center h-[62px]">
         <div className="flex flex-1 justify-between -ml-3.5 gap-1">
-          {navigation.map((item) => {
+          {visibleNavigation.map((item) => {
             const active = isActive(item.href);
             return (
               <Link
@@ -277,7 +287,7 @@ export const Navbar: React.FC = () => {
       {/* Mobile / tablet: swipeable section strip */}
       <nav className="relative lg:hidden -mx-4 sm:-mx-10" aria-label="Sections">
         <div ref={stripRef} className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 sm:px-10 py-2.5">
-          {navigation.map((item) => {
+          {visibleNavigation.map((item) => {
             const active = isActive(item.href);
             const Icon = item.icon;
             return (
@@ -328,7 +338,7 @@ export const Navbar: React.FC = () => {
               {/* Navigation */}
               <div className="pt-4 pb-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">Navigate</div>
               <div className="grid grid-cols-2 gap-2">
-                {navigation.map((item) => {
+                {visibleNavigation.map((item) => {
                   const active = isActive(item.href);
                   const Icon = item.icon;
                   return (

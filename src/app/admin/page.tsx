@@ -13,6 +13,7 @@ import { SoccerdonnaLeagues } from "@/components/admin/SoccerdonnaLeagues";
 import { WyscoutManualImport } from "@/components/admin/WyscoutManualImport";
 import { BargainSettingsCard } from "@/components/admin/BargainSettingsCard";
 import { RatingWeightsManager } from "@/components/admin/RatingWeightsManager";
+import { UsersManager } from "@/components/admin/UsersManager";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -44,6 +45,9 @@ export default function AdminPage() {
           Log out
         </Button>
       </div>
+
+      {/* Scouts & individual user access control */}
+      <UsersManager />
 
       {/* Clubs with a subscription and their contracted leagues */}
       <ClubsManager />

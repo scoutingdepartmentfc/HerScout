@@ -9,6 +9,7 @@ import {
   matchEntities,
   parseFeed,
   robotsAllows,
+  cardDate,
   scrapeListing,
   shortSummary,
   stripByline,
@@ -80,4 +81,19 @@ test("polite scraping: robots.txt and listing headlines only", () => {
   assert.equal(items[0].url, "https://ligaf.es/noticia/liga-f-vuelve");
   assert.equal(items[0].title, "Liga F vuelve para las dos últimas jornadas");
   assert.equal(items[0].imageUrl, "https://ligaf.es/i.jpg");
+});
+
+test("cardDate: datetime, numeric and written dates; none when absent", () => {
+  assert.equal(cardDate('<time dateTime="2026-12-17T11:55:00Z">17/12/2026</time>'), "2026-12-17T11:55:00.000Z");
+  assert.equal(cardDate("<span>13 DIC 2026</span>"), "2026-12-13T09:00:00.000Z");
+  assert.equal(cardDate("<p>5 de marzo de 2026</p>"), "2026-03-05T09:00:00.000Z");
+  assert.equal(cardDate("<p>17.12.2026</p>"), "2026-12-17T09:00:00.000Z");
+  assert.equal(cardDate("<p>Cromos 2026/2027</p>"), null);
+});
+
+test("scrapeListing: reads the date printed next to the link in the same article", () => {
+  const card = (slug: string, date: string) =>
+    `<article><a href="/noticia/${slug}"><img src="/a.jpg"></a><h2><a href="/noticia/${slug}">Una noticia bastante larga ${slug}</a></h2>${date}</article>`;
+  const items = scrapeListing(card("uno", "<span>13 DIC 2026</span>") + card("dos", "") + card("tres", "<span>11 DIC 2026</span>"), "https://ligaf.es/noticias", "/noticia/");
+  assert.deepEqual(items.map((i) => i.publishedAt?.slice(0, 10) ?? null), ["2026-12-13", null, "2026-12-11"]);
 });

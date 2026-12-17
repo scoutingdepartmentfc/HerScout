@@ -15,7 +15,7 @@ import { ActivityTile, ContractsTile, MovesTile, ReportsTile, SpottedTile, Stand
 
 /**
  * THE HUB (SPEC_HUB §5g): the home page after login. One-screen summary of today; every tile expands in
- * place (⤢) and opens its section (→). Global filters (leagues, watchlists) apply to every tile.
+ * a pop-up window (⤢) and opens its section (→). Global filters (leagues, watchlists) apply to every tile.
  */
 
 const TILES: Partial<Record<TileKey, React.ComponentType>> = {
@@ -130,13 +130,13 @@ function ProfileFields({ profile, onSave }: { profile: { timezone: string; baseC
 }
 
 function Grid() {
-  const { layout, editing, expanded } = useHub();
+  const { layout, editing } = useHub();
   const visible = layout.filter((t) => editing || !t.hidden);
   return (
     <div className={s.grid}>
       {visible.map((t) => {
         const C = TILES[t.key];
-        const span = expanded === t.key ? 12 : TILE_SPANS[t.key][t.size];
+        const span = TILE_SPANS[t.key][t.size];
         return (
           <div key={t.key} style={{ gridColumn: `span ${span}` }} className="flex min-w-0 flex-col [&>section]:flex-1">
             {C ? <C /> : <Placeholder k={t.key} />}

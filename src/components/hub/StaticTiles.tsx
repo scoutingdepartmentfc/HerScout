@@ -37,6 +37,7 @@ export function ContractsTile() {
               <Avatar url={r.photoUrl} size={34} />
               <div className="min-w-0">
                 <Link href={playerHref(r.playerId)} className={`${s.nm} block`}>
+                  {r.watched && <Star className="mr-1.5 inline-block h-3 w-3 align-[-1px]" aria-label="In your watchlists" />}
                   {r.name}
                 </Link>
                 <div className={s.sb}>{[r.club, r.position].filter(Boolean).join(" · ")}</div>
@@ -182,15 +183,6 @@ const PITCH: Record<string, [number, number]> = {
   GK: [50, 88],
 };
 
-/** Abbreviate multi-word names on the TotW pitch (2+ words → "A. Surname" / "A. B. Surname"). */
-function shortPitchName(name: string): string {
-  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
-  if (parts.length <= 1) return parts[0] || "";
-  const last = parts[parts.length - 1];
-  const initials = parts.slice(0, -1).map((w) => (w.endsWith(".") ? w : `${w[0]}.`));
-  return `${initials.join(" ")} ${last}`;
-}
-
 export function TotwTile() {
   const { data, loading, error } = useTileData<any>("totw");
   const xi = data?.players || [];
@@ -200,7 +192,8 @@ export function TotwTile() {
       k="totw"
       title="Team of the week"
       href={builderHref}
-      sub={data && `${data.matchday ? `MD${data.matchday}` : "Last matchday"} · ${data.label || "All leagues"} · 1–10`}
+      small={data?.dates && <span className="whitespace-nowrap text-[14px] text-[var(--text)]">{data.matchday ? `MD${data.matchday}` : data.dates}</span>}
+      sub={data && [data.matchday ? data.dates : "Best of the week", data.label, "1–10"].filter(Boolean).join(" · ")}
       footer="Open in 11 Builder →"
     >
       <TileBody loading={loading} error={error} empty={xi.length >= 7 ? null : "No matchday played in the last 3 weeks"}>
@@ -267,7 +260,7 @@ export function TotwTile() {
                     <Rating v={p.rating} />
                   </b>
                 </div>
-                <span>{shortPitchName(p.name)}</span>
+                <span>{p.name}</span>
               </Link>
             );
           })}

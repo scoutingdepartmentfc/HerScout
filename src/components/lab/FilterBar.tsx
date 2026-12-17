@@ -7,7 +7,7 @@ import { CLUB_TIERS } from "@/lib/clubTiers";
 import { Check, Plus } from "lucide-react";
 import { Dropdown, HistSlider, MetricPicker, Segmented, Toggle, mono } from "./controls";
 import { LabPlayer, POSITION_GROUPS, fmtMetric, metricOf } from "./labData";
-import { DEFAULT_DISPLAY, DEFAULT_FILTERS, LabDisplay, MetricFilter, monthsLeft, useLab } from "./labState";
+import { DEFAULT_DISPLAY, DEFAULT_FILTERS, LabDisplay, LabFilters, MetricFilter, applyFilters, monthsLeft, useLab } from "./labState";
 
 const TIER_LABEL: Record<string, string> = { L1: "L1", L2: "L2", L3: "L3", L4: "L4", L5: "L5" };
 
@@ -20,8 +20,9 @@ function Check2({ on }: { on: boolean }) {
 }
 
 /** The extras of "+ Filter": a pill shows while it is open or has a value. */
-type Extra = "countries" | "clubs" | "clubTiers" | "feet" | "height" | "value";
+type Extra = "players" | "countries" | "clubs" | "clubTiers" | "feet" | "height" | "value";
 const EXTRAS: { id: Extra; label: string }[] = [
+  { id: "players", label: "Player" },
   { id: "countries", label: "Nationality" },
   { id: "clubs", label: "Club" },
   { id: "clubTiers", label: "Club tier" },
@@ -37,11 +38,29 @@ const FEET = [
 const VALUE_MAX = 2_000_000;
 const euro = (v: number) => (v >= 1e6 ? `€${(v / 1e6).toFixed(v % 1e6 ? 1 : 0)}m` : `€${Math.round(v / 1e3)}k`);
 
-/** Searchable checklist: picked first, then by number of players. */
-function PickList({ options, value, onChange, placeholder }: { options: { id: string; n: number; icon?: React.ReactNode }[]; value: string[]; onChange: (v: string[]) => void; placeholder: string }) {
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+interface PickOption {
+  id: string;
+  /** sort weight, shown on the right unless there is a `note` */
+  n: number;
+  icon?: React.ReactNode;
+  /** text shown (default: the id) */
+  label?: string;
+  note?: string;
+  /** text searched (default: the label) */
+  search?: string;
+}
+
+/** Searchable checklist (accents ignored, every word must match): picked first, then by `n`. */
+function PickList({ options, value, onChange, placeholder }: { options: PickOption[]; value: string[]; onChange: (v: string[]) => void; placeholder: string }) {
   const [q, setQ] = useState("");
-  const s = q.trim().toLowerCase();
-  const shown = options.filter((o) => !s || o.id.toLowerCase().includes(s)).sort((a, b) => Number(value.includes(b.id)) - Number(value.includes(a.id)) || b.n - a.n);
+  const words = plain(q).split(/\s+/).filter(Boolean);
+  const matches = (o: PickOption) => {
+    const text = plain(o.search || o.label || o.id);
+    return words.every((w) => text.includes(w));
+  };
+  const shown = options.filter((o) => !words.length || matches(o)).sort((a, b) => Number(value.includes(b.id)) - Number(value.includes(a.id)) || b.n - a.n);
   return (
     <div>
       <input
@@ -64,8 +83,8 @@ function PickList({ options, value, onChange, placeholder }: { options: { id: st
             >
               <Check2 on={on} />
               {o.icon}
-              <span className="flex-1 truncate">{o.id}</span>
-              <span className="font-mono text-[11px] text-[var(--text-dim)]">{o.n}</span>
+              <span className="flex-1 truncate">{o.label || o.id}</span>
+              <span className="max-w-[45%] truncate font-mono text-[11px] text-[var(--text-dim)]">{o.note ?? o.n}</span>
             </button>
           );
         })}
@@ -73,6 +92,31 @@ function PickList({ options, value, onChange, placeholder }: { options: { id: st
         {shown.length > 120 && <p className="px-1 py-2 text-[12px] text-[var(--text-dim)]">{shown.length - 120} more: type to search.</p>}
       </div>
     </div>
+  );
+}
+
+/** Players that pass the other filters. The ones already picked stay in the list (marked) so they can be unticked. */
+function PlayerPick({ pool, pcts, filters, onChange }: { pool: LabPlayer[]; pcts: Map<string, Record<string, number | null>>; filters: LabFilters; onChange: (v: string[]) => void }) {
+  const value = filters.players || [];
+  const options = useMemo<PickOption[]>(() => {
+    const pass = applyFilters(pool, pcts, { ...filters, players: [] });
+    const picked = new Set(filters.players || []);
+    return pool
+      .filter((p) => pass.has(p.id) || picked.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        n: p.ovr ?? 0,
+        label: p.name,
+        note: pass.has(p.id) ? p.teamName : "Outside the filters",
+        search: `${p.name} ${p.row.name} ${p.teamName}`,
+        icon: <EscudoEquipo badgeUrl={p.badgeUrl} name={p.teamName} size={16} />,
+      }));
+  }, [pool, pcts, filters]);
+  return (
+    <>
+      <PickList options={options} value={value} onChange={onChange} placeholder="Search player or club…" />
+      <p className="mt-2 text-[11.5px] text-[var(--text-dim)]">Only players that pass the other filters ({options.length.toLocaleString("en-GB")}).</p>
+    </>
   );
 }
 
@@ -295,6 +339,12 @@ export function FilterBar({
 
       {extras.map(({ id, label }) => {
         const common = { label, active: hasValue(id), onClear: () => removeExtra(id), startOpen: opened.includes(id) && !hasValue(id) };
+        if (id === "players")
+          return (
+            <Dropdown key={id} {...common} value={f.players?.length === 1 ? pool.find((p) => p.id === f.players![0])?.name || "1 player" : listLabel(f.players, "players")} width={340}>
+              {() => <PlayerPick pool={pool} pcts={pcts} filters={f} onChange={(v) => set({ players: v })} />}
+            </Dropdown>
+          );
         if (id === "countries")
           return (
             <Dropdown key={id} {...common} value={listLabel(f.countries, "countries")} width={300}>

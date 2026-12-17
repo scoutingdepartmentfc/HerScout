@@ -21,6 +21,9 @@ import {
   watchScore,
   type BriefItem,
   type FormRow,
+  dateRange,
+  footballWeek,
+  totwRound,
   type TotwCandidate,
 } from "../../src/lib/hub/logic.ts";
 
@@ -147,4 +150,26 @@ test("morning brief: spec order, one item per player, max 4", () => {
   assert.equal(r.length, 4);
   assert.deepEqual(r.map((i) => i.kind), ["injury", "rating", "status", "contract"]);
   assert.equal(briefText(r), "A injured / B rated 8.7 / Fonsi moved D to Priority / C’s contract ends in 11 months");
+});
+
+test("totwRound: a postponed game doesn't bring back an old matchday; a round just started waits", () => {
+  const md = (week: number | null, dates: string[]) => dates.map((d, i) => ({ id: `${week}-${i}`, week, date: `${d}T18:00:00+00:00` }));
+  const liga = [...md(10, ["2026-11-07", "2026-11-07", "2026-11-08", "2026-12-16"]), ...md(14, ["2026-12-12", "2026-12-12", "2026-12-13", "2026-12-13"])];
+  const r = totwRound(liga, true);
+  assert.equal(r?.matchday, "14");
+  assert.deepEqual([r?.from, r?.to], ["2026-12-12", "2026-12-13"]);
+  assert.equal(totwRound([...liga, ...md(15, ["2026-12-18"])], true)?.matchday, "14");
+  assert.equal(totwRound([...liga, ...md(15, ["2026-12-18", "2026-12-19"])], true)?.matchday, "15");
+  // Several leagues: Tuesday to Monday, whatever the matchday
+  const w = totwRound([...md(14, ["2026-12-12", "2026-12-13", "2026-12-13"]), ...md(12, ["2026-12-14"]), ...md(6, ["2026-12-16"])], false);
+  assert.deepEqual([w?.matchday, w?.from, w?.to, w?.ids.length], [null, "2026-12-08", "2026-12-14", 4]);
+  assert.equal(totwRound([], false), null);
+});
+
+test("footballWeek and dateRange", () => {
+  assert.equal(footballWeek("2026-12-14T19:00:00Z"), "2026-12-08");
+  assert.equal(footballWeek("2026-12-15T19:00:00Z"), "2026-12-15");
+  assert.equal(dateRange("2026-12-08", "2026-12-14"), "8–14 Dec");
+  assert.equal(dateRange("2026-11-29", "2026-12-05"), "29 Nov–5 Dec");
+  assert.equal(dateRange("2026-12-12", "2026-12-12"), "12 Dec");
 });

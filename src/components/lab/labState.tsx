@@ -21,6 +21,8 @@ export interface LabFilters {
   contractMonths: number | null;
   metrics: MetricFilter[];
   // "+ Filter" extras. Optional: boards saved before they existed do not have them
+  /** player ids, on top of the other filters */
+  players?: string[];
   countries?: string[];
   /** club names */
   clubs?: string[];
@@ -42,6 +44,7 @@ export const DEFAULT_FILTERS: LabFilters = {
   minMinutes: 450,
   contractMonths: null,
   metrics: [],
+  players: [],
   countries: [],
   clubs: [],
   clubTiers: [],
@@ -59,7 +62,9 @@ export function monthsLeft(until?: string | null) {
 /** Ids of the players that pass every filter. */
 export function applyFilters(data: LabPlayer[], pcts: Map<string, Record<string, number | null>>, f: LabFilters): Set<string> {
   const ok = new Set<string>();
+  const picked = f.players?.length ? new Set(f.players) : null;
   for (const p of data) {
+    if (picked && !picked.has(p.id)) continue;
     if (f.positions.length && !f.positions.includes(p.grupo)) continue;
     if (f.comps.length && !f.comps.includes(p.compId)) continue;
     if (f.tiers.length && !f.tiers.includes(p.compTier || "")) continue;

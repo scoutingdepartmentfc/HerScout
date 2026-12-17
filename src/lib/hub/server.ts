@@ -64,7 +64,7 @@ export async function myLeagues(db: any, orgId: string | null): Promise<HubLeagu
     orgId ? db.from("organization_leagues").select("competition_id").eq("organization_id", orgId) : Promise.resolve({ data: [] }),
   ]);
   // Leagues only: no national teams, youth tournaments, qualifiers or friendlies (club cups such as UWCL stay)
-  const isLeague = (level: string) => !/national|youth|qualif|friendl/i.test(level || "");
+  const isLeague = (level: string) => !/\bnational|youth|qualif|friendl/i.test(level || "");
   let ids = Array.from(new Set(((enabledRes.data || []) as any[]).filter((l) => isLeague(l.level)).map((l) => l.opta_competition_id))) as string[];
   const contracted = ((orgRes.data || []) as any[]).map((r) => r.competition_id);
   if (contracted.length) ids = ids.filter((id) => contracted.includes(id));

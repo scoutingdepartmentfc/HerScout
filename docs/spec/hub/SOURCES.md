@@ -55,7 +55,8 @@ If a 🔎 item doesn't resolve, skip it. The user can add it later by pasting th
 | Serie A Femminile | 1 | Serie A Women (official) | search "Serie A Femminile" | 🔎 | No |
 | Frauen-Bundesliga | 1 | DFB / Frauen-Bundesliga | search "Google Pixel Frauen-Bundesliga" | 🔎 | Mixed DFB channel |
 | NWSL | 1 | NWSL (official) | `@NWSL` | 🔎 | No |
-| UWCL | 1 | DAZN / UEFA | check current rights holder | 🔎 | Yes |
+| UWCL | 1 | ESPN UK playlist "UWCL full highlights" | `PLjZUJPebuigwABKlrXzMfrKVKt0rxhA3G` | ✅ 17 Dec 2026 | No |
+| UWCL | 2 | ESPN UK | `UCk8gzAOGprcGAFMWGzZ2zQw` | ✅ 17 Dec 2026 | Yes |
 
 **Rules (spec §7):**
 - Mixed channels only keep videos where both teams are clubs of the leagues assigned to that channel.

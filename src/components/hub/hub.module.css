@@ -181,6 +181,12 @@
 .ov { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.66); z-index: 60; }
 .xp { position: fixed; z-index: 61; top: 60px; left: 50%; transform: translateX(-50%); width: min(1240px, calc(100vw - 32px)); max-height: calc(100vh - 90px); background: #111110; border: 1px solid #3A3A38; border-radius: 3px; padding: 24px 28px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
 @media (max-width: 800px) { .xp { top: 10px; padding: 16px; max-height: calc(100vh - 20px); } }
+/* any other tile in a window; no transform here: it would move the fixed popovers inside (Assign) */
+.modalWrap { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; padding: 24px 16px; pointer-events: none; }
+.modal { pointer-events: auto; width: min(960px, 100%); max-height: 100%; min-height: min(420px, 100%); padding: 24px 28px; border-color: #3A3A38; }
+.modal .tt { font-size: 34px; }
+.modalBody { overflow-y: auto; }
+.modal .pitch { flex: none; height: min(640px, calc(100vh - 220px)); }
 .xpT { font: 800 40px/1 var(--f-head); text-transform: uppercase; }
 .frow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .frowLb { font: 400 11.5px var(--f-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-right: 8px; }

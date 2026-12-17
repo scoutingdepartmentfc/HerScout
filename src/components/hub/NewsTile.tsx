@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
 import { ago } from "@/lib/hub/logic";
-import { Dropdown, hubStyles as s, Tile, TileBody, useHub, useTileData } from "./HubContext";
+import { Dropdown, hubStyles as s, Tile, TileBody, useHub, useFeedRefresh, useTileData } from "./HubContext";
 
 /** News (SPEC_HUB §5 tile, §6 expanded view 12b). Titles and short summaries only; the article opens at the source. */
 
@@ -120,7 +120,8 @@ export function NewsTile() {
   const { prefs, save } = useNewsPrefs();
   const [open, setOpen] = useState(false);
   const league = prefs?.tileLeague || null;
-  const { data, loading, error } = useTileData<NewsData>("/api/hub/news", { period: "3d", limit: "5", league }, { skip: prefs === null });
+  const reload = useFeedRefresh("news");
+  const { data, loading, error } = useTileData<NewsData>("/api/hub/news", { period: "3d", limit: "5", league }, { skip: prefs === null, reload });
   const items = data?.items || [];
   const [i, setI] = useState(0);
   const paused = useRef(false);

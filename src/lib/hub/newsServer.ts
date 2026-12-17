@@ -190,11 +190,13 @@ export async function ingestNews(db: any, opts: { force?: boolean; sourceIds?: s
   if (opts.sourceIds?.length) q = q.in("id", opts.sourceIds);
   const { data: sources, error } = await q;
   if (error) throw error;
+  const recent = (src: any) => !opts.force && !!src.last_fetched_at && Date.now() - new Date(src.last_fetched_at).getTime() < MIN_GAP_MS;
+  const reports: IngestReport[] = ((sources || []) as any[]).filter(recent).map((src) => ({ source: src.name, fetched: 0, added: 0, error: null, skipped: "fetched < 15 min ago" }));
+  const queue = ((sources || []) as any[]).filter((src) => !recent(src));
+  if (!queue.length) return reports; // nothing due: don't build the alias index
   const { idx, clubLeague } = await aliasIndex(db);
-  const reports: IngestReport[] = [];
-  const queue = [...((sources || []) as any[])];
   const worker = async () => {
-    for (let src = queue.shift(); src; src = queue.shift()) reports.push(await ingestSource(db, src, idx, clubLeague, !!opts.force));
+    for (let src = queue.shift(); src; src = queue.shift()) reports.push(await ingestSource(db, src, idx, clubLeague));
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
   // Retention: 60 days; non-women items from mixed sources only 7 days
@@ -203,9 +205,8 @@ export async function ingestNews(db: any, opts: { force?: boolean; sourceIds?: s
   return reports;
 }
 
-async function ingestSource(db: any, src: any, idx: Map<string, AliasEntry[]>, clubLeague: Map<string, string>, force: boolean): Promise<IngestReport> {
+async function ingestSource(db: any, src: any, idx: Map<string, AliasEntry[]>, clubLeague: Map<string, string>): Promise<IngestReport> {
   const rep: IngestReport = { source: src.name, fetched: 0, added: 0, error: null };
-  if (!force && src.last_fetched_at && Date.now() - new Date(src.last_fetched_at).getTime() < MIN_GAP_MS) return { ...rep, skipped: "fetched < 15 min ago" };
   let raw: RawItem[] = [];
   try {
     const r = await itemsOf(src);

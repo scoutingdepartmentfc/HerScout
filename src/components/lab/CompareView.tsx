@@ -115,16 +115,16 @@ export function CompareView() {
   const baseTemplate = templateId === "mine" ? myTemplate || templateMetrics(autoTemplate) : templateId === "custom" ? templateMetrics((s as any).base || autoTemplate) : templateMetrics(templateId);
   const setMetrics = (m: string[]) => set({ template: "custom", metrics: m, base: templateId === "custom" ? (s as any).base || autoTemplate : templateId } as any);
   const { data, loading } = useLabData(Array.from(new Set([...metrics, ...filters.metrics.map((m) => m.key)])));
-  const pcts = useMemo(() => percentiles(data, metrics), [data, metrics]);
+  const pcts = useMemo(() => percentiles(data, Array.from(new Set([...metrics, ...filters.metrics.map((m) => m.key)]))), [data, metrics, filters.metrics]);
   const byId = useMemo(() => new Map(data.map((p) => [p.id, p])), [data]);
   const listById = useMemo(() => new Map(allPlayers.map((p) => [p.id, p])), [allPlayers]);
   const chosen = ids.map((id) => ({ id, lab: byId.get(id) || null, row: listById.get(id) || null }));
   const ref = chosen[0]?.lab || null;
 
   // Search candidates follow the filter bar
-  const pass = useMemo(() => applyFilters(data, percentiles(data, filters.metrics.map((m) => m.key)), filters), [data, filters]);
+  const pass = useMemo(() => applyFilters(data, pcts, filters), [data, pcts, filters]);
   const candidates = useMemo(() => {
-    const anyFilter = filters.positions.length || filters.comps.length || filters.metrics.length || filters.age || filters.contractMonths != null;
+    const anyFilter = filters.players?.length || filters.positions.length || filters.comps.length || filters.metrics.length || filters.age || filters.contractMonths != null;
     return anyFilter ? allPlayers.filter((p) => pass.has(p.id)) : allPlayers;
   }, [allPlayers, pass, filters]);
 

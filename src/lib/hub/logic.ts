@@ -328,6 +328,61 @@ const TOTW_SLOTS: { role: string; groups: string[]; side?: "izq" | "der"; pref?:
   { role: "RCM", groups: ["Medios", "Mediapuntas"] },
 ];
 
+export interface TotwMatch {
+  id: string;
+  week: string | number | null;
+  date: string;
+}
+
+/** First day (UTC, yyyy-mm-dd) of the football week of a date: Tuesday to Monday, so Monday games stay with their weekend. */
+export function footballWeek(dateIso: string): string {
+  const d = new Date(dateIso);
+  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 5) % 7));
+  return x.toISOString().slice(0, 10);
+}
+
+/**
+ * Matches the team of the week is picked from (give it the rated matches of the last weeks).
+ * One league: its latest matchday; several: the latest football week. Postponed games don't count as a new
+ * matchday (a matchday is dated by its median game), and a round only just started (less than half the
+ * games of the biggest one) waits until it has enough.
+ */
+export function totwRound(matches: TotwMatch[], oneLeague: boolean): { ids: string[]; matchday: string | null; from: string; to: string } | null {
+  const groups = new Map<string, TotwMatch[]>();
+  for (const m of matches) {
+    const k = oneLeague && m.week ? `md:${m.week}` : footballWeek(m.date);
+    groups.set(k, [...(groups.get(k) || []), m]);
+  }
+  const max = Math.max(0, ...Array.from(groups.values()).map((g) => g.length));
+  const rounds = Array.from(groups.entries())
+    .filter(([, g]) => g.length * 2 >= max)
+    .map(([k, g]) => {
+      const dates = g.map((m) => new Date(m.date).toISOString()).sort();
+      return { k, g, mid: dates[Math.floor((dates.length - 1) / 2)] };
+    })
+    .sort((a, b) => b.mid.localeCompare(a.mid));
+  const r = rounds[0];
+  if (!r) return null;
+  if (r.k.startsWith("md:")) {
+    // Dates of the round itself, without its postponed games
+    const near = r.g.map((m) => new Date(m.date).toISOString()).filter((d) => Math.abs(Date.parse(d) - Date.parse(r.mid)) <= 4 * 864e5).sort();
+    return { ids: r.g.map((m) => m.id), matchday: r.k.slice(3), from: near[0].slice(0, 10), to: near[near.length - 1].slice(0, 10) };
+  }
+  const end = new Date(Date.parse(r.k) + 6 * 864e5).toISOString().slice(0, 10);
+  return { ids: r.g.map((m) => m.id), matchday: null, from: r.k, to: end };
+}
+
+/** "8–14 Dec", "29 Nov–5 Dec", "12 Dec" */
+export function dateRange(from: string, to: string): string {
+  const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const p = (s: string) => ({ d: Number(s.slice(8, 10)), m: M[Number(s.slice(5, 7)) - 1] });
+  const a = p(from);
+  const b = p(to);
+  if (from === to) return `${a.d} ${a.m}`;
+  return a.m === b.m ? `${a.d}–${b.d} ${b.m}` : `${a.d} ${a.m}–${b.d} ${b.m}`;
+}
+
 /** Best XI (4-3-3) by match rating. Each player once (her best game); ≥ 45' unless nobody else fits. */
 export function teamOfTheWeek(cands: TotwCandidate[], minMinutes = 45): TotwSlot[] {
   const best = new Map<string, TotwCandidate>();

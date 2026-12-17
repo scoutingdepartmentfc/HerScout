@@ -2,7 +2,8 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Maximize2, Minimize2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowRight, Maximize2, X } from "lucide-react";
 import { useScopedFetch } from "@/lib/useScopedFetch";
 import { idbGet, idbSet } from "@/lib/idbCache";
 import { TileKey, TileLayout, TileSize } from "@/lib/hub/logic";
@@ -114,7 +115,7 @@ export function HubProvider({
 const memoryTileCache = new Map<string, any>();
 
 /** Load one tile's JSON (with the global filters); reloads when filters, expansion or `version` change. */
-export function useTileData<T = any>(tile: string, extra: Record<string, string | null | undefined> = {}, opts: { full?: boolean; skip?: boolean } = {}) {
+export function useTileData<T = any>(tile: string, extra: Record<string, string | null | undefined> = {}, opts: { full?: boolean; skip?: boolean; reload?: number } = {}) {
   const { call, qs, version, scoutId } = useHub();
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -161,8 +162,39 @@ export function useTileData<T = any>(tile: string, extra: Record<string, string 
     return () => {
       alive = false;
     };
-  }, [call, qs, tile, extraKey, opts.full, opts.skip, version, scoutId]);
+  }, [call, qs, tile, extraKey, opts.full, opts.skip, opts.reload, version, scoutId]);
   return { data, error, loading, setData };
+}
+
+const FEED_CHECK_MS = 15 * 60e3;
+
+/**
+ * Keeps a feed (news, videos) up to date while the Hub is open: on load, every 15 min and when coming back to
+ * the tab. Returns a counter for useTileData's `reload`, bumped when the sources were read again.
+ */
+export function useFeedRefresh(what: "news" | "videos"): number {
+  const { call } = useHub();
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    let last = 0;
+    const check = () => {
+      if (document.hidden || Date.now() - last < FEED_CHECK_MS) return;
+      last = Date.now();
+      call<{ ran: number }>(`/api/hub/refresh?what=${what}`, { method: "POST" })
+        .then((r) => alive && r.ran > 0 && setReload((n) => n + 1))
+        .catch(() => {}); // the tile keeps what it has
+    };
+    check();
+    const t = setInterval(check, 60e3);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [call, what]);
+  return reload;
 }
 
 // ───────────────────────────── Tile shell (§1 anatomy) ─────────────────────────────
@@ -197,13 +229,31 @@ export function Tile({
   paper?: boolean;
   image?: React.ReactNode;
   tall?: boolean;
-  /** Custom ⤢ (News / Highlights open an overlay); default = expand in place */
+  /** Custom ⤢ (News / Highlights open an overlay); default = this tile in a pop-up window */
   onExpand?: () => void;
   children: React.ReactNode;
 }) {
   const hub = useHub();
   const me = hub.layout.find((t) => t.key === k);
-  const isExpanded = hub.expanded === k;
+  const isExpanded = hub.expanded === k && !onExpand;
+  const { setExpanded } = hub;
+  const tileRef = useRef<HTMLElement>(null);
+  const slotHeight = useRef<number>();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isExpanded) return;
+    const back = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setExpanded(null);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKey);
+    closeRef.current?.focus();
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+      back?.focus?.();
+    };
+  }, [isExpanded, setExpanded]);
   const [over, setOver] = useState(false);
   const cls = [
     s.tile,
@@ -213,11 +263,15 @@ export function Tile({
     hub.editing ? s.editing : "",
     over ? s.dragOver : "",
     hub.editing && me?.hidden ? s.off : "",
+    isExpanded ? s.modal : "",
   ].join(" ");
-  return (
+  const section = (
     <section
+      ref={tileRef}
       className={cls}
-      draggable={hub.editing}
+      role={isExpanded ? "dialog" : undefined}
+      aria-modal={isExpanded || undefined}
+      draggable={hub.editing && !isExpanded}
       onDragStart={() => (hub.dragFrom.current = k)}
       onDragOver={(e) => {
         if (!hub.editing) return;
@@ -248,18 +302,23 @@ export function Tile({
             <button
               type="button"
               className={s.ic}
-              title={isExpanded ? "Collapse" : "Expand"}
-              aria-label={isExpanded ? "Collapse" : "Expand"}
-              onClick={() => (onExpand ? onExpand() : hub.setExpanded(isExpanded ? null : k))}
+              ref={closeRef}
+              title={isExpanded ? "Close" : "Expand"}
+              aria-label={isExpanded ? "Close" : "Expand"}
+              onClick={() => {
+                if (onExpand) return onExpand();
+                slotHeight.current = tileRef.current?.offsetHeight;
+                setExpanded(isExpanded ? null : k);
+              }}
             >
-              {isExpanded ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+              {isExpanded ? <X className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
             </button>
             <Link href={href} className={s.ic} title="Open section" aria-label="Open section">
               <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        <div className={`flex min-h-0 flex-1 flex-col ${isExpanded ? s.modalBody : ""}`}>{children}</div>
         {(footer || dots) && (
           <div className={s.ft}>
             {footer ? (
@@ -300,6 +359,20 @@ export function Tile({
         </div>
       )}
     </section>
+  );
+  if (!isExpanded) return section;
+  // The slot keeps its size in the grid; the window goes to <body> (the app's <main> is under the header)
+  return (
+    <>
+      <div className={`${s.tile} ${paper ? s.paper : ""}`} style={{ height: slotHeight.current }} aria-hidden />
+      {createPortal(
+        <>
+          <div className={s.ov} onClick={() => setExpanded(null)} aria-hidden />
+          <div className={s.modalWrap}>{section}</div>
+        </>,
+        document.body
+      )}
+    </>
   );
 }
 

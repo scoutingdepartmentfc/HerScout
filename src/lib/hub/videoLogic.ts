@@ -111,6 +111,29 @@ export function matchForVideo(clubIds: Set<string>, publishedAt: string, matches
   return best;
 }
 
+/**
+ * Match of a summary that names its competition but only one club ("BIZARRE GOAL helps PSG book knockout
+ * spot | UEFA Women's Champions League Highlights"): the only match of the named clubs in that competition
+ * within the 36 h before the upload. Null when there is none or more than one.
+ */
+export function matchForNamedLeague(clubIds: Set<string>, publishedAt: string, matches: MatchRow[], leagueIds: Set<string>): MatchRow | null {
+  const pub = new Date(publishedAt).getTime();
+  const hits = matches.filter((m) => {
+    const gap = pub - new Date(m.match_date).getTime();
+    return leagueIds.has(m.competition_id) && gap >= 0 && gap <= 36 * 3600e3 && (clubIds.has(m.home_team_id) || clubIds.has(m.away_team_id));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** Countries of a watch page's "availableCountries"; null when the page doesn't say (then don't judge). */
+export function watchCountries(html: string): string[] | null {
+  const m = html.match(/"availableCountries":\[([^\]]*)\]/);
+  return m ? m[1].replace(/["\s]/g, "").split(",").filter(Boolean) : null;
+}
+
+/** Feed of a channel (UC…) or of a playlist (PL…), for broadcasters that keep one list per competition. */
+export const feedUrl = (id: string) => `https://www.youtube.com/feeds/videos.xml?${id.startsWith("PL") ? "playlist_id" : "channel_id"}=${id}`;
+
 export interface DedupVideo {
   id: string;
   matchId: string | null;

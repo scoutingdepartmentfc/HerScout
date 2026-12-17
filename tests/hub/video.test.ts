@@ -1,7 +1,7 @@
 // Run: node --test tests/hub/*.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { duplicateIds, fmtDuration, isoDuration, matchForVideo, parseChannelUrl, parseYoutubeFeed, scoreFromTitle, videoKind, type MatchRow } from "../../src/lib/hub/videoLogic.ts";
+import { duplicateIds, fmtDuration, feedUrl, isoDuration, matchForNamedLeague, matchForVideo, parseChannelUrl, parseYoutubeFeed, scoreFromTitle, videoKind, watchCountries, type MatchRow } from "../../src/lib/hub/videoLogic.ts";
 
 test("YouTube feed entries", () => {
   const xml = `<feed><entry><yt:videoId>abc123</yt:videoId><title>Real Madrid vs Madrid CFF (8-0) | Resumen</title><published>2026-12-08T21:00:00+00:00</published><media:thumbnail url="https://i.ytimg.com/vi/abc123/hqdefault.jpg" width="480"/></entry></feed>`;
@@ -51,4 +51,27 @@ test("channel URLs and durations", () => {
   assert.equal(isoDuration("PT1H2M3S"), 3723);
   assert.equal(fmtDuration(253), "4:13");
   assert.equal(fmtDuration(3723), "1:02:03");
+});
+
+test("matchForNamedLeague: one club named is enough only when it played a single match of that competition", () => {
+  const ms: MatchRow[] = [
+    { id: "psg", competition_id: "uwcl", home_team_id: "psg", away_team_id: "juve", match_date: "2026-12-16T20:00:00Z" },
+    { id: "bay", competition_id: "uwcl", home_team_id: "bay", away_team_id: "bar", match_date: "2026-12-16T20:00:00Z" },
+    { id: "d1", competition_id: "d1a", home_team_id: "psg", away_team_id: "lyon", match_date: "2026-12-16T12:00:00Z" },
+  ];
+  const at = "2026-12-16T22:13:37Z";
+  assert.equal(matchForNamedLeague(new Set(["psg"]), at, ms, new Set(["uwcl"]))?.id, "psg");
+  assert.equal(matchForNamedLeague(new Set(["psg", "bay"]), at, ms, new Set(["uwcl"])), null);
+  assert.equal(matchForNamedLeague(new Set(["psg"]), "2026-12-20T10:00:00Z", ms, new Set(["uwcl"])), null);
+  assert.equal(matchForNamedLeague(new Set(), at, ms, new Set(["uwcl"])), null);
+});
+
+test("feedUrl: channels and playlists", () => {
+  assert.match(feedUrl("UCk8gzAOGprcGAFMWGzZ2zQw"), /channel_id=UCk8/);
+  assert.match(feedUrl("PLjZUJPebuigwABKlrXzMfrKVKt0rxhA3G"), /playlist_id=PLjZ/);
+});
+
+test("watchCountries: list, or null when the page doesn't say", () => {
+  assert.deepEqual(watchCountries('{"availableCountries":["DE","AT"],"x":1}'), ["DE", "AT"]);
+  assert.equal(watchCountries("<html></html>"), null);
 });

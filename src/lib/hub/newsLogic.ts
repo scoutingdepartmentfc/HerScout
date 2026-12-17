@@ -164,6 +164,22 @@ export function absUrl(href: string, base: string): string | null {
  * (≥ 20 chars) and, when given, whose URL matches `pattern`. Image from inside the anchor block.
  * Only the listing page is read (one request per source and run); articles are never fetched.
  */
+const MONTHS = ["jan|ene|janv", "feb|fev|fév", "mar|mär", "apr|abr|avr", "may|mai", "jun|juin", "jul|juil", "aug|ago|aoû|aou", "sep", "oct|okt", "nov", "dec|dic|dez|déc"].map((m) => new RegExp(`^(${m})`, "i"));
+
+/** First date of a news card: <time datetime>, 17/12/2026 or "13 DIC 2026" (day only = 09:00 UTC). */
+export function cardDate(html: string): string | null {
+  const iso = html.match(/datetime=["'](20\d\d-\d\d-\d\d[^"']*)["']/i)?.[1];
+  if (iso && !isNaN(new Date(iso).getTime())) return new Date(iso).toISOString();
+  const text = cleanText(html);
+  const n = text.match(/\b(\d{1,2})[./](\d{1,2})[./](20\d\d)\b/);
+  if (n) return new Date(Date.UTC(Number(n[3]), Number(n[2]) - 1, Number(n[1]), 9)).toISOString();
+  for (const w of Array.from(text.matchAll(/\b(\d{1,2})\.? (?:de )?([a-zà-ÿ]{3,12})\.?,? (?:de )?(20\d\d)\b/gi))) {
+    const month = MONTHS.findIndex((re) => re.test(w[2]));
+    if (month >= 0) return new Date(Date.UTC(Number(w[3]), month, Number(w[1]), 9)).toISOString();
+  }
+  return null;
+}
+
 export function scrapeListing(html: string, pageUrl: string, pattern?: string | null, max = 15): RawItem[] {
   const host = (() => {
     try {
@@ -193,8 +209,11 @@ export function scrapeListing(html: string, pageUrl: string, pattern?: string | 
       m[2].match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i)?.[1] ||
       m[2].match(/<(?:span|div|p)[^>]*class=["'][^"']*(?:title|headline|heading)[^"']*["'][^>]*>([\s\S]*?)<\/(?:span|div|p)>/i)?.[1];
     const text = cleanText(heading || "") || cleanText(m[2]) || cleanText(titleAttr || "");
-    const dm = cleanText(m[2]).match(/\b(\d{1,2})[./](\d{1,2})[./](20\d\d)\b/);
-    const date = dm ? new Date(Date.UTC(Number(dm[3]), Number(dm[2]) - 1, Number(dm[1]), 9)).toISOString() : null;
+    // Date inside the link, else in the rest of its <article> (ligaf.es prints it next to the headline)
+    const end = (m.index || 0) + m[0].length;
+    const close = html.indexOf("</article>", end);
+    const open = html.indexOf("<article", end);
+    const date = cardDate(m[2]) || (close > 0 && (open < 0 || close < open) ? cardDate(html.slice(end, close)) : null);
     const img = firstImage(m[2]);
     const prev = by.get(url);
     if (prev) {
@@ -342,6 +361,15 @@ export function matchEntities(text: string, idx: Map<string, AliasEntry[]>): Tag
     if (!found.has(k)) found.set(k, { type: "league", id: t.clubId, confidence: t.confidence, single: false });
   }
   return Array.from(found.values()).map(({ type, id, confidence }) => ({ type, id, confidence }));
+}
+
+/** Leagues written in the text itself (matchEntities also returns the league implied by a club). */
+export function namedLeagues(text: string, idx: Map<string, AliasEntry[]>): Set<string> {
+  const words = normText(text).split(" ").filter(Boolean);
+  const out = new Set<string>();
+  for (let n = 5; n >= 1; n--)
+    for (let i = 0; i + n <= words.length; i++) for (const h of idx.get(words.slice(i, i + n).join(" ")) || []) if (h.type === "league") out.add(h.id);
+  return out;
 }
 
 /** Title without a trailing byline ("… | Sam Lewis") so authors are not tagged as players. */

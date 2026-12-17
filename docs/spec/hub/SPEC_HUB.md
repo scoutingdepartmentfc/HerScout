@@ -1,6 +1,6 @@
 # Sponda · THE HUB (§5g) — spec
 
-The Hub is the home page after login: a one-screen summary of everything that matters today. Every tile is clickable, can be expanded in place (⤢) and opens its own section (→). All UI text in English.
+The Hub is the home page after login: a one-screen summary of everything that matters today. Every tile is clickable, can be opened in a pop-up window (⤢) and opens its own section (→). All UI text in English.
 
 Mockups: `mockups/12a`–`12e`. Clickable HTML: `mockups-html/hub.html` (`#news`, `#video`, `#assign`, `#edit`).
 
@@ -33,10 +33,10 @@ The **Must-watch today** tile is the highlighted one (paper background, dark tex
 | **Must-watch today** | §5 | Matches / calendar |
 | **News** | Top story with B/W image, source pill, time, linked player chip. Rotates every 8 s through the top 5 (pause on hover). Filter chip `My leagues ▾`. Expanded view: §6. | News (expanded) |
 | **Highlights** | Latest highlight video: B/W thumbnail, play button, "League · MDx · Home x–y Away", channel pill, duration. Rotates through the latest 4. Filter chip `{league} ▾`. **No "watchlist players" count on videos.** Expanded view: §7. | Highlights (expanded) |
-| **Contracts** | Players from my watchlists whose contract ends in ≤ 12 months (date in **red**), plus renewals detected this week ("Renewed 06/2030", neutral). Header: "N expire ≤ 12 m · N renewed". | Player Database filtered by contract end |
+| **Contracts** | Players of my leagues (global filter; watchlist players first, marked ☆; only them when a watchlist is chosen) whose contract ends in ≤ 12 months (date in **red**), plus renewals detected this week ("Renewed 06/2030", neutral). Header: "N expire ≤ 12 m · N renewed". | Player Database filtered by contract end |
 | **New reports** | Latest 5 scout reports: player, club · position · scout · time, rating in the scale colour. Header: "N this week · N unread". | Reports & Analysis |
 | **Standings** | Top 6 of the selected league. League tabs (my leagues) + `+` to add one. My club's row highlighted when "My club" is enabled later (hidden for now). | Clubs › league |
-| **Team of the week** | Best XI of the last matchday, 4-3-3, black rating tags with the number in the scale colour (1–10), surname under it. Subtitle: "MDx · {league filter} · 1–10". | 11 Builder with that XI loaded |
+| **Team of the week** | Best XI of the last matchday (one league) or the last football week, Tuesday–Monday (several); postponed games don't bring back an old matchday. 4-3-3, black rating tags with the number in the scale colour (1–10), short name (`match_name`) under it. Next to the title: the week ("8–14 Dec") or "MDx". Subtitle: "{dates or Best of the week} · {league filter} · 1–10". | 11 Builder with that XI loaded |
 | **Sponda spotted** | 3 big-number cards from The Lab insights (e.g. "3 players crossed 80 this week", "12 in their best form run", "21 free agents next window") with stacked faces; below, the saved Insight shortcuts as chips + `The Lab →`. Cards with no data are hidden. | The Lab › Insights |
 | **Watchlist activity** | Last 4 `WatchlistEvent`s (rating, injury, move, status change…) with time and icon. | Watchlists |
 | **Moves** | Moves detected this week (§6.13 of v3.8) with tier tags `T3 → T1`. | Clubs › Moves |
@@ -133,7 +133,7 @@ Empty state for any tile: one mono line ("No new reports this week") and the →
 ## 10. Acceptance criteria
 
 - The Hub loads in < 1.5 s with cached tile data; each tile loads independently (skeleton, then content).
-- Every tile: ⤢ expands in place, → opens its section, clicking a player/club opens its page.
+- Every tile: ⤢ opens a pop-up window (✕, Escape or a click outside closes it), → opens its section, clicking a player/club opens its page.
 - Global `All leagues ▾` / `All watchlists ▾` filter every tile, the brief and the ticker.
 - News: English and Spanish items shown untranslated; other languages appear in English with the `XX → EN` tag; League and Team filters work; no full article text stored.
 - Highlights: one video per match (highest-priority channel); mixed channels only bring matches of their leagues; no watchlist-player count.

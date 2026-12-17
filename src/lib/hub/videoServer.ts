@@ -3,8 +3,8 @@ import { HubScope, myLeagues, scopedLeagues, teamsById, teamLabel } from "@/lib/
 import { getPrefs, setPrefs } from "@/lib/hub/prefs";
 import { leagueCode } from "@/lib/hub/logic";
 import { aliasIndex } from "@/lib/hub/newsServer";
-import { matchEntities } from "@/lib/hub/newsLogic";
-import { channelIdFromPage, isLiveTitle, duplicateIds, FeedVideo, fmtDuration, isoDuration, matchForVideo, MatchRow, parseChannelUrl, parseYoutubeFeed, scoreFromTitle, videoKind } from "@/lib/hub/videoLogic";
+import { matchEntities, namedLeagues } from "@/lib/hub/newsLogic";
+import { channelIdFromPage, isLiveTitle, duplicateIds, feedUrl, FeedVideo, fmtDuration, isoDuration, matchForNamedLeague, matchForVideo, watchCountries, MatchRow, parseChannelUrl, parseYoutubeFeed, scoreFromTitle, videoKind } from "@/lib/hub/videoLogic";
 
 /**
  * The Hub › Highlights (SPEC_HUB §7). Free YouTube RSS feeds per channel (no quota); the Data API
@@ -41,6 +41,25 @@ async function durations(ids: string[]): Promise<Map<string, number>> {
   return out;
 }
 
+/** Country the Hub is watched from: videos blocked there are not shown. */
+const COUNTRY = (process.env.HUB_VIDEO_COUNTRY || "ES").toUpperCase();
+
+/**
+ * Can the video be played inside the Hub? False when its owner forbids embedding (oEmbed answers 401/403) or
+ * blocks our country (Sky Germany: DE, AT, CH…). Any other failure counts as playable.
+ */
+async function playable(youtubeId: string): Promise<boolean> {
+  const url = `https://www.youtube.com/watch?v=${youtubeId}`;
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000), cache: "no-store" });
+    if (r.status === 401 || r.status === 403) return false;
+    const countries = watchCountries(await get(url));
+    return !countries || countries.includes(COUNTRY);
+  } catch {
+    return true;
+  }
+}
+
 // ───────────────────────────── Ingestion job ─────────────────────────────
 
 export interface VideoReport {
@@ -59,6 +78,14 @@ export async function ingestVideos(db: any, opts: { force?: boolean; youtubeIds?
   if (error) throw error;
   const byYt = new Map<string, any[]>();
   for (const r of (rows || []) as any[]) byYt.set(r.youtube_channel_id, [...(byYt.get(r.youtube_channel_id) || []), r]);
+  const reports: VideoReport[] = [];
+  for (const [yt, list] of Array.from(byYt.entries())) {
+    const last = Math.max(...list.map((r) => (r.last_fetched_at ? new Date(r.last_fetched_at).getTime() : 0)));
+    if (opts.force || Date.now() - last >= MIN_GAP_MS) continue;
+    reports.push({ channel: list[0].name, fetched: 0, added: 0, error: null, skipped: "fetched < 25 min ago" });
+    byYt.delete(yt);
+  }
+  if (!byYt.size) return reports; // nothing due: don't build the alias index
 
   const leagueIds = Array.from(new Set(((rows || []) as any[]).map((r) => r.league_id)));
   const { data: ms } = leagueIds.length
@@ -73,24 +100,21 @@ export async function ingestVideos(db: any, opts: { force?: boolean; youtubeIds?
   const matches = (ms || []) as MatchRow[];
   const { idx } = await aliasIndex(db);
 
-  const reports: VideoReport[] = [];
   const queue = Array.from(byYt.entries());
   const worker = async () => {
-    for (let e = queue.shift(); e; e = queue.shift()) reports.push(await ingestChannel(db, e[0], e[1], matches, idx, !!opts.force));
+    for (let e = queue.shift(); e; e = queue.shift()) reports.push(await ingestChannel(db, e[0], e[1], matches, idx));
   };
   await Promise.all([worker(), worker(), worker()]);
   await db.from("video_items").delete().lt("published_at", new Date(Date.now() - 60 * DAY).toISOString());
   return reports;
 }
 
-async function ingestChannel(db: any, yt: string, rows: any[], matches: MatchRow[], idx: any, force: boolean): Promise<VideoReport> {
+async function ingestChannel(db: any, yt: string, rows: any[], matches: MatchRow[], idx: any): Promise<VideoReport> {
   const name = rows[0].name;
   const rep: VideoReport = { channel: name, fetched: 0, added: 0, error: null };
-  const last = Math.max(...rows.map((r) => (r.last_fetched_at ? new Date(r.last_fetched_at).getTime() : 0)));
-  if (!force && Date.now() - last < MIN_GAP_MS) return { ...rep, skipped: "fetched < 25 min ago" };
   let feed: FeedVideo[] = [];
   try {
-    feed = parseYoutubeFeed(await get(`https://www.youtube.com/feeds/videos.xml?channel_id=${yt}`));
+    feed = parseYoutubeFeed(await get(feedUrl(yt)));
   } catch (e: any) {
     rep.error = e.message || "feed failed";
   }
@@ -100,23 +124,34 @@ async function ingestChannel(db: any, yt: string, rows: any[], matches: MatchRow
 
   const { data: known } = await db.from("video_items").select("youtube_id").in("youtube_id", feed.map((f) => f.youtubeId));
   const seen = new Set(((known || []) as any[]).map((k) => k.youtube_id));
-  const fresh = feed.filter((f) => !seen.has(f.youtubeId));
+  // Playlists keep old videos: skip the ones the 60-day retention would delete again
+  const oldest = new Date(Date.now() - 59 * DAY).toISOString();
+  const fresh = feed.filter((f) => !seen.has(f.youtubeId) && f.publishedAt >= oldest);
   if (!fresh.length) return rep;
 
   const leagues = new Set(rows.map((r) => r.league_id));
   const plain = rows.find((r) => !r.mixed) || null;
+  const isNew = new Set(fresh.map((f) => f.youtubeId));
   const out: any[] = [];
-  for (const f of fresh) {
+  const unlabelled: any[] = []; // promoted to "highlights" only if the feed has no labelled summary of that match
+  const labelled = new Set<string>();
+  for (const f of feed) {
     let kind = videoKind(f.title);
     const clubs = new Set(matchEntities(f.title, idx).filter((t) => t.type === "club" && t.confidence >= 0.3).map((t) => t.id));
-    const m = matchForVideo(clubs, f.publishedAt, matches, leagues);
+    const named = new Set(Array.from(namedLeagues(f.title, idx)).filter((id) => leagues.has(id)));
+    const m = matchForVideo(clubs, f.publishedAt, matches, leagues) || (kind === "highlights" && named.size ? matchForNamedLeague(clubs, f.publishedAt, matches, named) : null);
     // Mixed broadcasters: only videos of a match of their leagues; others are ignored
     // A match video that is not live, an interview or a press conference is the match summary
     // ("Lazio-Juventus 1-5 | Tripletta di Sarriegi…"), whatever the language
-    if (m && kind === "other" && !isLiveTitle(f.title)) kind = "highlights";
+    if (m && kind === "highlights") labelled.add(m.id);
+    const promote = !!m && kind === "other" && !isLiveTitle(f.title);
+    // A broadcaster also uploads goal clips during the match: not before it can have ended
+    const ended = !plain && !!m && new Date(f.publishedAt).getTime() - new Date(m.match_date).getTime() >= 105 * 60e3;
+    if (promote && plain) kind = "highlights";
+    if (!isNew.has(f.youtubeId)) continue;
     const row = m ? rows.find((r) => r.league_id === m.competition_id) || rows[0] : plain;
     if (!row) continue;
-    out.push({
+    const item = {
       youtube_id: f.youtubeId,
       channel_id: row.id,
       title: f.title.slice(0, 500),
@@ -127,9 +162,17 @@ async function ingestChannel(db: any, yt: string, rows: any[], matches: MatchRow
       home_club_id: m?.home_team_id || null,
       away_club_id: m?.away_team_id || null,
       match_id: m?.id || null,
-    });
+      hidden_as_duplicate: false,
+    };
+    out.push(item);
+    if (promote && !plain && ended) unlabelled.push(item);
   }
   if (!out.length) return rep;
+  for (const o of unlabelled) if (!labelled.has(o.match_id)) o.kind = "highlights";
+  // hidden_as_duplicate = not shown: here, videos that can't be played in the Hub
+  const toCheck = out.filter((o) => o.kind === "highlights");
+  for (let i = 0; i < toCheck.length; i += 5)
+    await Promise.all(toCheck.slice(i, i + 5).map(async (o) => (o.hidden_as_duplicate = !(await playable(o.youtube_id)))));
   const dur = await durations(out.map((o) => o.youtube_id));
   for (const o of out) o.duration_s = dur.get(o.youtube_id) ?? null;
   const { data: ins, error } = await db.from("video_items").upsert(out, { onConflict: "youtube_id", ignoreDuplicates: true }).select("id");
@@ -197,6 +240,7 @@ export async function videosFeed(s: HubScope, vq: VideoQuery) {
     .from("video_items")
     .select("id, youtube_id, channel_id, title, published_at, duration_s, thumbnail_url, kind, league_id, home_club_id, away_club_id, match_id")
     .in("channel_id", on.length ? on.map((c) => c.id) : ["00000000-0000-0000-0000-000000000000"])
+    .eq("hidden_as_duplicate", false)
     .gte("published_at", new Date(Date.now() - 30 * DAY).toISOString())
     .order("published_at", { ascending: false })
     .limit(400);
@@ -207,9 +251,12 @@ export async function videosFeed(s: HubScope, vq: VideoQuery) {
   // One video per match: the user's first channel for that league
   const hide = duplicateIds(items.map((v) => ({ id: v.id, matchId: v.match_id, priority: chBy.get(v.channel_id)?.rank ?? 999, publishedAt: v.published_at, kind: v.kind })));
   items = items.filter((v) => !hide.has(v.id));
-  if (s.leagues) {
+  // A league picked in the tile or the view wins over the global filter
+  if (s.leagues && !vq.league?.length) {
     const set = new Set((await scopedLeagues(s)).map((l) => l.id));
-    items = items.filter((v) => set.has(v.league_id));
+    // A cup match counts for the leagues of its clubs (Bayern–Barcelona in the UWCL: Frauen-Bundesliga and Liga F)
+    const clubs = await teamsById(s.db, items.filter((v) => !set.has(v.league_id)).flatMap((v) => [v.home_club_id, v.away_club_id]));
+    items = items.filter((v) => set.has(v.league_id) || [v.home_club_id, v.away_club_id].some((id) => set.has(clubs.get(id)?.competition_id)));
   }
   if (vq.league?.length) {
     const set = new Set(vq.league);

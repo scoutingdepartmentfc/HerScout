@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
 import { ago } from "@/lib/hub/logic";
-import { Dropdown, hubStyles as s, Tile, TileBody, useHub, useTileData } from "./HubContext";
+import { Dropdown, hubStyles as s, Tile, TileBody, useHub, useFeedRefresh, useTileData } from "./HubContext";
 import { AddTeam, Switch } from "./NewsTile";
 
 /** Highlights (SPEC_HUB §5 tile, §7 expanded view 12c). One video per match, from the user's first channel. */
@@ -94,7 +94,8 @@ export function HighlightsTile() {
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState<string | null>(null);
   const league = prefs?.tileLeague || null;
-  const { data, loading, error } = useTileData<VideoData>("/api/hub/videos", { limit: "4", league }, { skip: prefs === null });
+  const reload = useFeedRefresh("videos");
+  const { data, loading, error } = useTileData<VideoData>("/api/hub/videos", { limit: "4", league }, { skip: prefs === null, reload });
   const items = data?.items || [];
   const [i, setI] = useState(0);
   const paused = useRef(false);

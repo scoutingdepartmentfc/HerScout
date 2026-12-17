@@ -241,6 +241,8 @@ body {
 
 /* Dual range slider thumb styling */
 .range-slider-thumb::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  background: var(--paper);
   pointer-events: auto;
   cursor: pointer;
   width: 16px;
@@ -250,6 +252,7 @@ body {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
 }
 .range-slider-thumb::-moz-range-thumb {
+  background: var(--paper);
   pointer-events: auto;
   cursor: pointer;
   width: 16px;

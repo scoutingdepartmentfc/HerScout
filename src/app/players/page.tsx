@@ -25,6 +25,9 @@ import Link from "next/link";
 import { useAgencies } from "@/lib/agencies/useAgencies";
 import { AgencyFilterPopover } from "@/components/agencies/AgencyFilterPopover";
 import { FilterModal, FilterTick } from "@/components/players/FilterModal";
+import { ValuePopover, valueLabel } from "@/components/players/ValuePopover";
+import { VALUE_LEGEND } from "@/components/value/ValueTags";
+import { shownValue, type ValueFields } from "@/lib/valueDisplay";
 import { PositionPopover, positionsLabel } from "@/components/players/PitchPositionPicker";
 import {
   ContractPopover,
@@ -65,7 +68,7 @@ function dedupeLeagues<T extends { name: string; country?: string | null }>(arr:
   return arr.filter((l) => { const k = `${normLeague(l.name)}|${(l.country || "").toLowerCase()}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-interface PlayerRow {
+interface PlayerRow extends ValueFields {
   id: string;
   name: string;
   matchName?: string;
@@ -110,7 +113,6 @@ interface PlayerRow {
   notaBalonParado?: number | null;
   notaDisponibilidad?: number | null;
   notaFisico?: number | null;
-  marketValue?: number | null;
   contractUntil?: string | null;
   recentSeason?: string | null;
   recentMatches?: number | null;
@@ -383,6 +385,8 @@ function PlayersDirectoryContent() {
   // Read initial states from URL search parameters, fallback to sessionStorage to remember filters across page visits
   const getSaved = (key: string) => {
     if (typeof window === "undefined") return null;
+    // Opened from Insights › Bargains: the whole list of bargains, without the filters of the last visit
+    if (searchParams.get("sortBy") === "bargain") return null;
     try {
       return sessionStorage.getItem(`players_filter_${key}`);
     } catch {
@@ -430,6 +434,8 @@ function PlayersDirectoryContent() {
   const [minAge, setMinAge] = useState<number>(15);
   const [minValue, setMinValue] = useState<string>("");
   const [maxValue, setMaxValue] = useState<string>("");
+  const [includeEst, setIncludeEst] = useState(true);
+  const [bargainsOnly, setBargainsOnly] = useState(false);
   const [minMinutes, setMinMinutes] = useState<string>("");
   const [maxMinutes, setMaxMinutes] = useState<string>("");
   const [minGoals, setMinGoals] = useState<string>("");
@@ -443,7 +449,7 @@ function PlayersDirectoryContent() {
   const loadMoreRef = React.useRef<HTMLDivElement>(null);
   const [evaluatedPeriod, setEvaluatedPeriod] = useState<string>("TREND (LAST 3M)");
   const [availableTeams, setAvailableTeams] = useState<{ id: string; name: string; teamId?: string | null; badgeUrl?: string | null }[]>([]);
-  const [availableLeagues, setAvailableLeagues] = useState<{ id: string; name: string; logoUrl?: string | null; country?: string | null }[]>([]);
+  const [availableLeagues, setAvailableLeagues] = useState<{ id: string; name: string; logoUrl?: string | null; country?: string | null; level?: string | null; source?: "OP" | "WY" | null }[]>([]);
   const [availableSeasons, setAvailableSeasons] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 const EDITABLE_POSITIONS = [
@@ -489,6 +495,10 @@ const EDITABLE_POSITIONS = [
     setSelectedAgencies(splitList(searchParams.get("agency") ?? getSaved("agency")));
     setSelectedAgents(splitList(searchParams.get("agent") ?? getSaved("agent")));
     setContractFilter(contractFromParam(searchParams.get("contract") ?? getSaved("contract")));
+    setMinValue(searchParams.get("minValue") ?? getSaved("minValue") ?? "");
+    setMaxValue(searchParams.get("maxValue") ?? getSaved("maxValue") ?? "");
+    setIncludeEst((searchParams.get("est") ?? getSaved("est")) !== "0");
+    setBargainsOnly((searchParams.get("bargain") ?? getSaved("bargain")) === "1");
     const pMinAge = searchParams.get("minAge") || getSaved("minAge");
     const pMaxAge = searchParams.get("maxAge") || getSaved("maxAge");
     setMinAge(pMinAge ? Number(pMinAge) : 15);
@@ -543,6 +553,8 @@ const EDITABLE_POSITIONS = [
           name: l.name,
           logoUrl: l.logoUrl,
           country: l.country || guessLeagueCountry(l.name),
+          level: l.level || null,
+          source: l.source || null,
         }));
         setAvailableLeagues(sortLeaguesByCountryAndTier(dedupeLeagues(mapped)));
       } else if (json.filters.leagues?.length) {
@@ -629,13 +641,17 @@ const EDITABLE_POSITIONS = [
         contract: contractToParam(contractFilter),
         agency: selectedAgencies.join(","),
         agent: selectedAgents.join(","),
+        minValue,
+        maxValue,
+        est: includeEst ? "" : "0",
+        bargain: bargainsOnly ? "1" : "",
         sortBy,
         order: sortOrder,
       });
     }, 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, selectedPositions, selectedTeams, selectedLeagues, seasonFilter, minRatingFilter, minScope, minAge, maxAge, selectedLevels, selectedNationalities, contractFilter, selectedAgencies, selectedAgents, sortBy, sortOrder]);
+  }, [searchTerm, selectedPositions, selectedTeams, selectedLeagues, seasonFilter, minRatingFilter, minScope, minAge, maxAge, selectedLevels, selectedNationalities, contractFilter, selectedAgencies, selectedAgents, minValue, maxValue, includeEst, bargainsOnly, sortBy, sortOrder]);
 
   const deferredSearch = useDeferredValue(searchTerm);
 
@@ -727,15 +743,21 @@ const EDITABLE_POSITIONS = [
       nota_balon_parado: "notaBalonParado",
       nota_disponibilidad: "notaDisponibilidad",
       nota_fisico: "notaFisico",
-      market_value: "marketValue",
       recent_matches: "recentMatches",
       recent_minutes: "recentMinutes",
       recent_goals: "recentGoals",
     };
-    if (minValue !== "" || maxValue !== "" || minMinutes !== "" || maxMinutes !== "" || minGoals !== "" || maxGoals !== "") {
+    if (bargainsOnly) list = list.filter((p) => !!p.bargain);
+    // On the value shown (Soccerdonna, or the estimate if included); without one she is not in any range
+    if (minValue !== "" || maxValue !== "" || !includeEst) {
       list = list.filter((p) => {
-        if (minValue !== "" && (p.marketValue || 0) < Number(minValue)) return false;
-        if (maxValue !== "" && (p.marketValue || 0) > Number(maxValue)) return false;
+        const { value, source } = shownValue(p);
+        if (!value || (!includeEst && source === "EST")) return false;
+        return (minValue === "" || value >= Number(minValue)) && (maxValue === "" || value <= Number(maxValue));
+      });
+    }
+    if (minMinutes !== "" || maxMinutes !== "" || minGoals !== "" || maxGoals !== "") {
+      list = list.filter((p) => {
         if (minMinutes !== "" && (p.recentMinutes ?? p.minutesPlayed ?? 0) < Number(minMinutes)) return false;
         if (maxMinutes !== "" && (p.recentMinutes ?? p.minutesPlayed ?? 0) > Number(maxMinutes)) return false;
         if (minGoals !== "" && (p.recentGoals ?? p.goals ?? 0) < Number(minGoals)) return false;
@@ -759,6 +781,15 @@ const EDITABLE_POSITIONS = [
         if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;
         return sortOrder === "desc" ? va - vb : vb - va;
       });
+    } else if (sortBy === "market_value" || sortBy === "bargain") {
+      // "bargain" = performance ÷ market value (Insights › Bargains)
+      const of = (p: PlayerRow) => (sortBy === "bargain" ? p.bargain ?? null : shownValue(p).value);
+      sorted.sort((a, b) => {
+        const va = of(a);
+        const vb = of(b);
+        if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;
+        return sortOrder === "asc" ? va - vb : vb - va;
+      });
     } else {
       const field = fieldMap[sortBy] || "notaGlobal";
       const byRating = sortBy.startsWith("nota_") && sortBy !== "nota_fisico";
@@ -774,7 +805,7 @@ const EDITABLE_POSITIONS = [
       });
     }
     return sorted;
-  }, [allPlayers, deferredSearch, selectedPositions, selectedTeams, selectedLeagues, selectedLevels, selectedNationalities, contractFilter, selectedAgencies, selectedAgents, repByPlayer, footFilter, heightRange, assistsRange, minAge, maxAge, minRatingFilter, minScope, minValue, maxValue, minMinutes, maxMinutes, minGoals, maxGoals, sortBy, sortOrder]);
+  }, [allPlayers, deferredSearch, selectedPositions, selectedTeams, selectedLeagues, selectedLevels, selectedNationalities, contractFilter, selectedAgencies, selectedAgents, repByPlayer, footFilter, heightRange, assistsRange, minAge, maxAge, minRatingFilter, minScope, minValue, maxValue, includeEst, bargainsOnly, minMinutes, maxMinutes, minGoals, maxGoals, sortBy, sortOrder]);
 
   // Dynamically adapt available teams based on selected leagues, and available leagues based on selected teams
   const filteredAvailableTeams = useMemo(() => {
@@ -905,11 +936,11 @@ const EDITABLE_POSITIONS = [
   }, [agencies, reps]);
   const pickedLabel = (ids: string[], options: { id: string; name: string }[], many: string) =>
     !ids.length ? "Any" : ids.length === 1 ? options.find((o) => o.id === ids[0])?.name || (agenciesLoading ? "…" : "1 selected") : `${ids.length} ${many}`;
-  const fmtEuro = (v: number) => (v >= 1_000_000 ? `€${(v / 1_000_000).toFixed(1)}m` : `€${Math.round(v / 1000)}k`);
   const sortLabel: Record<string, string> = {
     nota_global: "League score",
     nota_world: "World score",
     market_value: "Value",
+    bargain: "Bargain ratio",
     contract: "Contract",
     age: "Age",
     recent_matches: "Matches",
@@ -919,7 +950,7 @@ const EDITABLE_POSITIONS = [
 
   const resetAllFilters = () => {
     try {
-      ["search", "position", "teams", "leagues", "season", "minRating", "minAge", "maxAge", "levels", "nat", "contract", "agency", "agent", "sortBy", "order"].forEach((k) => {
+      ["search", "position", "teams", "leagues", "season", "minRating", "minAge", "maxAge", "levels", "nat", "contract", "agency", "agent", "minValue", "maxValue", "est", "bargain", "sortBy", "order"].forEach((k) => {
         sessionStorage.removeItem(`players_filter_${k}`);
       });
     } catch { }
@@ -937,6 +968,8 @@ const EDITABLE_POSITIONS = [
     setFootFilter([]);
     setMinValue("");
     setMaxValue("");
+    setIncludeEst(true);
+    setBargainsOnly(false);
     setMinMinutes("");
     setMaxMinutes("");
     setMinGoals("");
@@ -961,6 +994,10 @@ const EDITABLE_POSITIONS = [
       contract: "",
       agency: "",
       agent: "",
+      minValue: "",
+      maxValue: "",
+      est: "",
+      bargain: "",
       sortBy: "nota_global",
       order: "desc",
     });
@@ -977,7 +1014,8 @@ const EDITABLE_POSITIONS = [
     (selectedAgents.length > 0 ? 1 : 0) +
     (seasonFilter !== "all" ? 1 : 0) +
     (minAge > 15 || maxAge < 42 ? 1 : 0) +
-    (minValue !== "" || maxValue !== "" ? 1 : 0) +
+    (minValue !== "" || maxValue !== "" || !includeEst ? 1 : 0) +
+    (bargainsOnly ? 1 : 0) +
     (minMinutes !== "" || maxMinutes !== "" ? 1 : 0) +
     moreActiveCount(moreValue) +
     (searchTerm.trim() ? 1 : 0);
@@ -1168,26 +1206,33 @@ const EDITABLE_POSITIONS = [
           />
           <FilterPill
             label="Value"
-            value={rangeLabel(Number(minValue || 0), maxValue === "" ? 2_000_000 : Number(maxValue), 0, 2_000_000, fmtEuro, "Any")}
-            active={minValue !== "" || maxValue !== ""}
-            popoverWidth={300}
+            value={valueLabel(minValue, maxValue, includeEst)}
+            active={minValue !== "" || maxValue !== "" || !includeEst}
+            popoverWidth={320}
             popover={(close) => (
-              <RangePopover
-                title="Market value"
-                min={0}
-                max={2_000_000}
-                step={50_000}
-                lo={Number(minValue || 0)}
-                hi={maxValue === "" ? 2_000_000 : Number(maxValue)}
-                format={fmtEuro}
+              <ValuePopover
+                min={minValue}
+                max={maxValue}
+                includeEst={includeEst}
                 close={close}
-                onApply={(lo, hi) => {
-                  setMinValue(lo > 0 ? String(lo) : "");
-                  setMaxValue(hi < 2_000_000 ? String(hi) : "");
+                onApply={(lo, hi, est) => {
+                  setMinValue(lo);
+                  setMaxValue(hi);
+                  setIncludeEst(est);
                 }}
               />
             )}
           />
+          <button
+            type="button"
+            aria-pressed={bargainsOnly}
+            onClick={() => setBargainsOnly(!bargainsOnly)}
+            title="Players who perform like others worth much more"
+            className={`inline-flex h-[34px] items-center gap-2 whitespace-nowrap rounded-full border px-3 text-[13px] text-[var(--text)] ${bargainsOnly ? "border-[var(--paper)]" : "border-[var(--rule-strong)] hover:border-[#5A5A57]"}`}
+          >
+            <FilterTick on={bargainsOnly} />
+            Bargains only
+          </button>
           <FilterPill
             label="Min."
             value={rangeLabel(Number(minMinutes || 0), maxMinutes === "" ? 3500 : Number(maxMinutes), 0, 3500, (v) => `${v}'`, "Any")}
@@ -1243,6 +1288,7 @@ const EDITABLE_POSITIONS = [
               <span className="font-mono text-[11px] uppercase px-2 py-0.5 border border-[var(--rule-strong)] text-[var(--text-muted)] tabular-nums">
                 {players.length.toLocaleString("en-GB")} of {allPlayers.length.toLocaleString("en-GB")}
               </span>
+              <span className="hidden font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text-muted)] lg:inline">{VALUE_LEGEND}</span>
               <button
                 type="button"
                 aria-pressed={showAgency}

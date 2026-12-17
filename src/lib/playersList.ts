@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { CompactRows, decodeRows } from "@/lib/compactRows";
 import { idbGet, idbSet } from "@/lib/idbCache";
+import type { ValueFields } from "@/lib/valueDisplay";
 
 /** Row of the players list (/api/players): the population for the Database, Watchlists and The Lab. */
-export interface PlayerListRow {
+export interface PlayerListRow extends ValueFields {
   id: string;
   name: string;
   matchName?: string;
@@ -29,7 +30,6 @@ export interface PlayerListRow {
   notaWorld?: number | null; // World OVR
   lowSample?: boolean;
   fewMinutes?: boolean; // under 450′ or 3 matches: after the rest when sorting by score
-  marketValue?: number | null;
   contractUntil?: string | null;
   trend?: "up" | "neutral" | "down" | null;
   last5Ratings?: number[];
@@ -44,7 +44,8 @@ export type PlayersWire = { compact?: CompactRows; players?: any[]; evaluatedPer
 // Bump the version whenever the response shape changes, so stale cached rows are not shown
 // v9: RATING_SPEC weighted scores; also drops lists cached while the database was overloaded (incomplete)
 // v10: Low sample by minutes per team match, fewMinutes for the order
-const PLAYERS_CACHE_KEY = "players_data_v10_";
+// v11: estimated values, performance value and Bargain; level and provider of each league
+const PLAYERS_CACHE_KEY = "players_data_v11_";
 const PLAYERS_VERSION_KEY = "herscout:players-version";
 export const memoryPlayersCache = new Map<string, { v: string; data: PlayersResponse<any> }>();
 

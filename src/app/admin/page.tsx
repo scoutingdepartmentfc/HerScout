@@ -11,6 +11,7 @@ import { OptaRankingsImport } from "@/components/admin/OptaRankingsImport";
 import { TagLibraryManager } from "@/components/admin/TagLibraryManager";
 import { SoccerdonnaLeagues } from "@/components/admin/SoccerdonnaLeagues";
 import { WyscoutManualImport } from "@/components/admin/WyscoutManualImport";
+import { BargainSettingsCard } from "@/components/admin/BargainSettingsCard";
 import { RatingWeightsManager } from "@/components/admin/RatingWeightsManager";
 
 export default function AdminPage() {
@@ -63,6 +64,9 @@ export default function AdminPage() {
       <div id="rating-weights">
         <RatingWeightsManager canEditOfficial />
       </div>
+
+      {/* Thresholds of the BARGAIN tag (SPEC_AGENCIES_VALUE §2.4) */}
+      <BargainSettingsCard />
 
     </div>
   );

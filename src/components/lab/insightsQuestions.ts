@@ -52,6 +52,8 @@ export interface Question {
   maxValue?: number;
   /** RATING_SPEC "Above her team": League score at least N points over her team's average (≥ 450′ players) */
   aboveTeam?: number;
+  /** SPEC_AGENCIES_VALUE §2.4: only bargains, ranked by performance ÷ market value */
+  bargain?: boolean;
 }
 
 export interface Shortcut {
@@ -71,6 +73,7 @@ export const DEFAULT_SHORTCUTS: { id: string; name: string; icon: string; questi
   { id: "free_window", name: "Free next window", icon: "calendar", question: { freeNextWindow: true, metric: "@ovr", minMinutes: 900 } },
   { id: "long_range", name: "Long-range", icon: "target", question: { metric: "of_disparos_fuera_area_p90", topPct: 10, minMinutes: 900 } },
   { id: "overperformers", name: "Overperformers", icon: "trending-up", question: { metric: "@ovr", aboveTeam: ABOVE_TEAM_GAP, minMinutes: 450 } },
+  { id: "bargains", name: "Bargains", icon: "gem", question: { metric: "@ovr", bargain: true } },
 ];
 
 /** Gap of each player to her team's average League score (same team and competition, ≥ 450′). */
@@ -153,7 +156,9 @@ export function answer(q: Question, data: LabPlayer[], pcts: Map<string, Record<
     } else base = base.filter((p) => (pcts.get(p.id)?.[k] ?? 0) >= 100 - q.topPct!);
   }
 
-  const players = gaps
+  const players = q.bargain
+    ? base.sort((a, b) => (b.row.bargain ?? 0) - (a.row.bargain ?? 0))
+    : gaps
     ? base.sort((a, b) => (gaps.get(b.id) ?? 0) - (gaps.get(a.id) ?? 0))
     : q.rise != null
       ? base.sort((a, b) => (rise.get(b.id) ?? 0) - (rise.get(a.id) ?? 0))
@@ -166,6 +171,7 @@ export function answerable(q: Question, data: LabPlayer[], rise: Map<string, num
   if (!data.length) return true; // still loading: keep the button
   if (!data.some((p) => p.v[q.metric] != null)) return false;
   if (q.rise != null && (!rise || !rise.size)) return false;
+  if (q.bargain && !data.some((p) => p.row.bargain)) return false;
   if (q.freeNextWindow && !data.some((p) => p.contractUntil)) return false;
   if ((q.clubTiers?.length || q.likeTier) && !data.some((p) => p.clubTier)) return false;
   return true;

@@ -124,3 +124,10 @@ test("answer filters: foot, score, level, value, stands out", () => {
   // w15 is exactly percentile 80 (100·i/(n−1) with 21 players): top 20 % includes it
   assert.deepEqual(run("wingers who score a lot"), ["w15", "w16", "w17", "w18", "w19"]);
 });
+
+test("bargain is its own keyword, next to a contract one", () => {
+  const q = draftToQuestion(toDraft(parse("young wingers gangas contract ending", dict)), "");
+  assert.equal(q.bargain, true);
+  assert.equal(q.maxValue, undefined);
+  assert.equal(q.contractMonths, 12);
+});

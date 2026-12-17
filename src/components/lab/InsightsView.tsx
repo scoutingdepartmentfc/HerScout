@@ -13,6 +13,7 @@ import { Segmented, mono } from "./controls";
 import { LabPlayer, fmtMetric, groupCode, metricOf, percentiles, useLabData } from "./labData";
 import { Question, Shortcut, aboveTeamGaps, answer, answerable } from "./insightsQuestions";
 import { useLab } from "./labState";
+import { fmtMoney, shownValue } from "@/lib/valueDisplay";
 import { AskQuestion } from "./AskQuestion";
 import { STANDS_OUT_KEYS } from "./askKeywords";
 
@@ -46,6 +47,7 @@ export function describe(q: Question): string {
   if (q.rise != null) parts.push(`whose rating rose ≥ ${q.rise} in 6 months`);
   if (q.freeNextWindow) parts.push("whose contract ends before her league's next main window");
   if (q.aboveTeam != null) parts.push(`scoring ${q.aboveTeam}+ over their team's average`);
+  if (q.bargain) parts.push("who perform like players worth much more than their market value");
   if (q.minMinutes) parts.push(`with ${q.minMinutes}'+`);
   return parts.join(" ");
 }
@@ -259,7 +261,16 @@ export function InsightsView() {
                   )}
                 </div>
               </div>
-              {current && <p className="mt-1.5 text-[13px] text-[var(--text-muted)]">{describe(current.question)}.</p>}
+              {current && (
+                <p className="mt-1.5 text-[13px] text-[var(--text-muted)]">
+                  {describe(current.question)}.{" "}
+                  {current.question.bargain && (
+                    <Link href="/players?bargain=1&sortBy=bargain" className="text-[var(--text)] underline underline-offset-2">
+                      Open in Player Database
+                    </Link>
+                  )}
+                </p>
+              )}
               {loading ? (
                 <p className={`${mono} py-16 text-center text-[11px] text-[var(--text-dim)]`}>Loading players…</p>
               ) : !players.length ? (
@@ -267,7 +278,7 @@ export function InsightsView() {
               ) : mode === "cards" ? (
                 <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
                   {players.slice(0, all ? 60 : 6).map((p) => (
-                    <PlayerCard key={p.id} p={p} selected={tray.includes(p.id)} onToggle={() => toggleTray(p.id)} extra={current?.question.rise != null ? `+${(riseMap.get(p.id) ?? 0).toFixed(2)} rating` : gapMap ? `+${Math.round(gapMap.get(p.id) ?? 0)} over her team` : undefined} />
+                    <PlayerCard key={p.id} p={p} selected={tray.includes(p.id)} onToggle={() => toggleTray(p.id)} extra={current?.question.rise != null ? `+${(riseMap.get(p.id) ?? 0).toFixed(2)} rating` : current?.question.bargain && p.row.bargain ? `${fmtMoney(shownValue(p.row).value)} ${shownValue(p.row).source} · performs like ${fmtMoney(p.row.perfValue)}` : gapMap ? `+${Math.round(gapMap.get(p.id) ?? 0)} over her team` : undefined} />
                   ))}
                 </div>
               ) : mode === "table" ? (
@@ -458,7 +469,7 @@ function PlayerCard({ p, selected, onToggle, extra }: { p: LabPlayer; selected: 
             {p.name}
           </Link>
           <button type="button" onClick={onToggle} className="shrink-0 text-right" title={selected ? "Remove from compare" : "Add to compare"}>
-            <div className="chrome-text font-num text-[34px] font-black leading-none whitespace-nowrap">{p.ovrText}</div>
+            <div className={`chrome-text font-num font-black leading-none whitespace-nowrap ${p.ovrText.includes("/") ? "text-[17px]" : "text-[34px]"}`}>{p.ovrText}</div>
             <div className={`${mono} text-[10.5px] text-[var(--text-muted)]`}>Ovr</div>
           </button>
         </div>
@@ -469,7 +480,7 @@ function PlayerCard({ p, selected, onToggle, extra }: { p: LabPlayer; selected: 
           <EscudoEquipo teamId={p.teamId} badgeUrl={p.badgeUrl} name={p.teamName} size={14} />
         </div>
         <div className={`${mono} mt-1 truncate text-[11.5px] text-[var(--text-muted)]`}>{p.teamName}</div>
-        {extra && <div className="mt-1 font-mono text-[11.5px] text-[var(--s-80)]">{extra}</div>}
+        {extra && <div className={`mt-1 font-mono text-[11.5px] ${extra.startsWith("€") ? "text-[var(--text)]" : "text-[var(--s-80)]"}`}>{extra}</div>}
       </div>
     </div>
   );

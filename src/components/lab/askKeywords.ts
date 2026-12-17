@@ -22,6 +22,9 @@ export interface Keyword {
   apply: (q: Draft) => void;
 }
 
+/** Market keywords about the contract: one at a time. "cheap" and "bargain" are about the value and go with any. */
+export const isContractKeyword = (k: Keyword) => k.slot === "market" && k.id !== "cheap" && k.id !== "bargain";
+
 /** Filters a question collects before it becomes a Question. */
 export interface Draft {
   positions: string[];
@@ -42,6 +45,7 @@ export interface Draft {
   freeNextWindow?: boolean;
   contractMonths?: number;
   maxValue?: number;
+  bargain?: boolean;
   minMinutes?: number;
 }
 
@@ -106,7 +110,8 @@ export const KEYWORDS: Keyword[] = [
   { id: "free_agent", slot: "market", label: "free agent", value: "Free agent", meaning: "Contract ends this season (or has already ended)", synonyms: ["free agents", "agente libre", "agentes libres", "libres", "libre"], listed: true, apply: (q) => void (q.freeAgent = true) },
   { id: "free_next_window", slot: "market", label: "free next window", value: "Free next window", meaning: "Contract ends before the next transfer window of her league", synonyms: ["free in the next window", "libre el proximo mercado", "libre en el proximo mercado"], listed: true, apply: (q) => void (q.freeNextWindow = true) },
   { id: "contract_ending", slot: "market", label: "contract ending", value: "≤ 12 m", meaning: "Contract ends within 12 months", synonyms: ["contract ends", "expiring contract", "expiring", "fin de contrato", "acaba contrato", "contrato acaba", "termina contrato"], listed: true, apply: (q) => void (q.contractMonths = 12) },
-  { id: "cheap", slot: "market", label: "cheap", value: "< €100k", meaning: "Market value under €100k", synonyms: ["bargain", "bargains", "low cost", "baratas", "barata", "economicas", "economica"], listed: true, apply: (q) => void (q.maxValue = 100_000) },
+  { id: "cheap", slot: "market", label: "cheap", value: "< €100k", meaning: "Market value under €100k", synonyms: ["low cost", "baratas", "barata", "economicas", "economica"], listed: true, apply: (q) => void (q.maxValue = 100_000) },
+  { id: "bargain", slot: "market", label: "bargain", value: "Bargain", meaning: "Performs like players worth much more than her market value", synonyms: ["bargains", "underpriced", "undervalued", "ganga", "gangas", "chollo", "chollos", "infravaloradas", "infravalorada"], listed: true, apply: (q) => void (q.bargain = true) },
 ];
 
 export const KEYWORD_GROUPS: { id: string; label: string; slots: Slot[] }[] = [
@@ -257,11 +262,11 @@ export function effective(matches: Match[]): Match[] {
   // "free agent" / "free next window" / "contract ending" all describe the contract: keep the last one; cheap adds
   let lastContract = -1;
   matches.forEach((m, i) => {
-    if (m.kw.slot === "market" && m.kw.id !== "cheap") lastContract = i;
+    if (isContractKeyword(m.kw)) lastContract = i;
   });
   return matches.filter((m, i) => {
     if (SINGLE_SLOTS.has(m.kw.slot)) return lastOfSlot.get(m.kw.slot) === i;
-    if (m.kw.slot === "market" && m.kw.id !== "cheap") return i === lastContract;
+    if (isContractKeyword(m.kw)) return i === lastContract;
     return true;
   });
 }
@@ -293,6 +298,7 @@ export function draftToQuestion(d: Draft, text: string): Question {
   if (d.freeNextWindow) q.freeNextWindow = true;
   if (d.contractMonths != null) q.contractMonths = d.contractMonths;
   if (d.maxValue != null) q.maxValue = d.maxValue;
+  if (d.bargain) q.bargain = true;
   return q;
 }
 
@@ -328,6 +334,7 @@ export function summary(d: Draft): string {
   if (d.freeAgent) parts.push("whose contract ends this season");
   if (d.freeNextWindow) parts.push("free before the next transfer window");
   if (d.contractMonths != null) parts.push(`with a contract ending within ${d.contractMonths} months`);
+  if (d.bargain) parts.push("who are bargains");
   if (d.maxValue != null) parts.push(`valued under €${Math.round(d.maxValue / 1000)}k`);
   if (d.minMinutes != null) parts.push(`with ${d.minMinutes}+ minutes`);
   return `${[s, ...parts].join(", ")}.`;
@@ -484,6 +491,7 @@ export function passesAsked(q: Question, p: LabPlayer): boolean {
     const m = monthsTo(p.contractUntil);
     if (m == null || m < 0 || m > q.contractMonths) return false;
   }
+  if (q.bargain && !p.row.bargain) return false;
   if (q.maxValue != null && !(p.marketValue != null && p.marketValue > 0 && p.marketValue < q.maxValue)) return false;
   return true;
 }

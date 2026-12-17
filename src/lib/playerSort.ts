@@ -1,5 +1,6 @@
 import type { PlayerListItem, PlayerListSortKey } from "@/components/players/PlayerListRow";
 import { fewMinutesLast } from "@/lib/sampleSize";
+import { shownValue } from "@/lib/valueDisplay";
 
 const time = (v?: string | null) => {
   const t = v ? Date.parse(v) : NaN;
@@ -9,7 +10,7 @@ const VALUE: Record<PlayerListSortKey, (p: PlayerListItem) => number | null | un
   age: (p) => (time(p.birthDate) == null ? null : -time(p.birthDate)!),
   nota_global: (p) => p.notaGlobal,
   nota_world: (p) => p.notaWorld,
-  market_value: (p) => p.marketValue,
+  market_value: (p) => shownValue(p).value,
   contract: (p) => time(p.contractUntil),
   recent_matches: (p) => p.recentMatches,
   recent_minutes: (p) => p.recentMinutes,

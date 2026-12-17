@@ -38,9 +38,9 @@ export async function GET(req: NextRequest) {
   const r = await own(db, orgOf(req));
   if (r.error) return NextResponse.json({ shortcuts: defaults, builtin: true, pendingMigration: isMissingTable(r.error) });
   if (!r.rows!.length) return NextResponse.json({ shortcuts: defaults, builtin: true });
-  // Built-in shortcuts added after the organisation copied the defaults (RATING_SPEC "Overperformers") join once
+  // Built-in shortcuts added after the organisation copied the defaults ("Overperformers", "Bargains") join once
   const have = new Set(r.rows!.map((x: any) => x.question_json?.builtin).filter(Boolean));
-  const missing = DEFAULT_SHORTCUTS.filter((s) => s.id === "overperformers" && !have.has(s.id));
+  const missing = DEFAULT_SHORTCUTS.filter((s) => ["overperformers", "bargains"].includes(s.id) && !have.has(s.id));
   if (missing.length) {
     const { data: added } = await db
       .from("insight_shortcuts")

@@ -1,4 +1,4 @@
-import { ratingRow, type RatingRowLike } from "./internationalCompetitions";
+import { ratingRow, type RatingRowLike } from "./internationalCompetitions.ts";
 /**
  * "Current season" of a player across every competition she plays (domestic league, cups, international club
  * cups, national teams), whatever each one calls it ("2026", "2026/2027").

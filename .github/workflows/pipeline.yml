@@ -290,6 +290,12 @@ jobs:
         continue-on-error: true
         run: node --no-warnings scripts/recompute_scores.mjs
 
+      # Valor estimado y valor por rendimiento (SPEC_AGENCIES_VALUE §2): dependen de las notas y de Soccerdonna
+      - name: Valor de mercado estimado
+        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' }}
+        continue-on-error: true
+        run: node --no-warnings scripts/recompute_values.mjs
+
       # El listado de jugadoras de la web se guarda ya calculado (Supabase Storage, src/lib/playersSnapshot.ts):
       # con datos nuevos deja de valer. Si están los secretos APP_URL y PLAYERS_WARM_SECRET, además se
       # recalcula ya, para que la primera visita no espere ~15 s.

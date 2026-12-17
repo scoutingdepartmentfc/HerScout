@@ -15,7 +15,7 @@ const BUCKET = "app-cache";
 // "Refrescar listado" step of .github/workflows/pipeline.yml: change the three together.
 const DIR = "players-v39";
 // Bump when the rows change shape: copies saved by older code are ignored (the marker keeps its path)
-const SHAPE = "s2"; // s2: lowSample by minutes per team match, fewMinutes
+const SHAPE = "s3"; // s2: lowSample by minutes per team match, fewMinutes · s3: estimated values and Bargain
 const MARKER = `${DIR}/_invalidated.json`;
 export const SNAPSHOT_MAX_AGE_MS = 26 * 60 * 60 * 1000;
 

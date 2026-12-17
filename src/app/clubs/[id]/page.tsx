@@ -28,6 +28,7 @@ import {
   playerListColumnCount,
   type PlayerListSortKey,
 } from "@/components/players/PlayerListRow";
+import { shownValue } from "@/lib/valueDisplay";
 
 type TabKey = "squad" | "matches" | "recommended";
 type RecSortKey = "player" | "age" | "ovr" | "value" | "contract";
@@ -182,7 +183,7 @@ export default function ClubDetailPage() {
         case "nota_world":
           return ((a.notaWorld ?? -1) - (b.notaWorld ?? -1)) * dir;
         case "market_value":
-          return ((a.marketValue ?? -1) - (b.marketValue ?? -1)) * dir;
+          return ((shownValue(a).value ?? -1) - (shownValue(b).value ?? -1)) * dir;
         case "contract":
           return ((a.monthsLeft ?? 9999) - (b.monthsLeft ?? 9999)) * dir;
         case "recent_matches":

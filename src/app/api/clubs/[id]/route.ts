@@ -1,4 +1,5 @@
 import { knownPosition } from "@/lib/mainPosition";
+import { loadPlayerValues, valueFieldsOf } from "@/lib/marketValueServer";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
@@ -125,7 +126,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
     const { data: squadRaw } = await db
       .from("players")
-      .select("id, name, match_name, country, birth_date, photo_url, fotmob_photo_url, primary_position, market_value, contract_expires")
+      .select("id, name, match_name, country, birth_date, photo_url, fotmob_photo_url, primary_position, market_value, market_value_updated_at, manual_overrides, contract_expires")
       .or(orParts.join(","));
 
     const squadIds = (squadRaw || []).map((p: any) => p.id);
@@ -188,7 +189,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
           .filter((r) => Number(r.nota_global) > 0)
           .sort((a, b) => String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")))
       );
-    const teamMatches = await fetchTeamMatches(db, squadIds.map(scoreRowOf));
+    const [teamMatches, values] = await Promise.all([fetchTeamMatches(db, squadIds.map(scoreRowOf)), loadPlayerValues()]);
 
     const squad = (squadRaw || []).map((p: any) => {
       const rows = (statsByPlayer.get(p.id) || []).sort((a, b) =>
@@ -231,7 +232,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         positionalProfile: posRow?.radar_data?.perfil || null,
         positionGroup: getPositionGroup(bestPos),
         ovr,
-        marketValue: p.market_value != null ? Number(p.market_value) : null,
+        ...valueFieldsOf(values, p),
         contractUntil: p.contract_expires || null,
         monthsLeft: contractInfo.monthsLeft,
         matchesPlayed: mp || null,

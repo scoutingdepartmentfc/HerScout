@@ -28,6 +28,7 @@ import { useScoreMode } from "@/context/ScoreModeContext";
 import { scoreTooltip } from "@/lib/worldScoring";
 import { LOW_SAMPLE_LABEL } from "@/lib/sampleSize";
 import { RepresentationLine } from "@/components/agencies/RepresentationLine";
+import { ValueLine } from "@/components/value/ValueLine";
 
 interface PlayerHeaderBlockProps {
   player: any;
@@ -142,9 +143,6 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   const dobFmt = player.birthDate ? new Date(player.birthDate).toLocaleDateString("en-GB") : null;
   const contractFmt = player.contractUntil ? new Date(player.contractUntil).toLocaleDateString("en-GB") : "—";
   const contractInfo = getContractStatus(player.contractUntil);
-
-  const fmtValue = (v: number | null | undefined) =>
-    v ? (v >= 1_000_000 ? `€${(v / 1_000_000).toFixed(2)}m` : `€${Math.round(v / 1000)}k`) : "—";
 
   const flagUrl = getFlagUrl(player.country, 80);
   const secondNat = (player.citizenship || []).find(
@@ -280,12 +278,6 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
                 </span>
               )}
             </span>
-            {player.marketValue ? (
-              <>
-                <span className="text-[var(--text-dim)]">·</span>
-                <span>{fmtValue(player.marketValue)}</span>
-              </>
-            ) : null}
             {player.height ? (
               <>
                 <span className="text-[var(--text-dim)]">·</span>
@@ -299,7 +291,12 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
               </>
             ) : null}
           </div>
-          {player.id && <RepresentationLine playerId={player.id} />}
+          {player.id && (
+            <div className="flex flex-wrap items-center gap-x-4">
+              <RepresentationLine playerId={player.id} />
+              <ValueLine playerId={player.id} marketValue={player.marketValue} />
+            </div>
+          )}
         </div>
       </div>
 

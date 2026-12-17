@@ -28,6 +28,7 @@ import {
   replaceMatch,
   summary,
   toDraft,
+  isContractKeyword,
 } from "./askKeywords";
 
 type GroupBy = "none" | "league" | "country" | "club";
@@ -217,8 +218,8 @@ export function AskQuestion({
     const ms = slotMatches(slot);
     const same = matches.filter((m) => m.kw.id === kw.id);
     if (same.length && !SINGLE_SLOTS.has(slot)) return setTextAndCaret(removeMatches(text, same));
-    const contractKw = slot === "market" && kw.id !== "cheap";
-    const replaceable = SINGLE_SLOTS.has(slot) ? ms[0] : contractKw ? ms.find((m) => m.kw.id !== "cheap") : undefined;
+    const contractKw = isContractKeyword(kw);
+    const replaceable = SINGLE_SLOTS.has(slot) ? ms[0] : contractKw ? ms.find((m) => isContractKeyword(m.kw)) : undefined;
     if (replaceable) return setTextAndCaret(replaceMatch(text, replaceable, kw));
     setTextAndCaret(addKeyword(text, kw));
   };

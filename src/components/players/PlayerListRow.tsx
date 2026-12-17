@@ -13,9 +13,11 @@ import { getPositionBadge } from "@/lib/positions";
 import { guessLeagueCountry } from "@/lib/leagueCountry";
 import { FEW_MINUTES_LABEL, LOW_SAMPLE_LABEL } from "@/lib/sampleSize";
 import type { ScoreMode } from "@/context/ScoreModeContext";
+import type { ValueFields } from "@/lib/valueDisplay";
+import { VALUE_LEGEND, ValueCell } from "@/components/value/ValueTags";
 
 /** Fields the shared row reads. */
-export interface PlayerListItem {
+export interface PlayerListItem extends ValueFields {
   id: string;
   name: string;
   matchName?: string;
@@ -36,7 +38,6 @@ export interface PlayerListItem {
   leagueCoef?: number | null;
   lowSample?: boolean;
   fewMinutes?: boolean;
-  marketValue?: number | null;
   contractUntil?: string | null;
   recentSeason?: string | null;
   recentMatches?: number | null;
@@ -59,11 +60,6 @@ export type PlayerListSortKey =
 
 /** Number of columns, for group rows and empty states (colSpan). */
 export const playerListColumnCount = (scoreMode: ScoreMode) => (scoreMode === "both" ? 13 : 12);
-
-export function fmtMarketValue(v?: number | null) {
-  if (!v) return "—";
-  return v >= 1_000_000 ? `€${(v / 1_000_000).toFixed(2)}m` : `€${Math.round(v / 1000)}k`;
-}
 
 export const ageFromBirthDate = (birthDate?: string | null): number | null =>
   birthDate ? Math.floor((Date.now() - new Date(birthDate).getTime()) / (365.25 * 24 * 3600 * 1000)) : null;
@@ -162,7 +158,7 @@ export function PlayerListHeader({
           {scoreMode === "both" ? (k === "nota_world" ? "WLD" : "LGE") : `OVR · ${k === "nota_world" ? "World" : "League"}`} {arrow(k)}
         </TableHead>
       ))}
-      {sortable("market_value", "Value", "Sort by Market value")}
+      {sortable("market_value", "Value", `Sort by Market value · ${VALUE_LEGEND}`)}
       {sortable("contract", "Contract", "Sort by Contract expiry (days left)")}
       {sortable("recent_matches", "MP", "Matches played in the most recent season")}
       {sortable("recent_minutes", "Min", "Minutes played in the most recent season")}
@@ -344,7 +340,9 @@ export function PlayerListRow<P extends PlayerListItem>({
           </TableCell>
         );
       })}
-      <TableCell className="text-center font-mono text-[13px] text-[var(--text)] whitespace-nowrap">{fmtMarketValue(player.marketValue)}</TableCell>
+      <TableCell className="text-right font-mono text-[13px] text-[var(--text)] whitespace-nowrap">
+        <ValueCell p={player} name={player.matchName || player.name} />
+      </TableCell>
       <TableCell className="text-center whitespace-nowrap">
         <ContractCell until={player.contractUntil} />
       </TableCell>

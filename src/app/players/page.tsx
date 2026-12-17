@@ -24,7 +24,9 @@ import { FilterPill, RangePopover, rangeLabel } from "@/components/players/Filte
 import Link from "next/link";
 import { useAgencies } from "@/lib/agencies/useAgencies";
 import { AgencyFilterPopover } from "@/components/agencies/AgencyFilterPopover";
-import { FilterModal, FilterTick } from "@/components/players/FilterModal";
+import { FilterTick } from "@/components/players/FilterModal";
+import { LeagueFilterModal, type LeagueOption } from "@/components/players/LeagueFilterModal";
+import { ClubFilterModal, type ClubOption } from "@/components/players/ClubFilterModal";
 import { ValuePopover, valueLabel } from "@/components/players/ValuePopover";
 import { VALUE_LEGEND } from "@/components/value/ValueTags";
 import { shownValue, type ValueFields } from "@/lib/valueDisplay";
@@ -122,257 +124,6 @@ interface PlayerRow extends ValueFields {
   last5Ratings?: number[];
 }
 
-function MultiSelectDropdown<T extends { id: string; name: string; badgeUrl?: string | null; country?: string | null; teamId?: string | null }>({
-  label,
-  options,
-  selectedIds,
-  onChange,
-  placeholder = "Select...",
-  renderIcon,
-}: {
-  label: string;
-  options: T[];
-  selectedIds: string[];
-  onChange: (ids: string[]) => void;
-  placeholder?: string;
-  renderIcon?: (item: T) => React.ReactNode;
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const dropdownRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const filteredOptions = React.useMemo(() => {
-    if (!search.trim()) return options;
-    const s = search.toLowerCase();
-    return options.filter(
-      (o) =>
-        o.name.toLowerCase().includes(s) ||
-        (o.country && o.country.toLowerCase().includes(s))
-    );
-  }, [options, search]);
-
-  // Si las opciones tienen país definido (como las ligas), agruparlas ordenadas por país
-  const groupedByCountry = React.useMemo(() => {
-    const hasAnyCountry = options.some((o) => !!o.country);
-    if (!hasAnyCountry) return null;
-
-    const groups: { country: string; items: T[] }[] = [];
-    const map = new Map<string, T[]>();
-
-    for (const opt of filteredOptions) {
-      const c = opt.country || "Other Competitions";
-      if (!map.has(c)) {
-        const list: T[] = [];
-        map.set(c, list);
-        groups.push({ country: c, items: list });
-      }
-      map.get(c)!.push(opt);
-    }
-    return groups;
-  }, [options, filteredOptions]);
-
-  const toggleOption = (id: string) => {
-    if (selectedIds.includes(id)) {
-      onChange(selectedIds.filter((item) => item !== id));
-    } else {
-      onChange([...selectedIds, id]);
-    }
-  };
-
-  const toggleCountryGroup = (items: T[]) => {
-    const ids = items.map((x) => x.id);
-    const allSelected = ids.every((id) => selectedIds.includes(id));
-    if (allSelected) {
-      onChange(selectedIds.filter((id) => !ids.includes(id)));
-    } else {
-      const next = new Set([...selectedIds, ...ids]);
-      onChange(Array.from(next));
-    }
-  };
-
-  const clearAll = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onChange([]);
-  };
-
-  return (
-    <div className="relative" ref={dropdownRef}>
-      <label className="text-[10px] font-semibold text-slate-300 uppercase tracking-wider block mb-1">
-        {label}
-      </label>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full h-9 px-3 rounded-lg border border-white/10 bg-navy-950/90 text-xs flex items-center justify-between gap-2 hover:border-emerald-500/50 hover:bg-navy-900 transition-all text-left shadow-sm"
-      >
-        <div className="flex items-center gap-1.5 truncate">
-          {selectedIds.length === 0 ? (
-            <span className="text-muted-foreground">{placeholder}</span>
-          ) : (
-            <span className="font-semibold text-emerald-400">
-              {selectedIds.length === 1 ? (options.find((o) => o.id === selectedIds[0])?.name ?? parseLeagueId(selectedIds[0]).name) : `${selectedIds.length} selected`}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {selectedIds.length > 0 && (
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={clearAll}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") clearAll(e as any);
-              }}
-              className="p-1 rounded-full hover:bg-white/20 text-muted-foreground hover:text-white transition-colors"
-              title="Clear filter"
-            >
-              <X className="w-3 h-3" />
-            </span>
-          )}
-          <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
-        </div>
-      </button>
-
-      {isOpen && (
-        <div className="absolute left-0 top-full mt-1.5 w-72 rounded-xl border border-white/15 bg-[#0a1224]/95 backdrop-blur-xl shadow-2xl z-50 flex flex-col overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150">
-          <div className="p-2.5 border-b border-white/10 bg-navy-950/60">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2.5 pointer-events-none" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search..."
-                className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-navy-900/90 text-xs text-white border border-white/10 focus:outline-none focus:border-emerald-500 placeholder:text-muted-foreground/60 transition-colors"
-                autoFocus
-              />
-            </div>
-          </div>
-          <div className="max-h-72 overflow-y-auto p-1.5 space-y-1">
-            {filteredOptions.length === 0 ? (
-              <div className="py-5 text-center text-xs text-muted-foreground">
-                No results found
-              </div>
-            ) : groupedByCountry ? (
-              groupedByCountry.map((grp) => {
-                const groupIds = grp.items.map((x) => x.id);
-                const countSelected = groupIds.filter((id) => selectedIds.includes(id)).length;
-                const isAllSelected = countSelected === groupIds.length;
-                const isPartiallySelected = countSelected > 0 && !isAllSelected;
-
-                return (
-                  <div key={grp.country} className="rounded-lg bg-white/[0.02] border border-white/5 overflow-hidden">
-                    {/* Cabecera del país con bandera y selección rápida */}
-                    <div className="flex items-center justify-between px-2.5 py-1.5 bg-white/[0.04] border-b border-white/5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {grp.country === "International" ? (
-                          <span className="text-[11px] leading-none">🌍</span>
-                        ) : (
-                          grp.country !== "Other Competitions" && <Bandera country={grp.country} size="xs" />
-                        )}
-                        <span className="text-[11px] font-bold text-slate-200 tracking-wide uppercase truncate">
-                          {grp.country}
-                        </span>
-                        <span className="text-[10px] text-slate-500 tabular-nums">({grp.items.length})</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleCountryGroup(grp.items)}
-                        className="text-[10px] font-semibold text-emerald-400 hover:text-emerald-300 transition-colors px-1"
-                        title={isAllSelected ? "Deselect country" : "Select all in country"}
-                      >
-                        {isAllSelected ? "Deselect" : isPartiallySelected ? `${countSelected}/${groupIds.length}` : "All"}
-                      </button>
-                    </div>
-
-                    {/* Ligas de este país (ordenadas por importancia) */}
-                    <div className="p-1 space-y-0.5">
-                      {grp.items.map((opt) => {
-                        const isSelected = selectedIds.includes(opt.id);
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => toggleOption(opt.id)}
-                            className={`w-full py-1.5 px-2 rounded-md flex items-center justify-between text-left text-xs transition-colors ${isSelected
-                              ? "bg-emerald-500/15 text-emerald-300 font-semibold border border-emerald-500/30"
-                              : "text-slate-300 hover:bg-white/5 border border-transparent"
-                              }`}
-                          >
-                            <span className="truncate pr-2">{opt.name}</span>
-                            <div
-                              className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${isSelected
-                                ? "bg-emerald-500 border-emerald-400 text-gray-950 font-black"
-                                : "border-white/20 bg-navy-950"
-                                }`}
-                            >
-                              {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              filteredOptions.map((opt) => {
-                const isSelected = selectedIds.includes(opt.id);
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => toggleOption(opt.id)}
-                    className={`w-full py-2 px-2.5 rounded-lg flex items-center justify-between text-left text-xs transition-colors ${isSelected
-                      ? "bg-emerald-500/15 text-emerald-300 font-semibold border border-emerald-500/30"
-                      : "text-slate-300 hover:bg-white/5 border border-transparent"
-                      }`}
-                  >
-                    <div className="flex items-center gap-2.5 truncate pr-2">
-                      {renderIcon && renderIcon(opt)}
-                      <span className="truncate">{opt.name}</span>
-                    </div>
-                    <div
-                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${isSelected
-                        ? "bg-emerald-500 border-emerald-400 text-gray-950 font-black"
-                        : "border-white/20 bg-navy-950"
-                        }`}
-                    >
-                      {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-          {selectedIds.length > 0 && (
-            <div className="p-2 border-t border-white/10 bg-navy-950/90 flex justify-between items-center text-[11px] px-3">
-              <span className="text-muted-foreground">{selectedIds.length} selected</span>
-              <button
-                type="button"
-                onClick={() => onChange([])}
-                className="text-emerald-400 hover:text-emerald-300 font-semibold transition-colors"
-              >
-                Deselect all
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // Players list cache shared with Watchlists and The Lab (memory + IndexedDB): see lib/playersList
 type PlayersResponse = PlayersResponseOf<PlayerRow>;
 
@@ -398,9 +149,7 @@ function PlayersDirectoryContent() {
   const [selectedPositions, setSelectedPositions] = useState<string[]>([]);
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [teamsModalOpen, setTeamsModalOpen] = useState(false);
-  const [teamModalSearch, setTeamModalSearch] = useState("");
   const [leaguesModalOpen, setLeaguesModalOpen] = useState(false);
-  const [leagueModalSearch, setLeagueModalSearch] = useState("");
   const [selectedLeagues, setSelectedLeagues] = useState<string[]>([]);
   // v3.9 §2: Level (replaces Division / Tier), Nationality, Contract, and the "+ Filter" extras
   const [selectedLevels, setSelectedLevels] = useState<string[]>([]);
@@ -449,7 +198,7 @@ function PlayersDirectoryContent() {
   const loadMoreRef = React.useRef<HTMLDivElement>(null);
   const [evaluatedPeriod, setEvaluatedPeriod] = useState<string>("TREND (LAST 3M)");
   const [availableTeams, setAvailableTeams] = useState<{ id: string; name: string; teamId?: string | null; badgeUrl?: string | null }[]>([]);
-  const [availableLeagues, setAvailableLeagues] = useState<{ id: string; name: string; logoUrl?: string | null; country?: string | null; level?: string | null; source?: "OP" | "WY" | null }[]>([]);
+  const [availableLeagues, setAvailableLeagues] = useState<LeagueOption[]>([]);
   const [availableSeasons, setAvailableSeasons] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 const EDITABLE_POSITIONS = [
@@ -807,73 +556,46 @@ const EDITABLE_POSITIONS = [
     return sorted;
   }, [allPlayers, deferredSearch, selectedPositions, selectedTeams, selectedLeagues, selectedLevels, selectedNationalities, contractFilter, selectedAgencies, selectedAgents, repByPlayer, footFilter, heightRange, assistsRange, minAge, maxAge, minRatingFilter, minScope, minValue, maxValue, includeEst, bargainsOnly, minMinutes, maxMinutes, minGoals, maxGoals, sortBy, sortOrder]);
 
-  // Dynamically adapt available teams based on selected leagues, and available leagues based on selected teams
-  const filteredAvailableTeams = useMemo(() => {
-    const byName = new Map<string, { id: string; name: string; teamId?: string; badgeUrl?: string | null }>();
-    allPlayers.forEach((p) => {
-      if (!p.teamName || p.teamName === "Without club") return;
-      if (selectedLeagues.length > 0 && !selectedLeagues.some((id) => leagueMatches(id, p.leagueName, p.leagueCountry))) return;
-      if (!byName.has(p.teamName)) {
-        byName.set(p.teamName, {
-          id: p.teamName,
-          name: p.teamName,
-          teamId: p.teamId,
-          badgeUrl: p.badgeUrl,
-        });
-      }
+  // Clubs of the Club filter, each with the league most of its players are in
+  const clubOptions = useMemo<ClubOption[]>(() => {
+    const clubs = new Map<string, { row: PlayerRow; leagues: Map<string, { n: number; row: PlayerRow }> }>();
+    for (const p of allPlayers) {
+      if (!p.teamName || p.teamName === "Without club") continue;
+      const c = clubs.get(p.teamName) || clubs.set(p.teamName, { row: p, leagues: new Map() }).get(p.teamName)!;
+      if (!c.row.badgeUrl && p.badgeUrl) c.row = p;
+      if (!p.leagueName) continue;
+      const k = leagueId(p.leagueName, p.leagueCountry);
+      const l = c.leagues.get(k) || c.leagues.set(k, { n: 0, row: p }).get(k)!;
+      l.n++;
+    }
+    return Array.from(clubs.entries()).map(([name, { row, leagues }]) => {
+      const main = Array.from(leagues.values()).sort((a, b) => b.n - a.n)[0]?.row;
+      return {
+        id: name,
+        name,
+        teamId: row.teamId,
+        badgeUrl: row.badgeUrl,
+        leagueName: main?.leagueName || null,
+        leagueLevel: main?.leagueLevel || null,
+        inLeagues: selectedLeagues.some((id) => Array.from(leagues.values()).some((l) => leagueMatches(id, l.row.leagueName, l.row.leagueCountry))),
+      };
     });
-    return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [selectedLeagues, allPlayers]);
 
-  const filteredAvailableLeagues = useMemo(() => {
-    if (selectedTeams.length === 0) return availableLeagues;
-    const teamsNorm = selectedTeams.map((t) => t.toLowerCase());
-
-    // Find the primary league belonging to the selected teams
-    const leaguesOfSelectedTeams = new Set<string>();
-
-    // Map each team in availableTeams to its league
-    const teamToLeague = new Map<string, string>();
-    availableTeams.forEach((t) => {
-      if ((t as any).leagueName) {
-        teamToLeague.set(t.name.toLowerCase(), (t as any).leagueName);
-      }
-    });
-
-    // Check player distribution for teams without explicit leagueName
-    const teamLeagueCounts = new Map<string, Map<string, number>>();
-    allPlayers.forEach((p) => {
-      if (!p.teamName || !p.leagueName) return;
-      const tKey = p.teamName.toLowerCase();
-      let m = teamLeagueCounts.get(tKey);
-      if (!m) {
-        m = new Map<string, number>();
-        teamLeagueCounts.set(tKey, m);
-      }
-      const lKey = leagueId(p.leagueName, p.leagueCountry);
-      m.set(lKey, (m.get(lKey) || 0) + 1);
-    });
-
-    teamsNorm.forEach((tKey) => {
-      let l = teamToLeague.get(tKey);
-      if (!l) {
-        const m = teamLeagueCounts.get(tKey);
-        if (m && m.size > 0) {
-          let maxCount = -1;
-          m.forEach((count, league) => {
-            if (count > maxCount) {
-              maxCount = count;
-              l = league;
-            }
-          });
-        }
-      }
-      if (l) leaguesOfSelectedTeams.add(l);
-    });
-
-    const keys = Array.from(leaguesOfSelectedTeams);
-    return availableLeagues.filter((l) => keys.some((k) => leagueMatches(k, l.name, l.country)));
-  }, [availableLeagues, selectedTeams, availableTeams, allPlayers]);
+  // Players per league (its tooltip) and in the chosen ones (footer of the League filter)
+  const leagueCounts = useMemo(() => {
+    const raw = new Map<string, number>();
+    const add = (k: string) => raw.set(k, (raw.get(k) || 0) + 1);
+    for (const p of allPlayers) {
+      if (p.leagueName) add(leagueId(p.leagueName, p.leagueCountry));
+      p.competitions?.forEach(add);
+    }
+    return raw;
+  }, [allPlayers]);
+  const inSelectedLeagues = useMemo(
+    () => (selectedLeagues.length ? allPlayers.filter((p) => playerInLeagues(selectedLeagues, p.leagueName, p.leagueCountry, p.competitions)).length : allPlayers.length),
+    [allPlayers, selectedLeagues]
+  );
 
   // Progressive rendering: reset window on filter change, grow on scroll
   useEffect(() => {
@@ -1127,17 +849,17 @@ const EDITABLE_POSITIONS = [
               selectedLeagues.length === 0
                 ? "All"
                 : selectedLeagues.length === 1
-                  ? filteredAvailableLeagues.find((l) => l.id === selectedLeagues[0])?.name || selectedLeagues[0]
+                  ? availableLeagues.find((l) => l.id === selectedLeagues[0])?.name || parseLeagueId(selectedLeagues[0]).name
                   : `${selectedLeagues.length} leagues`
             }
             active={selectedLeagues.length > 0}
-            onClick={() => { setLeagueModalSearch(""); setLeaguesModalOpen(true); }}
+            onClick={() => setLeaguesModalOpen(true)}
           />
           <FilterPill
             label="Club"
             value={selectedTeams.length === 0 ? "Any" : selectedTeams.length === 1 ? selectedTeams[0] : `${selectedTeams.length} clubs`}
             active={selectedTeams.length > 0}
-            onClick={() => { setTeamModalSearch(""); setTeamsModalOpen(true); }}
+            onClick={() => setTeamsModalOpen(true)}
           />
           <FilterPill
             label="Nationality"
@@ -1314,7 +1036,7 @@ const EDITABLE_POSITIONS = [
                   return (
                     <span
                       key={teamName}
-                      className="inline-flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-full bg-navy-900 border border-white/15 text-white text-xs shadow-sm hover:border-rose-500/40 transition-colors"
+                      className="inline-flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-full border border-[var(--rule-strong)] bg-[var(--ink)] text-[var(--text)] text-xs hover:border-[#5A5A57] transition-colors"
                     >
                       <EscudoEquipo
                         teamId={teamInfo?.teamId}
@@ -1327,7 +1049,7 @@ const EDITABLE_POSITIONS = [
                       <button
                         type="button"
                         onClick={() => setSelectedTeams(selectedTeams.filter((t) => t.toLowerCase() !== teamName.toLowerCase()))}
-                        className="text-slate-400 hover:text-white rounded-full p-0.5 hover:bg-white/10 transition-colors"
+                        className="text-[var(--text-muted)] hover:text-[var(--text)] rounded-full p-0.5 hover:bg-white/10 transition-colors"
                         title={`Remove ${teamName}`}
                       >
                         <X className="w-3 h-3" />
@@ -1344,7 +1066,7 @@ const EDITABLE_POSITIONS = [
                   return (
                     <span
                       key={leagueKey}
-                      className="inline-flex items-center gap-1.5 pl-2 pr-2 py-1 rounded-full bg-navy-900 border border-white/15 text-white text-xs shadow-sm hover:border-rose-500/40 transition-colors"
+                      className="inline-flex items-center gap-1.5 pl-2 pr-2 py-1 rounded-full border border-[var(--rule-strong)] bg-[var(--ink)] text-[var(--text)] text-xs hover:border-[#5A5A57] transition-colors"
                     >
                       {country ? (
                         <Bandera country={country} size="xs" className="shrink-0" />
@@ -1355,7 +1077,7 @@ const EDITABLE_POSITIONS = [
                       <button
                         type="button"
                         onClick={() => setSelectedLeagues(selectedLeagues.filter((l) => l !== leagueKey))}
-                        className="text-slate-400 hover:text-white rounded-full p-0.5 hover:bg-white/10 transition-colors"
+                        className="text-[var(--text-muted)] hover:text-[var(--text)] rounded-full p-0.5 hover:bg-white/10 transition-colors"
                         title={`Remove ${leagueName}`}
                       >
                         <X className="w-3 h-3" />
@@ -1370,7 +1092,7 @@ const EDITABLE_POSITIONS = [
                     setSelectedTeams([]);
                     setSelectedLeagues([]);
                   }}
-                  className="text-[11px] text-muted-foreground hover:text-rose-400 ml-1 transition-colors underline"
+                  className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] ml-1 transition-colors underline"
                 >
                   Clear all
                 </button>
@@ -1421,149 +1143,17 @@ const EDITABLE_POSITIONS = [
         </div>
       </div>
       {leaguesModalOpen && (
-        <FilterModal
-          title="Leagues"
-          subtitle={
-            selectedLeagues.length > 0
-              ? `${selectedLeagues.length} selected · ${filteredAvailableLeagues.length} available`
-              : `${filteredAvailableLeagues.length} available`
-          }
-          search={leagueModalSearch}
-          onSearch={setLeagueModalSearch}
-          placeholder="Search league or country…"
-          onClear={selectedLeagues.length > 0 ? () => setSelectedLeagues([]) : undefined}
+        <LeagueFilterModal
+          leagues={availableLeagues}
+          value={selectedLeagues}
+          onChange={setSelectedLeagues}
           onClose={() => setLeaguesModalOpen(false)}
-          maxWidth={640}
-        >
-          {(() => {
-            const q = leagueModalSearch.trim().toLowerCase();
-            const filtered = filteredAvailableLeagues.filter(
-              (l) => !q || l.name.toLowerCase().includes(q) || (l.country || "").toLowerCase().includes(q)
-            );
-            if (filtered.length === 0) return <div className="py-3 text-[12px] text-[var(--text-muted)]">No league matches.</div>;
-            const byCountry = new Map<string, typeof filtered>();
-            for (const l of filtered) {
-              const c = l.country || "Other";
-              if (!byCountry.has(c)) byCountry.set(c, []);
-              byCountry.get(c)!.push(l);
-            }
-            const countries = Array.from(byCountry.keys()).sort((a, b) => a.localeCompare(b));
-            return (
-              <div className="space-y-5">
-                {countries.map((country) => {
-                  // Preservar el orden por nivel/categoría de sortLeaguesByCountryAndTier
-                  const items = byCountry.get(country)!;
-                  const allSelected = items.every((i) => selectedLeagues.includes(i.id));
-                  return (
-                    <div key={country}>
-                      <div className="mb-1 flex items-center justify-between border-b border-[var(--rule-strong)] pb-1.5 font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
-                        <div className="flex items-center gap-2">
-                          {country !== "Other" && <Bandera country={country} size="xs" />}
-                          <span>{country}</span>
-                          <span className="text-[var(--text-dim)]">{items.length}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const ids = items.map((i) => i.id);
-                            setSelectedLeagues((prev) =>
-                              allSelected
-                                ? prev.filter((id) => !ids.includes(id))
-                                : Array.from(new Set([...prev, ...ids]))
-                            );
-                          }}
-                          className="uppercase hover:text-[var(--text)]"
-                        >
-                          {allSelected ? "Clear" : "All"}
-                        </button>
-                      </div>
-                      {items.map((opt) => {
-                        const selected = selectedLeagues.includes(opt.id);
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-pressed={selected}
-                            onClick={() =>
-                              setSelectedLeagues((prev) =>
-                                prev.includes(opt.id) ? prev.filter((id) => id !== opt.id) : [...prev, opt.id]
-                              )
-                            }
-                            className={`flex h-[36px] w-full items-center gap-2.5 px-1 text-left text-[13px] hover:bg-white/[0.04] ${selected ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}
-                          >
-                            <FilterTick on={selected} />
-                            <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-                              {opt.logoUrl ? (
-                                <img src={opt.logoUrl} alt="" className="h-6 w-6 object-contain" loading="lazy" />
-                              ) : opt.country ? (
-                                <Bandera country={opt.country} size="xs" />
-                              ) : null}
-                            </span>
-                            <span className="truncate">{opt.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })()}
-        </FilterModal>
+          countOf={leagueCounts}
+          total={inSelectedLeagues}
+        />
       )}
-
       {teamsModalOpen && (
-        <FilterModal
-          title="Clubs"
-          subtitle={
-            selectedTeams.length > 0
-              ? `${selectedTeams.length} selected · ${filteredAvailableTeams.length} available`
-              : `${filteredAvailableTeams.length} available`
-          }
-          search={teamModalSearch}
-          onSearch={setTeamModalSearch}
-          placeholder="Search club…"
-          onClear={selectedTeams.length > 0 ? () => setSelectedTeams([]) : undefined}
-          onClose={() => setTeamsModalOpen(false)}
-          maxWidth={900}
-        >
-          {(() => {
-            const q = teamModalSearch.trim().toLowerCase();
-            const shown = filteredAvailableTeams.filter((t) => !q || t.name.toLowerCase().includes(q));
-            if (shown.length === 0) return <div className="py-3 text-[12px] text-[var(--text-muted)]">No club matches.</div>;
-            return (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
-                {shown.map((opt) => {
-                  const selected = selectedTeams.includes(opt.id);
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() =>
-                        setSelectedTeams((prev) =>
-                          prev.includes(opt.id) ? prev.filter((id) => id !== opt.id) : [...prev, opt.id]
-                        )
-                      }
-                      className={`relative flex flex-col items-center gap-2.5 rounded-[2px] border p-3.5 text-center transition-colors ${
-                        selected
-                          ? "border-[var(--paper)] bg-[var(--hi)] text-[var(--text)]"
-                          : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:border-[#5A5A57] hover:text-[var(--text)]"
-                      }`}
-                    >
-                      <span className="absolute right-2 top-2">
-                        <FilterTick on={selected} />
-                      </span>
-                      {/* Inside the filter the crest selects too, it does not open the club page */}
-                      <EscudoEquipo teamId={opt.teamId} badgeUrl={opt.badgeUrl} name={opt.name} size={44} className="pointer-events-none shrink-0" />
-                      <span className="line-clamp-2 text-[13px] leading-snug">{opt.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })()}
-        </FilterModal>
+        <ClubFilterModal clubs={clubOptions} leagueCount={selectedLeagues.length} value={selectedTeams} onChange={setSelectedTeams} onClose={() => setTeamsModalOpen(false)} />
       )}
 
       {/* Custom Modal: Edit Player Position + Confirmation */}

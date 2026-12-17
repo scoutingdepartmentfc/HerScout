@@ -15,6 +15,55 @@ export const FilterTick = ({ on }: { on: boolean }) => (
   </span>
 );
 
+/** "Selected", "Quick pick"…: label on the left, controls on the right. */
+export const FilterRow = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
+    <span className="w-[84px] shrink-0 font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--text-muted)]">{label}</span>
+    <div className="min-w-0 flex-1">{children}</div>
+  </div>
+);
+
+export const PickButton = ({ on, onClick, title, children }: { on: boolean; onClick: () => void; title?: string; children: React.ReactNode }) => (
+  <button
+    type="button"
+    aria-pressed={on}
+    onClick={onClick}
+    title={title}
+    className={`h-[28px] max-w-[200px] truncate rounded-[2px] border px-2.5 font-mono text-[11px] uppercase ${
+      on ? "border-[var(--paper)] bg-[var(--paper)] font-bold text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:border-[#5A5A57] hover:text-[var(--text)]"
+    }`}
+  >
+    {children}
+  </button>
+);
+
+/** White chip with ✕; `children` = flag or crest. */
+export const FilterChip = ({ label, onRemove, children }: { label: string; onRemove: () => void; children?: React.ReactNode }) => (
+  <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} className="inline-flex h-[28px] max-w-[240px] items-center gap-2 rounded-[2px] bg-[var(--paper)] px-2.5 font-mono text-[11px] uppercase text-[var(--ink)] hover:bg-white">
+    {children}
+    <span className="truncate">{label}</span>
+    <span aria-hidden="true" className="opacity-60">✕</span>
+  </button>
+);
+
+export function SegmentButtons<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="inline-flex max-w-full flex-wrap rounded-[2px] border border-[var(--rule-strong)]">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          aria-pressed={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={`h-[28px] px-3 font-mono text-[11px] uppercase ${value === o.id ? "bg-[var(--paper)] font-bold text-[var(--ink)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function FilterModal({
   title,
   subtitle,
@@ -24,6 +73,10 @@ export function FilterModal({
   onClear,
   onClose,
   maxWidth,
+  top,
+  note,
+  summary,
+  onScrollEnd,
   children,
 }: {
   title: string;
@@ -35,6 +88,12 @@ export function FilterModal({
   onClear?: () => void;
   onClose: () => void;
   maxWidth: number;
+  /** Fixed rows between the title and the list. */
+  top?: React.ReactNode;
+  /** Footer: legend on the left, figure next to the buttons. */
+  note?: React.ReactNode;
+  summary?: string;
+  onScrollEnd?: () => void;
   children: React.ReactNode;
 }) {
   const close = useRef(onClose);
@@ -79,8 +138,19 @@ export function FilterModal({
             />
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
-        <div className="flex items-center justify-between gap-3 border-t border-[var(--rule-strong)] px-4 py-3">
+        {top && <div className="space-y-2.5 border-b border-[var(--rule-strong)] p-4">{top}</div>}
+        <div
+          className="min-h-0 flex-1 overflow-y-auto p-4"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (onScrollEnd && el.scrollHeight - el.scrollTop - el.clientHeight < 600) onScrollEnd();
+          }}
+        >
+          {children}
+        </div>
+        <div className="flex items-center gap-4 border-t border-[var(--rule-strong)] px-4 py-3">
+          <span className="mr-auto hidden font-mono text-[11px] uppercase text-[var(--text-muted)] sm:block">{note}</span>
+          {summary && <span className="mr-auto font-mono text-[11px] uppercase tabular-nums text-[var(--text)] sm:mr-0">{summary}</span>}
           <button
             type="button"
             onClick={onClear}

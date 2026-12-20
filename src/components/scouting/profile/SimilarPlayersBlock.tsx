@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AddToWatchlistButton } from "@/components/watchlist/AddToWatchlist";
 import { ExpandableCard } from "./ExpandableCard";
@@ -18,6 +18,9 @@ export interface SimilarPlayerItem {
   position: string;
   similarity: number;
   form: "up" | "down" | "neutral" | null;
+  source?: "scout" | "data";
+  scoutName?: string;
+  reason?: string;
 }
 
 interface SimilarPlayersBlockProps {
@@ -34,12 +37,53 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
   loading = false,
   onRetry,
 }) => {
+  const [scoutSimilar, setScoutSimilar] = useState<SimilarPlayerItem[]>([]);
+  const [filter, setFilter] = useState<"all" | "scout" | "data">("all");
+
+  useEffect(() => {
+    if (!currentPlayerId) return;
+    let active = true;
+    fetch(`/api/players/${encodeURIComponent(currentPlayerId)}/similar`)
+      .then((r) => (r.ok ? r.json() : { byScout: [] }))
+      .then((j) => {
+        if (!active || !Array.isArray(j.byScout)) return;
+        setScoutSimilar(
+          j.byScout.map((s: any) => ({
+            id: s.id,
+            name: s.name,
+            photoUrl: s.photoUrl,
+            country: s.country,
+            teamName: s.teamName || "—",
+            age: s.age ?? null,
+            position: s.position || "—",
+            similarity: 100,
+            form: null,
+            source: "scout" as const,
+            scoutName: s.scoutName,
+            reason: s.reason,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [currentPlayerId]);
+
+  const combinedRows: SimilarPlayerItem[] = React.useMemo(() => {
+    const scoutIds = new Set(scoutSimilar.map((s) => s.id));
+    const dataOnly = players.filter((p) => !scoutIds.has(p.id)).map((p) => ({ ...p, source: "data" as const }));
+    if (filter === "scout") return scoutSimilar;
+    if (filter === "data") return dataOnly;
+    return [...scoutSimilar, ...dataOnly];
+  }, [scoutSimilar, players, filter]);
+
   const renderTable = (rows: SimilarPlayerItem[]) => (
     <table className="w-full border-collapse text-[11.5px]">
       <thead>
-        <tr className="text-[9.5px] text-[#8796b3] uppercase tracking-[0.06em] border-b border-[#1c2a45]">
+        <tr className="text-[9.5px] text-[var(--text-muted)] uppercase tracking-[0.06em] border-b border-[var(--rule)]">
           <th className="text-left font-semibold py-[3px] px-1">Player</th>
-          <th className="text-left font-semibold py-[3px] px-1">Similarity</th>
+          <th className="text-left font-semibold py-[3px] px-1">Match</th>
           <th className="text-left font-semibold py-[3px] px-1">Age</th>
           <th className="text-left font-semibold py-[3px] px-1">Pos</th>
           <th className="text-center font-semibold py-[3px] px-1">Form</th>
@@ -86,19 +130,31 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
               </td>
 
               <td className="py-1.5 px-1 whitespace-nowrap">
-                <span className="font-num text-[12px] font-medium text-[var(--text)] tabular-nums">{sim.similarity}%</span>
+                {sim.source === "scout" ? (
+                  <div className="space-y-0.5">
+                    <span className="inline-block rounded-[2px] bg-[var(--paper)] text-[var(--ink)] px-1.5 py-[1px] font-mono text-[9.5px] font-bold uppercase tracking-[0.04em]">
+                      BY SCOUT
+                    </span>
+                    {sim.scoutName && (
+                      <div className="font-mono text-[9.5px] text-[var(--text-muted)] truncate max-w-[110px]">
+                        {sim.scoutName}
+                      </div>
+                    )}
+                    {sim.reason && (
+                      <div className="text-[10px] text-[var(--text)] italic truncate max-w-[130px]" title={sim.reason}>
+                        &ldquo;{sim.reason}&rdquo;
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <span className="font-num text-[12px] font-medium text-[var(--text)] tabular-nums">{sim.similarity}%</span>
+                )}
               </td>
 
-              <td className="py-[4px] px-1 text-[#e6edf7] tabular-nums">{sim.age ?? "—"}</td>
+              <td className="py-[4px] px-1 text-[var(--text)] tabular-nums">{sim.age ?? "—"}</td>
 
               <td className="py-[4px] px-1">
-                <span
-                  className="text-[10px] font-bold px-1.5 py-[1px] rounded-[4px] border"
-                  style={{
-                    color: isPivot ? "#f5b942" : "#5b8cff",
-                    borderColor: isPivot ? "#f5b942" : "#5b8cff",
-                  }}
-                >
+                <span className="text-[10px] font-mono font-bold px-1.5 py-[1px] rounded-[2px] border border-[var(--rule-strong)] text-[var(--text)]">
                   {sim.position}
                 </span>
               </td>
@@ -108,11 +164,11 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
               </td>
 
               <td className="py-[4px] px-1 text-right whitespace-nowrap">
-                <AddToWatchlistButton playerId={sim.id} playerName={sim.name} dimClass="h-[20px] w-[20px] rounded-[4px] align-middle mr-1" className="[&_svg]:h-3 [&_svg]:w-3" />
+                <AddToWatchlistButton playerId={sim.id} playerName={sim.name} dimClass="h-[20px] w-[20px] rounded-[2px] align-middle mr-1" className="[&_svg]:h-3 [&_svg]:w-3" />
                 <Link
                   href={`/lab?view=compare&players=${currentPlayerId},${sim.id}`}
                   title={`Compare with ${sim.name}`}
-                  className="inline-block text-[10.5px] font-semibold text-[#5b8cff] border border-[#3b6ff555] hover:bg-[#3b6ff5]/20 rounded-[4px] px-1.5 py-[1px] transition-colors"
+                  className="inline-block text-[10.5px] font-mono font-semibold text-[var(--text)] border border-[var(--rule-strong)] hover:border-white rounded-[2px] px-1.5 py-[1px] transition-colors"
                 >
                   ⇄
                 </Link>
@@ -124,28 +180,54 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
     </table>
   );
 
+  const filterBar = (
+    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      {(
+        [
+          ["all", "All"],
+          ["scout", `By scout · ${scoutSimilar.length}`],
+          ["data", "Data match"],
+        ] as const
+      ).map(([k, lbl]) => (
+        <button
+          key={k}
+          type="button"
+          onClick={() => setFilter(k)}
+          className={`rounded-[2px] border px-1.5 py-[1px] font-mono text-[9.5px] whitespace-nowrap transition-colors ${
+            filter === k
+              ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+              : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-white"
+          }`}
+        >
+          {lbl}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <ExpandableCard
       title="Similar players"
-      tag="Data match"
-      tagTone="green"
+      headerRight={filterBar}
       className="flex-none"
       expandedContent={
-        players.length > 0 ? renderTable(players) : <p className="text-xs text-[#8796b3]">No similar players found.</p>
+        combinedRows.length > 0 ? renderTable(combinedRows) : <p className="text-xs text-[var(--text-muted)]">No similar players found.</p>
       }
     >
-      {loading && players.length === 0 ? (
-        <div className="py-8 text-center text-xs text-[#8796b3] animate-pulse">
+      {loading && combinedRows.length === 0 ? (
+        <div className="py-8 text-center text-xs text-[var(--text-muted)] animate-pulse">
           Finding similar profiles...
         </div>
-      ) : players.length === 0 && onRetry ? (
+      ) : combinedRows.length === 0 && onRetry ? (
         <LoadFailed onRetry={onRetry} />
-      ) : players.length === 0 ? (
-        <div className="py-8 text-center text-xs text-[#8796b3]">
-          Not enough minutes in pool for similarity match.
+      ) : combinedRows.length === 0 ? (
+        <div className="py-8 text-center text-xs text-[var(--text-muted)]">
+          {filter === "scout"
+            ? "No scout-tagged similar players yet."
+            : "Not enough minutes in pool for similarity match."}
         </div>
       ) : (
-        renderTable(players.slice(0, 4))
+        renderTable(combinedRows.slice(0, 4))
       )}
     </ExpandableCard>
   );

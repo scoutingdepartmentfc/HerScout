@@ -43,13 +43,20 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       .eq("player_id", playerId),
     db.from("player_match_stats").select("match_id").eq("player_id", playerId).gt("minutes_played", 0),
   ]);
-  const [fullRes, playerRes] = await Promise.all([
+  const [fullRes, legacyMatchRes, playerRes] = await Promise.all([
     db
       .from("scouting_reports")
       .select("id, created_at, status, scout_name, rating, recommendation, tactical_notes, sponda_data")
       .eq("player_id", playerId)
+      .eq("report_type", "full_scouting")
       .order("created_at", { ascending: false })
       .limit(10),
+    db
+      .from("scouting_reports")
+      .select("id, match_id, match_fixture, competition, observation_date, created_at, scout_id, scout_name, rating, tactical_notes, sponda_data, primary_position")
+      .eq("player_id", playerId)
+      .in("report_type", ["match", "match_observation"])
+      .order("observation_date", { ascending: false }),
     db.from("players").select("team_id, teams ( tier )").eq("id", playerId).maybeSingle(),
   ]);
   const full = (fullRes.data || []).find((r: any) => !r.sponda_data?.starsOnly) || null;
@@ -107,7 +114,44 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     };
   });
 
-  // Attendance at matches she played (scouts who opened the match without rating her still count as "seen")
+  const legacyMatchReports = (legacyMatchRes.data || []).map((r: any) => {
+    const parts = String(r.match_fixture || "").split(/\s*[–-]\s*/);
+    return {
+      id: r.id,
+      matchId: r.match_id || r.id,
+      date: r.observation_date || r.created_at,
+      home: parts[0] || r.match_fixture || "Match",
+      away: parts[1] || "",
+      score: null,
+      opponent: parts[1] || r.match_fixture || null,
+      venue: null,
+      mode: "live",
+      scoutId: r.scout_id || "",
+      scoutName: r.scout_name || "Scout",
+      ownTier: null,
+      opponentTier: null,
+      tierDiff: null,
+      context: "all",
+      matchRating: r.rating != null ? Number(r.rating) : null,
+      optaRating: null,
+      adjustedRating: null,
+      positionStart: r.primary_position || null,
+      positionEnd: null,
+      systemStart: null,
+      systemEnd: null,
+      minutes: null,
+      events: [],
+      eventing: {},
+      vsLast: null,
+      watchFor: [],
+      tagsSeen: r.sponda_data?.tecTacTags || [],
+      playerNote: r.tactical_notes || r.sponda_data?.scoutOpinion || null,
+      ratingNow: null,
+      ratingPotential: null,
+    };
+  });
+
+  const allMatchReports = [...reports, ...legacyMatchReports];
   const playedIds: string[] = Array.from(new Set<string>((playedRes.data || []).map((r: any) => r.match_id)));
   let attendance: AttendanceRow[] = [];
   if (playedIds.length) {
@@ -124,7 +168,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }));
   }
 
-  const hist: HistoryReport[] = reports.map((r: any) => ({
+  const hist: HistoryReport[] = allMatchReports.map((r: any) => ({
     scoutId: r.scoutId,
     scoutName: r.scoutName,
     matchId: r.matchId,
@@ -159,13 +203,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     teamTier: playerRes.error ? null : playerRes.data?.teams?.tier ?? null,
     latestFullReport,
     stars: consensus,
-    matchReports: reports,
+    matchReports: allMatchReports,
     history: {
       views: seenBy.reduce((n, s) => n + s.times, 0),
       scouts: seenBy.length,
       since: allDates[0] || null,
       whoHasSeen: seenBy,
-      lastMatches: reports.slice(0, 8),
+      lastMatches: allMatchReports.slice(0, 8),
       context: groupByContext(hist),
       positionsSeen: countSeen(hist, "position"),
       systemsSeen: countSeen(hist, "system"),

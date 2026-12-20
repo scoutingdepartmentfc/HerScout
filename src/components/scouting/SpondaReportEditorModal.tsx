@@ -89,10 +89,12 @@ const PITCH_NODES: { id: string; code: PositionCode; label: string; x: number; y
 const STEPS = [
   { id: 1, title: "PLAYER & RATING" },
   { id: 2, title: "SCORING" },
-  { id: 3, title: "PROFILE & CLUB TIER" },
-  { id: 4, title: "TAGS & WEAKNESSES" },
-  { id: 5, title: "DECISION & NOTES" },
+  { id: 3, title: "LEVEL & CLUB FIT" },
+  { id: 4, title: "TAGS & SIMILAR" },
+  { id: 5, title: "DECISION, NOTES & VIDEO" },
 ] as const;
+
+const FIT_LEAGUE_OPTIONS = ["WSL", "Liga F", "Frauen-BL", "Arkema PL", "NWSL", "Serie A", "Liga MX", "UWCL"] as const;
 
 const VISIBILITY_OPTIONS = [
   { value: "club_private", label: "SCOUTING TEAM" },
@@ -196,8 +198,9 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   });
   const [focusedPillar, setFocusedPillar] = useState<PillarName>("Technique");
 
-  // Step 3: Profile & Club Tier
+  // Step 3: Level & Club Fit
   const [role, setRole] = useState<string>("");
+  const [rolePotential, setRolePotential] = useState<string>("");
   const [typeOfPlayer, setTypeOfPlayer] = useState<string>("");
   const [reputation, setReputation] = useState<string>("");
   const [reputationPotential, setReputationPotential] = useState<string>("");
@@ -209,6 +212,15 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   const [tierNow, setTierNow] = useState<ClubTierId | "">("");
   const [tierAlso, setTierAlso] = useState<ClubTierId[]>([]);
   const [tierPotential, setTierPotential] = useState<ClubTierId | "">("");
+  const [fitsLeagues, setFitsLeagues] = useState<string[]>([]);
+  const [clubPicks, setClubPicks] = useState<string[]>([]);
+  const [clubPickInput, setClubPickInput] = useState("");
+  const [clubFitReason, setClubFitReason] = useState("");
+
+  // Step 4: Tags, Weaknesses, Specialities & Similar Players
+  const [similarPlayers, setSimilarPlayers] = useState<{ playerId: string; name: string; club?: string; position?: string; reason?: string }[]>([]);
+  const [simSearch, setSimSearch] = useState("");
+  const [simResults, setSimResults] = useState<any[]>([]);
 
   // Step 4: Tags, Weaknesses, Specialities
   const [tagSearch, setTagSearch] = useState("");
@@ -313,6 +325,11 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
           : []
       );
       setTypeOfPlayer(sp.typeOfPlayer || "");
+      setRolePotential((sp as any).rolePotential || "");
+      setFitsLeagues((sp as any).fitsLeagues || []);
+      setClubPicks((sp as any).clubPicks || []);
+      setClubFitReason((sp as any).clubFitReason || "");
+      setSimilarPlayers((sp as any).similarPlayers || []);
       setTierNow((sp.tierNow as ClubTierId) || "");
       setTierAlso((sp.tierAlso as ClubTierId[]) || []);
       setTierPotential((sp.tierPotential as ClubTierId) || "");
@@ -479,15 +496,8 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
     if (!tierNow) miss.push("CLUB TIER NOW");
     if (Object.keys(tagLevels).length < 3) miss.push(`≥ 3 TAGS (${Object.keys(tagLevels).length}/3)`);
     if (!scoutDecision) miss.push("DECISION");
-    for (const p of SPONDA_PILLARS) {
-      const ds = autoSummary.dataPillars[p];
-      const sc = PILLAR_BLOCKS_TO_SCORE[pillarValues[p]] ?? 62;
-      if (ds != null && Math.abs(sc - ds) > 15 && !consistencyNotes[p]?.trim()) {
-        miss.push(`${p.toUpperCase()} NOTE (|Δ| > 15)`);
-      }
-    }
     return miss;
-  }, [playerName, ratingStars, ratingPotentialStars, tierNow, tagLevels, scoutDecision, autoSummary.dataPillars, pillarValues, consistencyNotes]);
+  }, [playerName, ratingStars, ratingPotentialStars, tierNow, tagLevels, scoutDecision]);
 
   const progressPct = useMemo(() => {
     let done = 0;
@@ -610,10 +620,15 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
         bestPosition: [bestPosition],
         secondaryPositions,
         role,
+        ...(rolePotential ? { rolePotential } : {}),
         reputation,
         reputationPotential,
         developmentPotential,
         scoutingStatus,
+        ...(fitsLeagues.length ? { fitsLeagues } : {}),
+        ...(clubPicks.length ? { clubPicks } : {}),
+        ...(clubFitReason.trim() ? { clubFitReason: clubFitReason.trim() } : {}),
+        ...(similarPlayers.length ? { similarPlayers } : {}),
         typeOfPlayer,
         positionalProfile: positionalProfiles[0] || "",
         positionalProfiles,
@@ -1140,180 +1155,105 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
         {/* STEP 2: SCORING BY PILLAR (3b)                               */}
         {/* ============================================================ */}
         {step === 2 && (
-          <div className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-4 items-start">
-            {/* Left panel: 5 Pillars */}
-            <div className="pn p-5 space-y-1">
-              <div className="flex items-center justify-between pb-3 border-b border-[var(--rule)]">
-                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+          <div className="space-y-4">
+            {/* Compact header bar with Live Scout Score */}
+            <div className="pn p-4 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
                   5 PILLARS · CLICK OR KEYS 1–0
-                </span>
-                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
-                  WEIGHTS FOR {bestPosition}
-                </span>
+                </div>
+                <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
+                  Weighted by position (<span className="text-white font-semibold">{bestPosition}</span>). Comments are optional.
+                </div>
               </div>
-
-              <div className="divide-y divide-[var(--rule)]">
-                {SPONDA_PILLARS.map((pillar) => {
-                  const val = pillarValues[pillar];
-                  const sc = PILLAR_BLOCKS_TO_SCORE[val] ?? 62;
-                  const col = scoreColor(sc, 100);
-                  const weight = (PILLAR_WEIGHTS_BY_POSITION[bestPosition] || PILLAR_WEIGHTS_BY_POSITION.MF)[pillar];
-                  const isFocused = focusedPillar === pillar;
-
-                  return (
-                    <div
-                      key={pillar}
-                      onClick={() => setFocusedPillar(pillar)}
-                      className={`py-3.5 grid grid-cols-1 md:grid-cols-[130px_1fr_56px_190px] items-center gap-3 transition-colors ${
-                        isFocused ? "bg-[var(--hi)]/40 -mx-2 px-2" : ""
-                      }`}
-                    >
-                      <span className="text-[13px] font-semibold text-[var(--text)]">
-                        {pillar}
-                      </span>
-
-                      {/* 10-block clickable bar */}
-                      <div className="grid grid-cols-10 gap-1">
-                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
-                          const filled = n <= val;
-                          return (
-                            <button
-                              key={n}
-                              type="button"
-                              onClick={() => {
-                                setFocusedPillar(pillar);
-                                setPillarValues((prev) => ({ ...prev, [pillar]: n }));
-                              }}
-                              title={`${pillar}: ${n}/10 (${PILLAR_BLOCKS_TO_SCORE[n]})`}
-                              className="h-[22px] transition-opacity hover:opacity-90 cursor-pointer"
-                              style={{
-                                backgroundColor: filled ? col : "var(--track)",
-                              }}
-                            />
-                          );
-                        })}
-                      </div>
-
-                      {/* Score + weight */}
-                      <div className="flex items-center justify-between gap-2 font-mono">
-                        <span className="text-[12px] font-bold" style={{ color: col }}>
-                          {val}
-                        </span>
-                        <span className="text-[10.5px] text-[var(--text-muted)]">
-                          {weight}%
-                        </span>
-                      </div>
-
-                      {/* One-line comment */}
-                      <input
-                        type="text"
-                        value={pillarComments[pillar]}
-                        onChange={(e) => setPillarComments((prev) => ({ ...prev, [pillar]: e.target.value }))}
-                        placeholder="One-line comment..."
-                        className="w-full px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-[11px] focus:outline-none focus:border-[var(--text)]"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Right column: Live Scout Score + Consistency with data */}
-            <div className="space-y-4">
-              {/* Live Scout Score Ring */}
-              <div className="pn p-5 flex items-center gap-5">
-                <div className="relative w-[92px] h-[92px] shrink-0 flex items-center justify-center">
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  LIVE SCOUT SCORE
+                </span>
+                <div className="relative w-[56px] h-[56px] shrink-0 flex items-center justify-center">
                   <svg viewBox="0 0 92 92" className="w-full h-full -rotate-90">
-                    <circle
-                      cx="46"
-                      cy="46"
-                      r={ringRadius}
-                      fill="none"
-                      stroke="var(--track)"
-                      strokeWidth="3.5"
-                    />
+                    <circle cx="46" cy="46" r={ringRadius} fill="none" stroke="var(--track)" strokeWidth="5" />
                     <circle
                       cx="46"
                       cy="46"
                       r={ringRadius}
                       fill="none"
                       stroke={scoutRingColor}
-                      strokeWidth="3.5"
+                      strokeWidth="5"
                       strokeDasharray={ringCircumference}
                       strokeDashoffset={ringOffset}
                       strokeLinecap="butt"
                       className="transition-all duration-300"
                     />
                   </svg>
-                  <span
-                    className="absolute font-score text-[22px] font-bold"
-                    style={{ color: scoutRingColor }}
-                  >
+                  <span className="absolute font-score text-[16px] font-bold" style={{ color: scoutRingColor }}>
                     {scoutScore}
                   </span>
                 </div>
-                <div className="space-y-1">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    LIVE SCOUT SCORE
-                  </div>
-                  <p className="text-[12px] text-[var(--text-muted)] leading-snug">
-                    Weighted by position ({bestPosition}). Updates as you click.
-                  </p>
-                </div>
               </div>
+            </div>
 
-              {/* Consistency with Data */}
-              <div className="pn p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--rule)]">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    CONSISTENCY WITH DATA
-                  </span>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
-                    DATA SCORE {dataScore != null ? dataScore : "—"}
-                  </span>
-                </div>
+            {/* 5 Pillars with large optional comment boxes */}
+            <div className="pn p-5 divide-y divide-[var(--rule)]">
+              {SPONDA_PILLARS.map((pillar) => {
+                const val = pillarValues[pillar];
+                const sc = PILLAR_BLOCKS_TO_SCORE[val] ?? 62;
+                const col = scoreColor(sc, 100);
+                const weight = (PILLAR_WEIGHTS_BY_POSITION[bestPosition] || PILLAR_WEIGHTS_BY_POSITION.MF)[pillar];
+                const isFocused = focusedPillar === pillar;
 
-                <div className="space-y-2.5">
-                  {SPONDA_PILLARS.map((pillar) => {
-                    const val = pillarValues[pillar];
-                    const sc = PILLAR_BLOCKS_TO_SCORE[val] ?? 62;
-                    const dataVal = autoSummary.dataPillars[pillar];
-                    const delta = dataVal != null ? sc - dataVal : null;
-                    const absDelta = delta != null ? Math.abs(delta) : null;
-                    const needsNote = absDelta != null && absDelta > 15;
+                return (
+                  <div
+                    key={pillar}
+                    onClick={() => setFocusedPillar(pillar)}
+                    className={`py-4 grid grid-cols-1 lg:grid-cols-[150px_1fr_64px_1.15fr] items-start gap-4 transition-colors ${
+                      isFocused ? "bg-[var(--hi)]/40 -mx-2 px-2" : ""
+                    }`}
+                  >
+                    <div className="pt-1">
+                      <span className="text-[14px] font-semibold text-[var(--text)] block">{pillar}</span>
+                      <span className="font-mono text-[10px] text-[var(--text-muted)]">Weight {weight}%</span>
+                    </div>
 
-                    return (
-                      <div key={pillar} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[12px]">
-                          <span className="text-[var(--text)]">{pillar}</span>
-                          <span
-                            className={`font-mono text-[10.5px] ${
-                              needsNote ? "text-[var(--text)] font-bold" : "text-[var(--text-muted)]"
-                            }`}
-                          >
-                            {absDelta == null
-                              ? "NO DATA"
-                              : needsNote
-                              ? `Δ ${absDelta} ⚠ NOTE REQUIRED`
-                              : `Δ ${absDelta} ✓`}
-                          </span>
-                        </div>
-                        {needsNote && (
-                          <input
-                            type="text"
-                            value={consistencyNotes[pillar]}
-                            onChange={(e) =>
-                              setConsistencyNotes((prev) => ({ ...prev, [pillar]: e.target.value }))
-                            }
-                            placeholder={`Explain Δ ${absDelta} vs Opta data...`}
-                            className="w-full px-3 py-2 bg-[#0C0C0C] border border-[var(--text-muted)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-[11.5px] focus:outline-none focus:border-[var(--text)]"
+                    {/* 10-block clickable bar */}
+                    <div className="grid grid-cols-10 gap-1 pt-1">
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
+                        const filled = n <= val;
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => {
+                              setFocusedPillar(pillar);
+                              setPillarValues((prev) => ({ ...prev, [pillar]: n }));
+                            }}
+                            title={`${pillar}: ${n}/10 (${PILLAR_BLOCKS_TO_SCORE[n]})`}
+                            className="h-[24px] transition-opacity hover:opacity-90 cursor-pointer"
+                            style={{ backgroundColor: filled ? col : "var(--track)" }}
                           />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Score */}
+                    <div className="flex items-center justify-end gap-1.5 font-mono pt-1">
+                      <span className="text-[15px] font-bold" style={{ color: col }}>
+                        {val}
+                      </span>
+                      <span className="text-[10.5px] text-[var(--text-muted)]">/10</span>
+                    </div>
+
+                    {/* Large optional comment box */}
+                    <textarea
+                      rows={2}
+                      value={pillarComments[pillar]}
+                      onChange={(e) => setPillarComments((prev) => ({ ...prev, [pillar]: e.target.value }))}
+                      placeholder="Why this score? (optional)"
+                      className="w-full px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-[12px] leading-snug focus:outline-none focus:border-[var(--text)] resize-y"
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1325,22 +1265,36 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-4 items-start">
             {/* Left panel: Role, Type, Reputation, Dev Potential, Positional Profile, Club Tier */}
             <div className="pn p-5 space-y-5">
-              {/* Role in Squad */}
-              <div className="space-y-2">
-                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  ROLE IN SQUAD
+              {/* Role in Squad: Now & In 2 years */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    ROLE · NOW
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SPONDA_ROLES.map((r) => (
+                      <button key={r} type="button" onClick={() => setRole(r)} className={monoChip(role === r)}>
+                        {r}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {SPONDA_ROLES.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setRole(r)}
-                      className={monoChip(role === r)}
-                    >
-                      {r}
-                    </button>
-                  ))}
+                <div className="space-y-2">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    ROLE · IN 2 YEARS
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SPONDA_ROLES.map((r) => (
+                      <button
+                        key={`pot-${r}`}
+                        type="button"
+                        onClick={() => setRolePotential(rolePotential === r ? "" : r)}
+                        className={monoChip(rolePotential === r)}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -1470,102 +1424,168 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                 )}
               </div>
 
-              {/* Suitable For · Club Tier (T1–T7) */}
-              <div className="space-y-3 pt-1">
-                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  SUITABLE FOR · CLUB TIER
+              {/* Suitable For · Club Tier Table (T1–T7: Now | In 2 yrs) */}
+              <div className="space-y-2.5 pt-2 border-t border-[var(--rule)]">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    SUITABLE FOR · CLUB TIER (T1–T7)
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--text-dim)]">
+                    NOW: {tierNow || "—"} · IN 2 YRS: {tierPotential || "—"}
+                  </span>
                 </div>
 
-                <div className="space-y-2">
-                  {/* Level NOW */}
-                  <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-center gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                      LEVEL NOW · 1
-                    </span>
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {SPONDA_CLUB_TIERS.map((t) => {
-                        const active = tierNow === t.id;
-                        return (
+                <div className="border border-[var(--panel-border)] divide-y divide-[var(--rule)]">
+                  <div className="grid grid-cols-[1fr_72px_84px] items-center px-3 py-1.5 bg-[#0C0C0C] font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                    <span>Tier &amp; Benchmark Clubs</span>
+                    <span className="text-center">Now</span>
+                    <span className="text-center">In 2 yrs</span>
+                  </div>
+                  {SPONDA_CLUB_TIERS.map((t) => {
+                    const isNow = tierNow === t.id || tierAlso.includes(t.id);
+                    const isPrimaryNow = tierNow === t.id;
+                    const isPot = tierPotential === t.id;
+                    return (
+                      <div key={t.id} className="grid grid-cols-[1fr_72px_84px] items-center px-3 py-2 text-[11.5px] hover:bg-white/[0.02]">
+                        <div className="min-w-0 pr-2">
+                          <span className="font-mono font-bold text-white mr-1.5">{t.id}</span>
+                          <span className="font-semibold text-[var(--text)]">{t.name}</span>
+                          <span className="text-[10.5px] text-[var(--text-muted)] ml-2 hidden sm:inline">· {t.examples}</span>
+                        </div>
+                        <div className="flex justify-center">
                           <button
-                            key={t.id}
                             type="button"
-                            title={`${t.id} · ${t.name} (${t.examples})`}
-                            onClick={() => setTierNow(t.id)}
-                            className={`py-2 border font-mono text-[11px] text-center transition-colors cursor-pointer ${
-                              active
+                            onClick={() => {
+                              if (!tierNow) {
+                                setTierNow(t.id);
+                              } else if (isPrimaryNow) {
+                                setTierNow(tierAlso[0] || "");
+                                setTierAlso((prev) => prev.slice(1));
+                              } else if (tierAlso.includes(t.id)) {
+                                setTierAlso((prev) => prev.filter((x) => x !== t.id));
+                              } else {
+                                setTierAlso((prev) => [...prev, t.id]);
+                              }
+                            }}
+                            className={`w-6 h-6 border font-mono text-[11px] flex items-center justify-center transition-colors ${
+                              isNow
                                 ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
-                                : "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]"
+                                : "border-[var(--panel-border)] text-transparent hover:border-[var(--rule-strong)]"
                             }`}
+                            title={isPrimaryNow ? "Primary Now" : "Toggle Now"}
                           >
-                            {t.id}
+                            ✓
                           </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Can also play */}
-                  <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-center gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                      CAN ALSO PLAY · MULTI
-                    </span>
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {SPONDA_CLUB_TIERS.map((t) => {
-                        const active = tierAlso.includes(t.id);
-                        return (
+                        </div>
+                        <div className="flex justify-center">
                           <button
-                            key={t.id}
                             type="button"
-                            title={`${t.id} · ${t.name} (${t.examples})`}
-                            onClick={() =>
-                              setTierAlso((prev) =>
-                                prev.includes(t.id) ? prev.filter((x) => x !== t.id) : [...prev, t.id]
-                              )
-                            }
-                            className={`py-2 border font-mono text-[11px] text-center transition-colors cursor-pointer ${
-                              active
-                                ? "bg-[#232321] text-[var(--text)] border-[#5A5A57] font-bold"
-                                : "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]"
-                            }`}
-                          >
-                            {t.id}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Potential 2 yrs */}
-                  <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-center gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                      POTENTIAL 2 YRS · 1
-                    </span>
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {SPONDA_CLUB_TIERS.map((t) => {
-                        const active = tierPotential === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            title={`${t.id} · ${t.name} (${t.examples})`}
                             onClick={() => setTierPotential(tierPotential === t.id ? "" : t.id)}
-                            className={`py-2 font-mono text-[11px] text-center transition-colors cursor-pointer ${
-                              active
-                                ? "bg-transparent text-[var(--text)] border border-dashed border-[var(--text)] font-bold"
-                                : "bg-transparent text-[var(--text-muted)] border border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]"
+                            className={`w-6 h-6 border font-mono text-[11px] flex items-center justify-center transition-colors ${
+                              isPot
+                                ? "bg-transparent text-white border-dashed border-white font-bold"
+                                : "border-[var(--panel-border)] text-transparent hover:border-[var(--rule-strong)]"
                             }`}
+                            title="Toggle In 2 years"
                           >
-                            {t.id}
+                            ✓
                           </button>
-                        );
-                      })}
-                    </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Fits in these leagues + Club picks + Why these? */}
+              <div className="space-y-3 pt-2 border-t border-[var(--rule)]">
+                <div className="space-y-1.5">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    FITS IN THESE LEAGUES
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {FIT_LEAGUE_OPTIONS.map((lg) => {
+                      const active = fitsLeagues.includes(lg);
+                      return (
+                        <button
+                          key={lg}
+                          type="button"
+                          onClick={() =>
+                            setFitsLeagues((prev) => (prev.includes(lg) ? prev.filter((x) => x !== lg) : [...prev, lg]))
+                          }
+                          className={monoChip(active)}
+                        >
+                          {lg}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)] pt-1">
-                  {tierNow || "—"} NOW · CAN ALSO PLAY {tierAlso.length ? tierAlso.join(", ") : "—"} · POTENTIAL{" "}
-                  {tierPotential || "—"}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      CLUB PICKS
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={clubPickInput}
+                        onChange={(e) => setClubPickInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && clubPickInput.trim()) {
+                            e.preventDefault();
+                            setClubPicks((prev) => Array.from(new Set([...prev, clubPickInput.trim()])));
+                            setClubPickInput("");
+                          }
+                        }}
+                        placeholder="Add club name + Enter..."
+                        className="flex-1 px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!clubPickInput.trim()) return;
+                          setClubPicks((prev) => Array.from(new Set([...prev, clubPickInput.trim()])));
+                          setClubPickInput("");
+                        }}
+                        className="px-2.5 py-1.5 border border-[var(--panel-border)] font-mono text-[10px] uppercase text-[var(--text)] hover:border-white"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                    {clubPicks.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {clubPicks.map((cp) => (
+                          <span
+                            key={cp}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 bg-[var(--hi)] border border-[var(--rule-strong)] text-[11px] text-white"
+                          >
+                            {cp}
+                            <button
+                              type="button"
+                              onClick={() => setClubPicks((prev) => prev.filter((x) => x !== cp))}
+                              className="text-[var(--text-muted)] hover:text-white"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      WHY THESE?
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={clubFitReason}
+                      onChange={(e) => setClubFitReason(e.target.value)}
+                      placeholder="Style, tactical fit, budget or step-up note..."
+                      className="w-full px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -1607,52 +1627,50 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4 items-start">
             {/* Left panel: Search, Category Tabs, 3-col Tag Grid, Specialities */}
             <div className="pn p-5 space-y-4">
-              {/* Search + Create Tag */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]" />
-                  <input
-                    type="text"
-                    value={tagSearch}
-                    onChange={(e) => setTagSearch(e.target.value)}
-                    placeholder="Search all tags..."
-                    className="w-full pl-9 pr-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
-                  />
+              {/* Search or Create Tag directly */}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]" />
+                    <input
+                      type="text"
+                      value={tagSearch}
+                      onChange={(e) => setTagSearch(e.target.value)}
+                      placeholder="Search or create a tag..."
+                      className="w-full pl-9 pr-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                    />
+                  </div>
+                  {tagSearch.trim() &&
+                    !visibleTagCategories.some((c) =>
+                      c.tags.some((t) => t.toLowerCase() === tagSearch.trim().toLowerCase())
+                    ) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const lbl = tagSearch.trim();
+                          handleAddToLibrary("tag", activeTagCat, lbl);
+                          setTagLevels((prev) => ({ ...prev, [lbl]: 1 }));
+                          setTagSearch("");
+                        }}
+                        className="px-3 py-2 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.08em]"
+                      >
+                        + Create &ldquo;{tagSearch.trim()}&rdquo;
+                      </button>
+                    )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateTag((v) => !v)}
-                  className="px-3 py-2 border border-[var(--panel-border)] font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
-                >
-                  + CREATE TAG
-                </button>
+                {tagSearch.trim().length >= 2 && (() => {
+                  const q = tagSearch.trim().toLowerCase();
+                  const near = visibleTagCategories
+                    .flatMap((c) => c.tags)
+                    .filter((t) => t.toLowerCase().includes(q) && t.toLowerCase() !== q)
+                    .slice(0, 4);
+                  return near.length > 0 ? (
+                    <div className="font-mono text-[10px] text-[var(--text-muted)]">
+                      Similar: {near.join(", ")}
+                    </div>
+                  ) : null;
+                })()}
               </div>
-
-              {showCreateTag && (
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newTagInput}
-                    onChange={(e) => setNewTagInput(e.target.value)}
-                    placeholder={`New tag in ${activeTagCat}...`}
-                    className="flex-1 px-3 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!newTagInput.trim()) return;
-                      const lbl = newTagInput.trim();
-                      handleAddToLibrary("tag", activeTagCat, lbl);
-                      setTagLevels((prev) => ({ ...prev, [lbl]: 1 }));
-                      setNewTagInput("");
-                      setShowCreateTag(false);
-                    }}
-                    className="px-3.5 py-1.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.1em]"
-                  >
-                    ADD TAG
-                  </button>
-                </div>
-              )}
 
               {/* Category Tabs */}
               <div className="flex flex-wrap gap-1.5">
@@ -1690,7 +1708,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                     let cls =
                       "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]";
                     if (lvl === 3) {
-                      cls = "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-semibold";
+                      cls = "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold shadow-sm";
                     } else if (lvl === 2) {
                       cls = "bg-transparent text-[var(--text)] border-[var(--text)]";
                     } else if (lvl === 1) {
@@ -1708,8 +1726,14 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                         }}
                         className={`px-3 py-2.5 border text-left text-[12px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${cls}`}
                       >
-                        <span className="truncate">{tag}</span>
-                        {lvl ? (
+                        <span className="truncate">
+                          {lvl === 3 ? `★ ${tag}` : tag}
+                        </span>
+                        {lvl === 3 ? (
+                          <span className="font-mono text-[9px] uppercase tracking-[0.06em] px-1 py-0.5 bg-[var(--ink)] text-[var(--paper)] shrink-0">
+                            SIGNATURE
+                          </span>
+                        ) : lvl ? (
                           <TagLevelBars level={lvl} />
                         ) : isWeak ? (
                           <span className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#D21F12] shrink-0">
@@ -1917,6 +1941,128 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                   >
                     <Plus className="w-3 h-3" /> CREATE WEAKNESS
                   </button>
+                )}
+              </div>
+
+              {/* Similar Players by Scout (max 5) */}
+              <div className="pn p-5 space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-[var(--rule)]">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    SIMILAR PLAYERS · BY SCOUT
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--text-dim)]">
+                    {similarPlayers.length}/5
+                  </span>
+                </div>
+
+                {similarPlayers.length < 5 && (
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]" />
+                    <input
+                      type="text"
+                      value={simSearch}
+                      onChange={async (e) => {
+                        const q = e.target.value;
+                        setSimSearch(q);
+                        if (q.trim().length < 2) {
+                          setSimResults([]);
+                          return;
+                        }
+                        try {
+                          const r = await fetch(`/api/players?search=${encodeURIComponent(q.trim())}&limit=8`);
+                          if (r.ok) {
+                            const j = await r.json();
+                            const list = Array.isArray(j.players) ? j.players : Array.isArray(j) ? j : [];
+                            setSimResults(
+                              list.filter(
+                                (pl: any) =>
+                                  pl.id !== playerId && !similarPlayers.some((s) => s.playerId === pl.id)
+                              )
+                            );
+                          }
+                        } catch {
+                          setSimResults([]);
+                        }
+                      }}
+                      placeholder="Search player to tag as similar..."
+                      className="w-full pl-9 pr-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                    />
+                    {simResults.length > 0 && (
+                      <div className="absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-[#0C0C0C] border border-[var(--rule-strong)] divide-y divide-[var(--rule)] shadow-xl">
+                        {simResults.slice(0, 6).map((pl: any) => (
+                          <button
+                            key={pl.id}
+                            type="button"
+                            onClick={() => {
+                              setSimilarPlayers((prev) =>
+                                prev.length >= 5
+                                  ? prev
+                                  : [
+                                      ...prev,
+                                      {
+                                        playerId: pl.id,
+                                        name: pl.matchName || pl.name,
+                                        club: pl.teamName || "",
+                                        position: pl.position || "",
+                                        reason: "",
+                                      },
+                                    ]
+                              );
+                              setSimSearch("");
+                              setSimResults([]);
+                            }}
+                            className="w-full px-3 py-2 text-left text-[12px] hover:bg-[var(--hi)] flex items-center justify-between gap-2"
+                          >
+                            <span className="font-semibold text-white truncate">{pl.matchName || pl.name}</span>
+                            <span className="font-mono text-[10px] text-[var(--text-muted)] shrink-0">
+                              {pl.teamName || "—"} {pl.position ? `· ${pl.position}` : ""}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {similarPlayers.length > 0 ? (
+                  <div className="space-y-2">
+                    {similarPlayers.map((sim, idx) => (
+                      <div key={sim.playerId} className="p-2.5 border border-[var(--rule-strong)] bg-[#0C0C0C] space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="text-[12px] font-bold text-white truncate block">{sim.name}</span>
+                            <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                              {sim.club || "—"} {sim.position ? `· ${sim.position}` : ""}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSimilarPlayers((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-[var(--text-muted)] hover:text-[#D21F12] font-mono text-[11px] px-1"
+                          >
+                            ×
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={sim.reason || ""}
+                          onChange={(e) =>
+                            setSimilarPlayers((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, reason: e.target.value } : item))
+                            )
+                          }
+                          placeholder="Why similar? (optional, e.g. same left-footed profile)"
+                          className="w-full px-2 py-1 bg-transparent border border-[var(--panel-border)] text-[11px] text-[var(--text)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--text)]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] font-mono text-[var(--text-dim)]">
+                    Tag up to 5 similar players (shown on both profiles).
+                  </div>
                 )}
               </div>
             </div>

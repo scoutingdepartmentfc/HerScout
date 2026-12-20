@@ -19,7 +19,7 @@ import {
   Filter, Search, Trash2, ListChecks, CheckCircle2, Users
 } from "lucide-react";
 
-type Tab = "today" | "calendar" | "agenda" | "upcoming" | "results";
+type Tab = "today" | "calendar" | "agenda" | "my_reports" | "upcoming" | "results";
 
 interface TeamSide {
   id?: string;
@@ -280,8 +280,51 @@ export default function MatchesPage() {
   const [lineupMatch, setLineupMatch] = useState<MatchRow | null>(null);
   const router = useRouter();
   const [urlReady, setUrlReady] = useState(false);
-  // Player clicked in the lineup → quick summary popup on top of it
   const [quickPlayer, setQuickPlayer] = useState<string | null>(null);
+  const [reportsByMatch, setReportsByMatch] = useState<Record<string, number>>({});
+  const [reportedItems, setReportedItems] = useState<any[]>([]);
+  const [unifiedSearch, setUnifiedSearch] = useState("");
+  const [playerHits, setPlayerHits] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetch("/api/reports")
+      .then((r) => (r.ok ? r.json() : { reports: [] }))
+      .then((j) => {
+        const list = Array.isArray(j.reports) ? j.reports : Array.isArray(j) ? j : [];
+        const counts: Record<string, number> = {};
+        const repRows: any[] = [];
+        for (const r of list) {
+          const mid = r?.spondaData?.matchId;
+          if (mid) {
+            counts[mid] = (counts[mid] || 0) + 1;
+          }
+          if (mid || (r.matchFixture && r.matchFixture !== "Full Player Dossier")) {
+            repRows.push(r);
+          }
+        }
+        setReportsByMatch(counts);
+        setReportedItems(repRows);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const q = unifiedSearch.trim();
+    if (q.length < 2) {
+      setPlayerHits([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetch(`/api/players?search=${encodeURIComponent(q)}&limit=4`)
+        .then((r) => (r.ok ? r.json() : { players: [] }))
+        .then((j) => {
+          const list = Array.isArray(j.players) ? j.players : Array.isArray(j) ? j : [];
+          setPlayerHits(list.slice(0, 4));
+        })
+        .catch(() => setPlayerHits([]));
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [unifiedSearch]);
   const pendingLeague = useRef<{ season: string | null; week: string | null } | null>(null);
   // Played / live / starting within 2 h: lineups are stored or fetched from Opta on first open
   const canOpen = (m: MatchRow) =>
@@ -790,6 +833,26 @@ export default function MatchesPage() {
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setTab("my_reports")}
+            className={`px-3.5 py-2 border font-mono text-[10px] uppercase tracking-[0.12em] inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              tab === "my_reports"
+                ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                : "bg-transparent text-[var(--text)] border-[var(--panel-border)] hover:border-[var(--rule-strong)]"
+            }`}
+          >
+            <ListChecks className="w-3.5 h-3.5" />
+            <span>MY REPORTS</span>
+            <span
+              className={`px-1.5 py-0.5 font-mono text-[9.5px] font-bold ${
+                tab === "my_reports" ? "bg-[var(--ink)] text-[var(--paper)]" : "bg-[var(--track)] text-[var(--text)]"
+              }`}
+            >
+              {reportedItems.length}
+            </span>
+          </button>
         </div>
       </div>
 
@@ -899,7 +962,117 @@ export default function MatchesPage() {
         </aside>
 
         {/* Right Content Area: Calendar / Today / Agenda / Fixtures */}
-        <div className="lg:col-span-9 xl:col-span-10 min-w-0">
+        <div className="lg:col-span-9 xl:col-span-10 min-w-0 space-y-4">
+          {/* Unified Search (§3): team, player (club + national team), or report */}
+          <div className="pn p-3 space-y-2.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]" />
+              <input
+                type="text"
+                value={unifiedSearch}
+                onChange={(e) => setUnifiedSearch(e.target.value)}
+                placeholder="Search team, player (club + national team), or match report..."
+                className="w-full pl-9 pr-8 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+              />
+              {unifiedSearch && (
+                <button
+                  type="button"
+                  onClick={() => setUnifiedSearch("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[10px] text-[var(--text-muted)] hover:text-white"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {unifiedSearch.trim().length >= 2 && (() => {
+              const q = unifiedSearch.trim().toLowerCase();
+              const teamMatches = matches.filter(
+                (m) =>
+                  m.home.name?.toLowerCase().includes(q) ||
+                  m.away.name?.toLowerCase().includes(q) ||
+                  m.competition?.toLowerCase().includes(q)
+              ).slice(0, 4);
+              const reportHits = reportedItems.filter(
+                (r) =>
+                  r.matchFixture?.toLowerCase().includes(q) ||
+                  r.playerName?.toLowerCase().includes(q)
+              ).slice(0, 3);
+
+              if (teamMatches.length === 0 && playerHits.length === 0 && reportHits.length === 0) {
+                return (
+                  <div className="font-mono text-[11px] text-[var(--text-muted)] px-1">
+                    No teams, players, or reports matching &ldquo;{unifiedSearch}&rdquo;.
+                  </div>
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 border-t border-[var(--rule)] text-[11.5px]">
+                  <div>
+                    <div className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                      Matches ({teamMatches.length})
+                    </div>
+                    {teamMatches.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => canOpen(m) && setLineupMatch(m)}
+                        className="w-full text-left py-1 px-1.5 hover:bg-[var(--hi)] flex items-center justify-between gap-2 truncate"
+                      >
+                        <span className="truncate text-white">{m.home.name} – {m.away.name}</span>
+                        <span className="font-mono text-[9.5px] text-[var(--text-muted)] shrink-0">
+                          {new Date(m.date).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" })}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    <div className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                      Players (Club + National) ({playerHits.length})
+                    </div>
+                    {playerHits.map((pl: any) => (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        onClick={() => router.push(`/players/${pl.id}`)}
+                        className="w-full text-left py-1 px-1.5 hover:bg-[var(--hi)] flex items-center justify-between gap-2 truncate"
+                      >
+                        <span className="truncate text-white">{pl.matchName || pl.name}</span>
+                        <span className="font-mono text-[9.5px] text-[var(--text-muted)] shrink-0">
+                          {pl.teamName || "—"} {pl.country ? `· ${pl.country}` : ""}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    <div className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                      Reports ({reportHits.length})
+                    </div>
+                    {reportHits.map((r: any) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() =>
+                          router.push(
+                            r?.spondaData?.matchId
+                              ? `/matches/${encodeURIComponent(r.spondaData.matchId)}/report`
+                              : `/reports/${r.id}`
+                          )
+                        }
+                        className="w-full text-left py-1 px-1.5 hover:bg-[var(--hi)] flex items-center justify-between gap-2 truncate"
+                      >
+                        <span className="truncate text-white">{r.playerName} · {r.matchFixture}</span>
+                        <span className="font-mono text-[9.5px] text-[var(--text-muted)] shrink-0">
+                          {r.overallRating != null ? `${Number(r.overallRating).toFixed(1)}/10` : "—"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
 
       {/* TAB CONTENT: CALENDAR */}
       {tab === "calendar" ? (
@@ -963,12 +1136,62 @@ export default function MatchesPage() {
               year={calCurrentDate.getFullYear()}
               month={calCurrentDate.getMonth()}
               matchesByDay={matchesByDay}
+              reportsByMatch={reportsByMatch}
               tzShort={tzShort}
               agenda={agenda}
               canOpen={(m) => canOpen(m as MatchRow)}
               onOpenMatch={(m) => setLineupMatch(m as MatchRow)}
               onToggleAgenda={(m, e) => toggleAgendaMatch(m as MatchRow, e)}
             />
+          )}
+        </div>
+      ) : tab === "my_reports" ? (
+        <div className="pn p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-[var(--rule)] pb-3">
+            <div>
+              <h2 className="font-display text-2xl font-extrabold uppercase text-white">My Match Reports</h2>
+              <p className="font-mono text-[10.5px] text-[var(--text-muted)] mt-0.5">
+                {reportedItems.length} match observations logged
+              </p>
+            </div>
+          </div>
+          {reportedItems.length === 0 ? (
+            <EmptyState
+              title="No match reports yet"
+              description="Open any played match and click Match report to rate players."
+            />
+          ) : (
+            <div className="divide-y divide-[var(--rule)]">
+              {reportedItems.map((r: any) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() =>
+                    router.push(
+                      r?.spondaData?.matchId
+                        ? `/matches/${encodeURIComponent(r.spondaData.matchId)}/report`
+                        : `/reports/${r.id}`
+                    )
+                  }
+                  className="w-full py-3 px-2 flex items-center justify-between gap-4 text-left hover:bg-[var(--hi)] transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-bold text-white truncate">
+                      {r.playerName} <span className="text-[var(--text-muted)] font-normal">· {r.matchFixture}</span>
+                    </div>
+                    <div className="font-mono text-[10px] text-[var(--text-muted)] mt-0.5">
+                      {r.scoutName || "Scout"} · {r.observationDate || (r.createdAt || "").slice(0, 10)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="font-mono text-[12px] font-bold text-white">
+                      {r.overallRating != null ? `${Number(r.overallRating).toFixed(1)} /10` : "—"}
+                    </span>
+                    <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Open →</span>
+                  </div>
+                </button>
+              ))}
+            </div>
           )}
         </div>
       ) : tab === "agenda" ? (

@@ -102,6 +102,8 @@ export function PitchLineup({
 
   const home = ctx.players.filter((p) => p.side === "home");
   const away = ctx.players.filter((p) => p.side === "away");
+  const homeRated = home.filter((p) => ratingOf(p) != null).length;
+  const awayRated = away.filter((p) => ratingOf(p) != null).length;
   const activePlayers = activeSide === "home" ? home : away;
   const activeTeam = activeSide === "home" ? ctx.match.home : ctx.match.away;
 
@@ -236,24 +238,24 @@ const fmtFormation = (f?: string | null) => (!f ? "—" : OPTA_FORMATIONS[f.trim
             <button
               type="button"
               onClick={() => setActiveSide("home")}
-              className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors ${
+              className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors cursor-pointer ${
                 activeSide === "home"
                   ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
                   : "text-[var(--text-muted)] hover:text-[var(--text)]"
               }`}
             >
-              {ctx.match.home.name}
+              {ctx.match.home.name} · {homeRated} / {home.length}
             </button>
             <button
               type="button"
               onClick={() => setActiveSide("away")}
-              className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors ${
+              className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors cursor-pointer ${
                 activeSide === "away"
                   ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
                   : "text-[var(--text-muted)] hover:text-[var(--text)]"
               }`}
             >
-              {ctx.match.away.name}
+              {ctx.match.away.name} · {awayRated} / {away.length}
             </button>
           </div>
           <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
@@ -291,13 +293,15 @@ const fmtFormation = (f?: string | null) => (!f ? "—" : OPTA_FORMATIONS[f.trim
           const r = ratingOf(p);
           const sel = p.id === selectedId;
           return (
-            <button
+              <button
               key={p.id}
               type="button"
               onClick={() => p.inDatabase && onSelect(p.id)}
               disabled={!p.inDatabase}
               title={p.inDatabase ? p.name : `${p.name} · not in the Player Database`}
-              className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center w-[98px] group disabled:opacity-40 cursor-pointer"
+              className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center w-[98px] group disabled:opacity-35 cursor-pointer transition-opacity ${
+                r == null && !sel ? "opacity-55 hover:opacity-100" : ""
+              }`}
               style={{ left: `${x}%`, top: `${y}%` }}
             >
               <span className="relative">
@@ -332,10 +336,11 @@ const fmtFormation = (f?: string | null) => (!f ? "—" : OPTA_FORMATIONS[f.trim
               </span>
               {r != null ? (
                 <span
-                  className="font-mono text-[10.5px] font-bold leading-tight mt-0.5"
+                  className="font-mono text-[10.5px] font-bold leading-tight mt-0.5 inline-flex items-center gap-0.5"
                   style={{ color: scoreColor(r, 10) }}
                 >
-                  {r.toFixed(1)}
+                  <span>✓</span>
+                  <span>{r.toFixed(1)}</span>
                 </span>
               ) : (
                 <span className="font-mono text-[9.5px] uppercase text-[var(--text-dim)] leading-tight mt-0.5">

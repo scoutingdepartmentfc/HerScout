@@ -390,6 +390,11 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
                 </span>
               )}
               {lowSample && <span title={LOW_SAMPLE_LABEL} className="border border-[var(--rule-strong)] px-1 text-[var(--text)]">Low sample</span>}
+              {minutesCount != null && minutesCount < 350 && (
+                <span className="border border-[var(--rule-strong)] px-1 font-mono text-[10px] text-[var(--text-muted)]" title="Under 350 minutes this season — showing previous full season baseline">
+                  SEASON {player.recentSeason || "25/26"}
+                </span>
+              )}
               {scoreBonus ? <span title="Goal bonus: top 25 % in NP goals and NP xG /90">+{scoreBonus.toFixed(1)} goals</span> : null}
               {customWeights && <span className="bg-[var(--paper)] text-[var(--ink)] px-1">Custom weights</span>}
             </div>

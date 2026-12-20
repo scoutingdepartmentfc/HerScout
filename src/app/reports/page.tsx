@@ -11,6 +11,7 @@ import { Input, Select } from "@/components/ui/Input";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/Table";
 import { LoadingState, EmptyState, ErrorState, SuccessBanner } from "@/components/ui/StatusStates";
 import { ScoutingReport, ReportType, ReportStatus, calculateTransparentOverallRating } from "@/lib/reports";
+import { scoreColor } from "@/lib/scorePalette";
 import { SpondaReportEditorModal } from "@/components/scouting/SpondaReportEditorModal";
 import { PlayerSearchModal } from "@/components/compare/PlayerSearchModal";
 import {
@@ -375,7 +376,8 @@ function ReportsListContent() {
             <div>
               <Select value={filterType} onChange={(e) => setFilterType(e.target.value)}>
                 <option value="all">All Report Types</option>
-                <option value="full_scouting">Full Player Scouting</option>
+                <option value="full_scouting">Full scouting</option>
+                <option value="match">Match</option>
                 <option value="match_observation">Match Observation</option>
                 <option value="live_scouting">Live Scouting</option>
                 <option value="opposition_analysis">Opposition Analysis</option>
@@ -435,7 +437,9 @@ function ReportsListContent() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((rep) => (
+                {filtered.map((rep) => {
+                  const isMatch = rep.reportType === "match" || rep.reportType === "match_observation";
+                  return (
                   <TableRow key={rep.id}>
                     <TableCell>
                       <div className="font-semibold text-white flex items-center gap-1.5">
@@ -449,9 +453,9 @@ function ReportsListContent() {
                       <div className="text-[10px] text-muted-foreground">{rep.playerClub}</div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" size="sm">
-                        {rep.reportType.replace("_", " ").toUpperCase()}
-                      </Badge>
+                      <span className="border border-[var(--panel-border)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text)]">
+                        {isMatch ? "MATCH" : "FULL SCOUTING"}
+                      </span>
                     </TableCell>
                     <TableCell>
                       <div className="text-white max-w-[200px] truncate">{rep.matchFixture || rep.competition}</div>
@@ -459,23 +463,32 @@ function ReportsListContent() {
                     </TableCell>
                     <TableCell>
                       <div className="text-white flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <User className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
                         <span>{rep.scoutName || rep.authorName}</span>
                       </div>
                       <div className="text-[10px] text-muted-foreground">{rep.authorRole}</div>
                     </TableCell>
                     <TableCell>
-                      {rep.spondaData?.ratingStars ? (
+                      {isMatch ? (
+                        rep.overallRating != null ? (
+                          <span
+                            className="font-score font-bold text-sm tabular-nums"
+                            style={{ color: scoreColor(rep.overallRating, 10) }}
+                          >
+                            {rep.overallRating.toFixed(1)} <span className="font-mono text-[10px] text-[var(--text-dim)]">/10</span>
+                          </span>
+                        ) : (
+                          <span className="font-mono text-xs text-[var(--text-dim)]">—</span>
+                        )
+                      ) : rep.spondaData?.ratingStars ? (
                         <div className="flex items-center gap-1">
-                          <span className="font-bold text-amber-400 text-sm font-mono">
+                          <span className="font-bold text-[var(--text)] text-sm font-mono">
                             ★ {rep.spondaData.ratingStars}
                           </span>
-                          <span className="text-[10px] text-slate-500">/ 5</span>
+                          <span className="text-[10px] text-[var(--text-dim)]">/ 5</span>
                         </div>
                       ) : (
-                        <span className="font-bold text-emerald-400 text-sm font-mono">
-                          {rep.overallRating !== null ? rep.overallRating.toFixed(1) : "N/A"}
-                        </span>
+                        <span className="font-mono text-xs text-[var(--text-dim)]">—</span>
                       )}
                     </TableCell>
                     <TableCell>
@@ -493,12 +506,16 @@ function ReportsListContent() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant={rep.recommendation.includes("tier_a") ? "tier-a" : "tier-b"}
-                        size="sm"
-                      >
-                        {rep.recommendation.replace("_tier_", " Tier ").toUpperCase()}
-                      </Badge>
+                      {isMatch ? (
+                        <span className="font-mono text-xs text-[var(--text-dim)]">—</span>
+                      ) : (
+                        <Badge
+                          variant={rep.recommendation.includes("tier_a") ? "tier-a" : "tier-b"}
+                          size="sm"
+                        >
+                          {rep.spondaData?.scoutDecision || rep.recommendation.replace("_tier_", " Tier ").toUpperCase()}
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1.5">
@@ -529,7 +546,8 @@ function ReportsListContent() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
               </TableBody>
             </Table>
           )}

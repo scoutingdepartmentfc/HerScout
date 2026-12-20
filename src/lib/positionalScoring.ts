@@ -153,7 +153,40 @@ export function exactPercentile(sortedAsc: number[], v: number, invert = false, 
   const better = invert ? lo : sortedAsc.length - hi;
   const equal = hi - lo + (includeSelf ? 1 : 0);
   const rank = better + (equal + 1) / 2;
-  return (100 * (n - rank)) / (n - 1);
+  const pct = (100 * (n - rank)) / (n - 1);
+  return Math.max(0, Math.min(100, pct));
+}
+
+/** Linear-interpolation percentile (numpy default) on an ascending sorted array. */
+export function percentileLinear(sortedAsc: number[], p: number): number | null {
+  const n = sortedAsc.length;
+  if (n === 0) return null;
+  if (n === 1) return sortedAsc[0];
+  const pos = (Math.max(0, Math.min(100, p)) / 100) * (n - 1);
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return sortedAsc[lo];
+  return sortedAsc[lo] + (pos - lo) * (sortedAsc[hi] - sortedAsc[lo]);
+}
+
+/**
+ * Min-max score (0–100) between P5 (L → 0) and P95 (H → 100) of the reference distribution.
+ * Lower-is-better (`invert = true`) swaps L and H: `100 * clamp((H - v) / (H - L), 0, 1)`.
+ */
+export function minMaxScore(
+  sortedAsc: number[],
+  v: number,
+  invert = false,
+  customL?: number | null,
+  customH?: number | null
+): number | null {
+  if (!sortedAsc.length && customL == null && customH == null) return null;
+  const L = customL ?? percentileLinear(sortedAsc, 5);
+  const H = customH ?? percentileLinear(sortedAsc, 95);
+  if (L == null || H == null) return null;
+  if (Math.abs(H - L) < 1e-12) return 50;
+  const raw = invert ? (H - v) / (H - L) : (v - L) / (H - L);
+  return Math.round(100 * Math.max(0, Math.min(1, raw)));
 }
 
 /** Rank (1 = best) of v among sortedAsc (+ herself when includeSelf). */
@@ -248,33 +281,54 @@ export interface Pools<T extends ScoreRow> {
   minMinutes: number;
   widened: boolean;
   label: string | null;
+  /** Optional P5/P95 override per metric key (used for Early season or Pooled tier < 8 players). */
+  leagueScaleOverride?: Record<string, { L: number; H: number }>;
+  scaleSourceLabel?: string | null;
 }
 
 /**
  * Comparison pools of one season (rows of every competition of that season, any position):
- *   league = her competition, her position (widened to the position group if < 20 at ≥ 450′), ≥ 450′
- *            (200′ if still fewer than 6);
+ *   league = her competition, her position (widened to the position group if < 20 at minMinutes), ≥ minMinutes;
  *   world  = every competition, her position, ≥ 450′ (widened the same way if < 20 in the whole world).
  */
-export function choosePools<T extends ScoreRow>(seasonRows: T[], grupo: string, competitionId: string): Pools<T> {
+export function choosePools<T extends ScoreRow>(
+  seasonRows: T[],
+  grupo: string,
+  competitionId: string,
+  options?: { dynamicMinMinutes?: number; tierCompIds?: string[]; tierLabel?: string }
+): Pools<T> {
   const broad = broaderGroups(grupo);
   const inGroups = (gs: string[]) => seasonRows.filter((r) => gs.includes(r.grupo_demarcacion || ""));
   const narrow = inGroups([grupo]);
-  const at450 = (rows: T[]) => perPlayer(rows.filter((r) => minutes(r) >= MIN_POOL_MINUTES));
+  const targetMin = options?.dynamicMinMinutes ?? MIN_POOL_MINUTES;
+  const atMin = (rows: T[]) => perPlayer(rows.filter((r) => minutes(r) >= targetMin));
 
   let leagueBase = narrow.filter((r) => r.competition_id === competitionId);
   let widened = false;
-  if (at450(leagueBase).length < MIN_POOL_PLAYERS && broad.groups.length > 1) {
+  if (atMin(leagueBase).length < MIN_POOL_PLAYERS && broad.groups.length > 1) {
     leagueBase = inGroups(broad.groups).filter((r) => r.competition_id === competitionId);
     widened = true;
   }
-  const minMinutes = at450(leagueBase).length >= 6 ? MIN_POOL_MINUTES : FALLBACK_POOL_MINUTES;
-  const league = perPlayer(leagueBase.filter((r) => minutes(r) >= minMinutes));
+  const minMinutes = atMin(leagueBase).length >= 6 ? targetMin : Math.min(targetMin, FALLBACK_POOL_MINUTES);
+  let league = perPlayer(leagueBase.filter((r) => minutes(r) >= minMinutes));
 
-  let world = at450(narrow);
-  if (world.length < MIN_POOL_PLAYERS && broad.groups.length > 1) world = at450(inGroups(broad.groups));
+  let scaleSourceLabel: string | null = null;
+  // §2.2 Small groups: if < 8 players, pool same position across all leagues of the same tier for L/H
+  if (league.length < 8 && options?.tierCompIds?.length) {
+    const tierSet = new Set(options.tierCompIds);
+    const pooledTier = perPlayer(inGroups(widened ? broad.groups : [grupo]).filter((r) => tierSet.has(r.competition_id) && minutes(r) >= minMinutes));
+    if (pooledTier.length >= 8) {
+      league = pooledTier;
+      scaleSourceLabel = options.tierLabel ? `Pooled ${options.tierLabel}` : "Pooled tier";
+    }
+  }
 
-  return { league, world, minMinutes, widened, label: widened ? broad.label : null };
+  let world = perPlayer(narrow.filter((r) => minutes(r) >= MIN_POOL_MINUTES));
+  if (world.length < MIN_POOL_PLAYERS && broad.groups.length > 1) {
+    world = perPlayer(inGroups(broad.groups).filter((r) => minutes(r) >= MIN_POOL_MINUTES));
+  }
+
+  return { league, world, minMinutes, widened, label: widened ? broad.label : null, scaleSourceLabel };
 }
 
 // ───────────────────────────── Scoring ─────────────────────────────
@@ -286,8 +340,15 @@ export interface MetricScore {
   /** Value after the small-sample adjustment (what is ranked). */
   adjustedValue: number | null;
   worldValue: number | null;
-  leaguePct: number | null; // rounded 0–100
-  worldPct: number | null;
+  leaguePct: number | null; // P5–P95 min-max score (0–100)
+  worldPct: number | null; // P5–P95 min-max score (0–100)
+  /** Old rank-based percentile (0–100), kept hidden for comparison and rank-based tags/filters. */
+  leagueRankPct?: number | null;
+  worldRankPct?: number | null;
+  leagueP5?: number | null;
+  leagueP95?: number | null;
+  worldP5?: number | null;
+  worldP95?: number | null;
   leagueRank: number | null;
   leagueTotal: number;
   worldRank: number | null;
@@ -471,6 +532,11 @@ export class PoolStats<T extends ScoreRow> {
     const value = metricValue(row.metricas, def.key);
     const L = this.leagueDist(def);
     const W = this.worldDist(def);
+    const ov = this.pools.leagueScaleOverride?.[def.key];
+    const lP5 = ov?.L ?? percentileLinear(L.vals, 5);
+    const lP95 = ov?.H ?? percentileLinear(L.vals, 95);
+    const wP5 = percentileLinear(W.adj, 5);
+    const wP95 = percentileLinear(W.adj, 95);
     const lMed = median(L.vals);
     const wMed = median(W.adj);
     const base = {
@@ -479,13 +545,27 @@ export class PoolStats<T extends ScoreRow> {
       value,
       leagueTotal: L.vals.length,
       worldTotal: W.adj.length,
+      leagueP5: lP5,
+      leagueP95: lP95,
+      worldP5: wP5,
+      worldP95: wP95,
       leagueMedian: lMed,
-      leagueMedianPct: lMed == null ? 50 : Math.round(exactPercentile(L.vals, lMed, def.invert) ?? 50),
+      leagueMedianPct: lMed == null ? 50 : (minMaxScore(L.vals, lMed, def.invert, lP5, lP95) ?? 50),
       worldMedian: wMed,
-      worldMedianPct: wMed == null ? 50 : Math.round(exactPercentile(W.adj, wMed, def.invert) ?? 50),
+      worldMedianPct: wMed == null ? 50 : (minMaxScore(W.adj, wMed, def.invert, wP5, wP95) ?? 50),
     };
     if (value == null) {
-      return { ...base, adjustedValue: null, worldValue: null, leaguePct: null, worldPct: null, leagueRank: null, worldRank: null };
+      return {
+        ...base,
+        adjustedValue: null,
+        worldValue: null,
+        leaguePct: null,
+        worldPct: null,
+        leagueRankPct: null,
+        worldRankPct: null,
+        leagueRank: null,
+        worldRank: null,
+      };
     }
     const adjusted = adjustForSample(row, def, L.mean);
     const worldMean = W.means.get(row.competition_id) ?? L.mean;
@@ -495,14 +575,18 @@ export class PoolStats<T extends ScoreRow> {
     const inL = L.ids.has(row.player_id);
     const inW = W.ids.has(row.player_id);
     const zero = zeroProduction(def, value);
-    const lp = zero ? 0 : exactPercentile(L.vals, adjusted ?? value, def.invert, !inL);
-    const wp = zero ? 0 : exactPercentile(W.adj, worldValue, def.invert, !inW);
+    const lScore = zero ? 0 : minMaxScore(L.vals, adjusted ?? value, def.invert, lP5, lP95);
+    const wScore = zero ? 0 : minMaxScore(W.adj, worldValue, def.invert, wP5, wP95);
+    const lRankPct = zero ? 0 : exactPercentile(L.vals, adjusted ?? value, def.invert, !inL);
+    const wRankPct = zero ? 0 : exactPercentile(W.adj, worldValue, def.invert, !inW);
     return {
       ...base,
       adjustedValue: adjusted,
       worldValue,
-      leaguePct: lp == null ? null : Math.round(lp),
-      worldPct: wp == null ? null : Math.round(wp),
+      leaguePct: lScore,
+      worldPct: wScore,
+      leagueRankPct: lRankPct == null ? null : Math.round(lRankPct),
+      worldRankPct: wRankPct == null ? null : Math.round(wRankPct),
       leagueRank: rankOf(L.vals, adjusted ?? value, def.invert),
       worldRank: rankOf(W.adj, worldValue, def.invert),
     };

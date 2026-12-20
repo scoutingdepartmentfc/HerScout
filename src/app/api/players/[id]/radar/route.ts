@@ -12,7 +12,7 @@ import { computeRatingTrend } from "@/lib/ratingTrend";
 import { getPositionBadge } from "@/lib/positions";
 import { ABOVE_TEAM_GAP, TAG_MIN_MINUTES, aboveTeamGap, clinicalInPool, previousSeasonName, teamMeans } from "@/lib/ratingTags";
 import { isDomesticRow, ratingRow } from "@/lib/internationalCompetitions";
-import { PoolStats, ScoreRow, addTeamShare, addRatingMetrics, choosePools, coefFor, broaderGroups, exactPercentile as exactPct } from "@/lib/positionalScoring";
+import { PoolStats, ScoreRow, addTeamShare, addRatingMetrics, adjustForSample, choosePools, coefFor, broaderGroups, exactPercentile as exactPct, minMaxScore, percentileLinear } from "@/lib/positionalScoring";
 
 /**
  * Positional Stats (Block 3), Similar Players (Block 4), and Positional Radar (Block 5)
@@ -336,26 +336,47 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     addTeamShare(all, teamRows);
     addRatingMetrics(all, teamRows); // RATING_SPEC: rt_… metrics (catalogue), share of team xG
 
-    const pools = choosePools(all, cfg.grupo, mine.competition_id);
+    const tmCount = teamMatches.of(mine);
+    const dynamicMinMinutes =
+      tmCount != null && tmCount > 0 && tmCount < 13
+        ? Math.min(450, Math.max(90, Math.round(0.4 * tmCount * 90)))
+        : undefined;
+    const pools = choosePools(all, cfg.grupo, mine.competition_id, { dynamicMinMinutes });
     const poolStats = new PoolStats(pools, coefOf);
     const meRow = ownRow;
     const scored = poolStats.score(meRow, cfg.metrics, cfg.bonus);
     const effectiveMinMinutes = pools.minMinutes;
+    const earlySeason = pools.league.length < 15 || (tmCount != null && tmCount > 0 && tmCount < 6);
+    const scaleSourceLabel = pools.scaleSourceLabel || (earlySeason ? `Early season` : null);
     const poolWidened = pools.widened;
     const poolLabel = pools.label;
     const leaguePool = pools.league;
     const overallPool = pools.world.some((r) => r.player_id === playerId) ? pools.world : [...pools.world, meRow];
 
-    // 4. Block 3 & Block 5 stats (league/world percentile, median reference, rank, distribution)
+    // Pre-group `all` by competition for "In other leagues" tab (§2.6)
+    const byCompAll = new Map<string, Row[]>();
+    for (const r of all) {
+      if ((Number(r.minutes_played) || 0) < effectiveMinMinutes) continue;
+      if (r.grupo_demarcacion !== cfg.grupo) continue;
+      const arr = byCompAll.get(r.competition_id);
+      if (arr) arr.push(r);
+      else byCompAll.set(r.competition_id, [r]);
+    }
+
+    // 4. Block 3 & Block 5 stats (league/world P5-P95 score, median reference, rank, distribution)
     const stats = cfg.metrics.map((st, i) => {
       const sc = scored.metrics[i];
-      const leagueVals = leaguePool
-        .map((r) => statValue(r.metricas as any, st.key))
-        .filter((v): v is number => v != null);
-      const distribution = (leaguePool.some((r) => r.player_id === playerId) ? leaguePool : [...leaguePool, meRow])
+      const Ldist = poolStats.leagueDist(st);
+      const lP5 = sc.leagueP5 ?? percentileLinear(Ldist.vals, 5);
+      const lP95 = sc.leagueP95 ?? percentileLinear(Ldist.vals, 95);
+      const playerMins = Number(meRow.minutes_played) || 0;
+      const belowPoolMin = playerMins < effectiveMinMinutes;
+
+      const distribution = leaguePool
         .map((r) => {
           const val = statValue(r.metricas as any, st.key);
-          return val == null
+          const adj = adjustForSample(r, st, Ldist.mean) ?? val;
+          return val == null || adj == null
             ? null
             : {
                 playerId: r.player_id,
@@ -363,25 +384,59 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
                 teamName: r.teams?.name || "",
                 badgeUrl: r.teams?.badge_url || null,
                 value: val,
+                adjustedValue: adj,
                 minutes: Number(r.minutes_played) || 0,
-                percentile: Math.round(percentile(leagueVals, val, st.invert) ?? 0),
+                percentile: minMaxScore(Ldist.vals, adj, st.invert, lP5, lP95) ?? 0,
               };
         })
         .filter((e): e is NonNullable<typeof e> => e != null)
-        .sort((a, b) => (st.invert ? a.value - b.value : b.value - a.value));
+        .sort((a, b) => (st.invert ? a.adjustedValue - b.adjustedValue : b.adjustedValue - a.adjustedValue));
+
+      // Ensure header rank always matches the exact row number in `distribution`
+      const idxInDist = distribution.findIndex((d) => d.playerId === playerId);
+      const exactHeaderRank = idxInDist >= 0 ? idxInDist + 1 : sc.leagueRank;
+
+      // "In other leagues" (§2.6): leagues with >= 8 qualified players in this position group
+      const otherLeagues = Array.from(byCompAll.entries())
+        .filter(([, rows]) => rows.length >= 8)
+        .map(([cid, rows]) => {
+          const vals = rows
+            .map((r) => statValue(r.metricas as any, st.key))
+            .filter((v): v is number => v != null)
+            .sort((a, b) => a - b);
+          const p5 = percentileLinear(vals, 5);
+          const p95 = percentileLinear(vals, 95);
+          const sampleRow = rows[0];
+          return {
+            compId: cid,
+            name: sampleRow?.competitions?.name || cid,
+            coef: coefOf(cid),
+            isOwn: cid === mine.competition_id,
+            count: vals.length,
+            p5,
+            p95,
+            values: vals,
+          };
+        })
+        .filter((lg) => lg.count >= 8)
+        .sort((a, b) => (a.isOwn === b.isOwn ? b.coef - a.coef : a.isOwn ? -1 : 1))
+        .slice(0, 14);
 
       return {
         ...st,
         value: sc.value,
-        adjustedValue: sc.adjustedValue, // after the small-sample adjustment (what is ranked)
+        adjustedValue: sc.adjustedValue,
         worldValue: sc.worldValue,
-        playerMinutes: Number(meRow.minutes_played) || 0,
-        leagueRank: sc.leagueRank,
+        playerMinutes: playerMins,
+        belowPoolMin,
+        leagueRank: exactHeaderRank,
         leagueTotal: sc.leagueTotal,
         overallRank: sc.worldRank,
         overallTotal: sc.worldTotal,
         worldRank: sc.worldRank,
         worldTotal: sc.worldTotal,
+        leagueP5: lP5,
+        leagueP95: lP95,
         leagueAvg: sc.leagueMedian,
         leagueMedian: sc.leagueMedian,
         leagueAvgPercentile: sc.leagueMedianPct,
@@ -392,6 +447,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         worldMedian: sc.worldMedian,
         worldMedianPercentile: sc.worldMedianPct,
         distribution,
+        otherLeagues,
       };
     });
 
@@ -532,6 +588,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       lowSample: isLowSample(mine.minutes_played, teamMatches.of(mine), mine.matches_played),
       reliability: scored.reliability,
       minMinutes: effectiveMinMinutes,
+      earlySeason,
+      scaleSourceLabel,
       poolWidened,
       poolLabel,
       playerMinutes: Number(meRow.minutes_played) || 0,

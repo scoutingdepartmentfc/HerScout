@@ -74,16 +74,18 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
       {(
         [
-          ["full", `Full reports · ${reports.length}`],
-          ["match", `Match reports · ${matchReports.length}`],
+          ["full", `Full · ${reports.length}`],
+          ["match", `Match · ${matchReports.length}`],
         ] as const
       ).map(([k, label]) => (
         <button
           key={k}
           type="button"
           onClick={() => setTab(k)}
-          className={`rounded-[6px] border px-2 py-[2px] text-[10.5px] whitespace-nowrap ${
-            tab === k ? "border-[#5b8cff] text-white" : "border-[#1c2a45] text-[#8796b3] hover:text-white"
+          className={`rounded-[2px] border px-2 py-[2px] font-mono text-[10.5px] whitespace-nowrap transition-colors ${
+            tab === k
+              ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+              : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-white"
           }`}
         >
           {label}
@@ -332,8 +334,8 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
               {[1, 2, 3, 4, 5].map((i) => (
                 <i
                   key={i}
-                  className="w-[11px] h-[6px] rounded-[2px] block"
-                  style={{ backgroundColor: i <= pb.blocks ? "#5b8cff" : "#22304d" }}
+                  className="w-[11px] h-[6px] rounded-[1px] block"
+                  style={{ backgroundColor: i <= pb.blocks ? "var(--paper)" : "var(--rule-strong)" }}
                 />
               ))}
             </span>
@@ -383,16 +385,16 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
 
       {/* One-line Opinion Quote */}
       {opinion && (
-        <div className="mt-2 text-[11px] text-[#c8d3e6] leading-snug border-l-2 border-[#5b8cff] pl-2 line-clamp-2 italic">
+        <div className="mt-2 text-[11px] text-[var(--text)] leading-snug border-l-2 border-[var(--paper)] pl-2 line-clamp-2 italic">
           &ldquo;{opinion}&rdquo;
         </div>
       )}
 
       {/* Card Footer */}
-      <div className="mt-auto pt-2 border-t border-[#1c2a45] flex items-center justify-between text-[11px]">
-        <span className="text-[#8796b3]">Click the card → full-screen report</span>
-        <span className="bg-[#3B6FF5] hover:bg-[#5B8CFF] text-white px-2.5 py-1 rounded-[6px] font-bold tracking-[0.05em] uppercase text-[10px]">
-          Open report ⤢
+      <div className="mt-auto pt-2 border-t border-[var(--rule)] flex items-center justify-between text-[11px]">
+        <span className="text-[var(--text-muted)]">Click the card → full-screen report</span>
+        <span className="bg-[var(--paper)] hover:bg-white text-[var(--ink)] px-2.5 py-1 rounded-[2px] font-mono font-bold tracking-[0.05em] uppercase text-[10px]">
+          Open full report →
         </span>
       </div>
     </ExpandableCard>

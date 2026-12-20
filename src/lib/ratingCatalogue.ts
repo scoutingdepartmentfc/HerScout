@@ -88,8 +88,8 @@ export const RATING_METRICS: Record<string, RatingMetricDef> = Object.fromEntrie
     }),
     d("rt_blocks_p90", "Shots blocked /90", "Blocks", "volume", "outfielderBlock", "Shots blocked per 90", "Exacta"),
     d("rt_team_xg_share", "Share of team xG", "Team xG %", "share", "xG jugadora ÷ xG del equipo", "xG ÷ suma del xG de su equipo en el export", "Buena"),
-    d("rt_goals_prevented_p90", "Goals prevented /90", "Goals prev.", "centered", "xG en contra (modelo propio) − goalsConceded", "Prevented goals per 90", "Pendiente", {
-      approx: "Opta no da xGOT: xG en contra de nuestro modelo",
+    d("rt_goals_prevented_p90", "Goals prevented /90", "Goals prev.", "centered", "xGOT faced (post-shot xG) − goalsConceded", "Prevented goals per 90", "Exacta", {
+      approx: "Opta: xGOT faced − goalsConceded (fallback: xG conceded − goalsConceded si no hay xGOT)",
     }),
     d("rt_save_pct", "Save %", "Save %", "pct", "saves ÷ (saves + goalsConceded)", "Save rate, %", "Exacta", { k: 6 }),
     d("rt_exits_p90", "Exits /90", "Exits", "volume", "accurateKeeperSweeper", "Exits per 90", "Aproximada"),
@@ -144,7 +144,14 @@ export function ratingInputs(
   const gk = grupo === "Porteros";
 
   const goals = val(m, "of_goles_p90");
-  set("rt_np_goals_p90", val(m, "of_goles_sin_penalti_p90") ?? goals);
+  const npStored = val(m, "of_goles_sin_penalti_p90");
+  const penTaken90 = val(m, "abp_lanzador_penaltis_p90") ?? 0;
+  const npMinBound = goals != null ? Math.max(0, goals - penTaken90) : null;
+  const npGoals =
+    npStored != null && (npMinBound == null || npStored >= npMinBound - 0.01)
+      ? npStored
+      : npMinBound ?? goals;
+  set("rt_np_goals_p90", npGoals);
   const xg = val(m, "of_xG_p90");
   const npxgStored = val(m, "of_xg_sin_penalti_p90");
   const pens = val(m, "abp_lanzador_penaltis_p90") ?? 0;
@@ -198,10 +205,20 @@ export function ratingInputs(
   set("rt_interceptions_p90", val(m, "def_intercepciones_padj_p90") ?? val(m, "def_intercepciones_p90"));
   set("rt_blocks_p90", val(m, "def_bloqueos_p90"));
 
-  const gp = val(m, "def_goles_menos_xgc_p90"); // stored as goals − xG (negative = good)
-  set("rt_goals_prevented_p90", gp == null ? null : -gp);
-  const sv = val(m, "def_paradas_p90");
+  const xgot = val(m, "def_xgot_contra_p90") ?? val(m, "def_xgot_p90");
   const gc = val(m, "def_goles_encajados_p90");
+  const gpDirect = val(m, "def_goles_prevenidos_p90");
+  const gpFallback = val(m, "def_goles_menos_xgc_p90"); // stored as goals − xG (negative = good)
+  const gp =
+    gpDirect != null
+      ? gpDirect
+      : xgot != null && gc != null
+        ? xgot - gc
+        : gpFallback == null
+          ? null
+          : -gpFallback;
+  set("rt_goals_prevented_p90", gp);
+  const sv = val(m, "def_paradas_p90");
   const svp = val(m, "def_paradas_pct");
   if (sv != null && gc != null) {
     const att = (sv + gc) * m90;

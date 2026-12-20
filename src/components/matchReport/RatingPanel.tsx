@@ -2,36 +2,18 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Pencil, Plus, User } from "lucide-react";
-import { adjustedRating, isOptaConsistent } from "@/lib/matchReportLogic";
+import { ChevronLeft, ChevronRight, Pencil, Plus, User, X } from "lucide-react";
+import { snapMatchRating } from "@/lib/matchReportLogic";
 import { scoreColor } from "@/lib/scorePalette";
 import { SPONDA_TEC_TAC_TAGS } from "@/lib/spondaReportOptions";
-import { RatingBar, ScoreChip, StarsAdjust, TriToggle } from "./controls";
+import { RatingBar } from "./controls";
 import {
   FORMATIONS,
-  PILLARS,
   POSITION_CODES,
-  VS_DIMENSIONS,
-  fmtDate,
   type Draft,
   type MatchContext,
   type Participant,
 } from "./types";
-
-function suggestedTags(code: string | null): string[] {
-  const all = SPONDA_TEC_TAC_TAGS.flatMap((c) => c.tags);
-  const pick = (names: string[]) => names.filter((n) => all.includes(n));
-  const c = (code || "").toUpperCase();
-  if (c === "GK") return pick(["GK 1v1", "Advanced GK", "Aerial Balls"]);
-  if (["CB", "LCB", "RCB"].includes(c)) return pick(["Defensive Duels", "Aerial Balls", "Defensive Anticipation", "Long Pass", "Defensive Covering"]);
-  if (["LB", "RB", "LWB", "RWB"].includes(c)) return pick(["Overlapping Runs", "Crosser", "Defensive Recovery", "Tracking Back", "1v1"]);
-  if (["CDM", "CM"].includes(c)) return pick(["Line-Breaking Pass", "Pressure Reception", "Game Vision", "Defensive Positioning", "Scanning"]);
-  if (["CAM", "LM", "RM"].includes(c)) return pick(["Between-Lines Reception", "Magic Pass", "Late Box Arrival", "Tight-Space Dribbling", "Long Shooter"]);
-  if (["LW", "RW"].includes(c)) return pick(["1v1", "Crosser", "Width Creation", "Runs in Behind", "Driving Line-Breaker"]);
-  return pick(["Goal Hunter", "Runs in Behind", "Header", "Box Arrival", "Ball Protector"]);
-}
-
-const ALL_TAGS = Array.from(new Set(SPONDA_TEC_TAC_TAGS.flatMap((c) => c.tags)));
 
 const OPTA_FORMATIONS: Record<string, string> = {
   "2": "4-4-2", "442": "4-4-2", "3": "4-1-2-1-2", "4": "4-3-3", "433": "4-3-3", "5": "4-5-1", "6": "4-4-1-1",
@@ -41,8 +23,10 @@ const OPTA_FORMATIONS: Record<string, string> = {
 };
 const fmtFormation = (f?: string | null) => (!f ? "—" : OPTA_FORMATIONS[f.trim()] || f);
 
+const TAG_CATEGORIES = SPONDA_TEC_TAC_TAGS.filter((c) => !c.gkOnly);
+const ALL_TAGS = Array.from(new Set(SPONDA_TEC_TAC_TAGS.flatMap((c) => c.tags)));
+
 export function RatingPanel({
-  ctx,
   player: p,
   draft: d,
   onChange,
@@ -75,42 +59,37 @@ export function RatingPanel({
   const [editPos, setEditPos] = useState(false);
   const [editSys, setEditSys] = useState(false);
   const [tagQuery, setTagQuery] = useState("");
-  const [showTagInput, setShowTagInput] = useState(false);
+  const [selectedCat, setSelectedCat] = useState<string>(TAG_CATEGORIES[0]?.category || "01 On the ball");
 
-  const h = p.history;
   const rating = d.matchRating;
-  const consistent = rating == null || isOptaConsistent(rating, p.optaRating);
-  const adjusted = rating != null ? adjustedRating(rating, p.tierDiff) : null;
-  const optaDelta = rating != null && p.optaRating != null ? Math.abs(rating - p.optaRating) : null;
+  const ev = p.eventing;
+  const kv = (v: number | null | undefined) => (v == null ? "—" : v);
 
-  const tagOptions = useMemo(() => {
-    const base = h.tags.length ? h.tags : suggestedTags(d.positionStart);
-    return Array.from(new Set([...base, ...d.tagsSeen]));
-  }, [h.tags, d.positionStart, d.tagsSeen]);
+  const categoryTags = useMemo(() => {
+    const found = SPONDA_TEC_TAC_TAGS.find((c) => c.category === selectedCat);
+    return found ? found.tags : [];
+  }, [selectedCat]);
 
   const tagMatches = tagQuery.trim()
-    ? ALL_TAGS.filter((t) => t.toLowerCase().includes(tagQuery.toLowerCase()) && !tagOptions.includes(t)).slice(0, 6)
+    ? ALL_TAGS.filter((t) => t.toLowerCase().includes(tagQuery.toLowerCase()) && !d.tagsSeen.includes(t)).slice(0, 8)
     : [];
 
   const toggleTag = (t: string) =>
     onChange({ tagsSeen: d.tagsSeen.includes(t) ? d.tagsSeen.filter((x) => x !== t) : [...d.tagsSeen, t] });
-
-  const ev = p.eventing;
-  const kv = (v: number | null | undefined) => (v == null ? "—" : v);
 
   const selCls =
     "bg-[#0C0C0C] border border-[var(--panel-border)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--text)] outline-none focus:border-[var(--text)]";
 
   return (
     <div className="pn flex flex-col h-full min-h-0 overflow-hidden">
-      {/* Player Header (matches 4a) */}
+      {/* Player Header */}
       <div className="px-5 py-3.5 border-b border-[var(--rule)] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-14 h-14 rounded-full overflow-hidden bg-[#1B1B1A] border border-[var(--rule-strong)] shrink-0 flex items-center justify-center">
             {p.photoUrl ? (
               <img src={p.photoUrl} alt="" className="w-full h-full object-cover object-top mono-photo" />
             ) : (
-              <User className="w-4 h-4 text-[var(--text-dim)]" />
+              <User className="w-5 h-5 text-[var(--text-dim)]" />
             )}
           </div>
           <div className="min-w-0">
@@ -118,7 +97,7 @@ export function RatingPanel({
               <Link
                 href={`/players/${p.id}`}
                 target="_blank"
-                className="text-[15px] font-bold text-[var(--text)] hover:underline truncate"
+                className="text-[16px] font-bold text-[var(--text)] hover:underline truncate"
               >
                 {p.name}
               </Link>
@@ -193,7 +172,7 @@ export function RatingPanel({
           </div>
         </div>
 
-        {/* Right: Pagination ‹ 9 / 26 › */}
+        {/* Right: Pagination */}
         <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10.5px] text-[var(--text-muted)]">
           <button
             type="button"
@@ -218,8 +197,8 @@ export function RatingPanel({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3.5 space-y-4">
-        {/* 6-col Eventing Strip */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5">
+        {/* 6-col Eventing Strip (read-only) */}
         <div className="grid grid-cols-6 gap-2 pb-3 border-b border-[var(--rule)]">
           {[
             ["GOALS", kv(ev.goals)],
@@ -236,197 +215,141 @@ export function RatingPanel({
           ))}
         </div>
 
-        {/* MATCH RATING /10 · REQUIRED */}
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[9.5px] uppercase tracking-[0.1em]">
-            <span className="text-[var(--text-muted)]">MATCH RATING /10 · REQUIRED</span>
-            <span className="text-[var(--text-dim)] flex flex-wrap items-center gap-1.5">
-              <span>
-                OPTA <ScoreChip value={p.optaRating} className="text-[10px]" />
-              </span>
-              {optaDelta != null && (
-                <span className={consistent ? "text-[var(--text-muted)]" : "text-[var(--text)] font-bold"}>
-                  · Δ {optaDelta.toFixed(1)} {consistent ? "✓" : "⚠"}
-                </span>
-              )}
-              <span>
-                · ADJ. VS TIER <ScoreChip value={adjusted} className="text-[10px]" />
-              </span>
-              <span>· HER AVG {h.avgRating != null ? h.avgRating.toFixed(1) : "—"}</span>
-            </span>
+        {/* MATCH RATING /10 (keys 1-0 + -½ / +½) */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 font-mono text-[9.5px] uppercase tracking-[0.12em]">
+            <span className="text-[var(--text-muted)]">MATCH RATING /10 · KEYS 1–0</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onChange({ matchRating: snapMatchRating((rating ?? 6) - 0.5) })}
+                className="px-2 py-0.5 border border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] cursor-pointer"
+              >
+                − ½
+              </button>
+              <button
+                type="button"
+                onClick={() => onChange({ matchRating: snapMatchRating((rating ?? 6) + 0.5) })}
+                className="px-2 py-0.5 border border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] cursor-pointer"
+              >
+                + ½
+              </button>
+            </div>
           </div>
 
           <RatingBar value={rating} onChange={(v) => onChange({ matchRating: v })} />
 
-          <div className="flex items-baseline justify-between">
+          <div className="flex items-baseline gap-2">
             <span
-              className="font-score text-[26px] font-bold leading-none tabular-nums"
+              className="font-score text-[34px] font-bold leading-none tabular-nums"
               style={{ color: rating != null ? scoreColor(rating, 10) : "var(--text-dim)" }}
             >
               {rating != null ? rating.toFixed(1) : "—"}
             </span>
-            {!consistent && (
-              <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text)]">
-                ⚠ DIFFERS FROM OPTA · NOTE REQUIRED
-              </span>
-            )}
-          </div>
-
-          {!consistent && (
-            <input
-              value={d.consistencyNote}
-              onChange={(e) => onChange({ consistencyNote: e.target.value })}
-              placeholder="Why does your rating differ from Opta? (required to publish)"
-              className="w-full px-3 py-1.5 bg-[#0C0C0C] border border-[var(--text-muted)] text-[11.5px] text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none focus:border-[var(--text)]"
-            />
-          )}
-        </div>
-
-        {/* STARS */}
-        <div className="pt-2 border-t border-[var(--rule)] space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[9.5px] uppercase tracking-[0.1em]">
-            <span className="text-[var(--text-muted)]">STARS</span>
-            <span className="text-[var(--text-dim)]">
-              {p.stars.source === "none" && p.stars.mineNow == null
-                ? "FIRST TIME · SET STARS"
-                : `YOUR LAST ${p.stars.mineNow != null ? p.stars.mineNow.toFixed(1) : "—"} · SCOUTS AVG ${
-                    p.stars.avgNow != null ? p.stars.avgNow.toFixed(1) : "—"
-                  } (${p.stars.scouts})`}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">NOW</span>
-              <StarsAdjust value={d.ratingNow} tone="now" onChange={(v) => onChange({ ratingNow: v })} />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">POTENTIAL</span>
-              <StarsAdjust value={d.ratingPotential} tone="potential" onChange={(v) => onChange({ ratingPotential: v })} />
-            </div>
+            <span className="font-mono text-[11px] text-[var(--text-dim)]">/ 10</span>
           </div>
         </div>
 
-        {/* SINCE LAST TIME / PILLAR FLASH */}
+        {/* COMMENT (optional) */}
         <div className="pt-2 border-t border-[var(--rule)] space-y-2">
-          {h.seenBefore ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[9.5px] uppercase tracking-[0.1em]">
-                <span className="text-[var(--text-muted)]">SINCE LAST TIME</span>
-                <span className="text-[var(--text-dim)]">
-                  LAST SEEN {fmtDate(h.lastSeen?.date)}
-                  {h.lastSeen?.opponent ? ` @ ${h.lastSeen.opponent.toUpperCase()}` : ""}
-                  {h.lastSeen?.rating != null ? ` · ${h.lastSeen.rating.toFixed(1)}` : ""}
-                  {h.fullReport?.score != null ? ` · FULL REPORT ${h.fullReport.score}` : ""}
-                </span>
-              </div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                PLAYED MORE?{" "}
-                <span className="text-[var(--text)]">
-                  {p.minutes != null ? `${p.minutes}'` : "—"} VS AVG {h.avgMinutes != null ? `${h.avgMinutes}'` : "—"}
-                  {p.minutes != null && h.avgMinutes != null ? (p.minutes >= h.avgMinutes ? " ▲" : " ▼") : ""}
-                </span>
-              </div>
-              <div className="space-y-1.5 pt-1">
-                {VS_DIMENSIONS.map((dim) => (
-                  <div key={dim.key} className="grid grid-cols-[120px_1fr] items-center gap-3">
-                    <span className="text-[12px] text-[var(--text-muted)]">{dim.label}</span>
-                    <TriToggle
-                      value={d.vsLast[dim.key]}
-                      onChange={(v) => {
-                        const next = { ...d.vsLast };
-                        if (v === undefined) delete next[dim.key];
-                        else next[dim.key] = v;
-                        onChange({ vsLast: next });
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center justify-between font-mono text-[9.5px] uppercase tracking-[0.1em]">
-                <span className="text-[var(--text-muted)]">PILLAR FLASH</span>
-                <span className="text-[var(--text-dim)]">FIRST TIME · OPTIONAL</span>
-              </div>
-              <div className="space-y-1.5 pt-1">
-                {PILLARS.map((pl) => (
-                  <div key={pl.key} className="grid grid-cols-[120px_1fr] items-center gap-3">
-                    <span className="text-[12px] text-[var(--text-muted)]">{pl.label}</span>
-                    <TriToggle
-                      value={d.pillarFlash[pl.key]}
-                      onChange={(v) => {
-                        const next = { ...d.pillarFlash };
-                        if (v === undefined) delete next[pl.key];
-                        else next[pl.key] = v;
-                        onChange({ pillarFlash: next });
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+          <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            COMMENT · OPTIONAL
+          </div>
+          <textarea
+            rows={3}
+            value={d.playerNote}
+            onChange={(e) => onChange({ playerNote: e.target.value })}
+            placeholder="What did you see today? (optional)"
+            className="w-full px-3 py-2.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[12.5px] text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none focus:border-[var(--text)] resize-y"
+          />
         </div>
 
-        {/* WATCH FOR (her weaknesses) */}
-        {h.watchFor.length > 0 && (
-          <div className="pt-2 border-t border-[var(--rule)] space-y-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              WATCH FOR
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {h.watchFor.map((item) => {
-                const cur = d.watchFor[item];
-                const active = cur === "better";
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => {
-                      const next = { ...d.watchFor };
-                      if (!cur) next[item] = "better";
-                      else if (cur === "better") next[item] = "same";
-                      else if (cur === "same") next[item] = "worse";
-                      else delete next[item];
-                      onChange({ watchFor: next });
-                    }}
-                    title="Click to cycle: Improved → Same → Worse → Clear"
-                    className={`px-2.5 py-1 border font-mono text-[10px] uppercase tracking-[0.08em] transition-colors cursor-pointer ${
-                      active
-                        ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
-                        : cur === "worse"
-                        ? "border-[#D21F12] text-[#D21F12]"
-                        : cur === "same"
-                        ? "border-[var(--text-muted)] text-[var(--text)]"
-                        : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                    }`}
-                  >
-                    {cur === "better" ? "✓ " : cur === "worse" ? "▼ " : cur === "same" ? "= " : ""}
-                    {item}
-                    {cur === "better" ? " IMPROVED" : ""}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* TAGS SEEN TODAY */}
-        <div className="pt-2 border-t border-[var(--rule)] space-y-2">
+        {/* TAGS SEEN TODAY (with category dropdown + search/create) */}
+        <div className="pt-2 border-t border-[var(--rule)] space-y-3">
           <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
             TAGS SEEN TODAY
           </div>
-          <div className="flex flex-wrap gap-1.5 items-center">
-            {tagOptions.map((t) => {
+
+          {/* Chosen tags */}
+          {d.tagsSeen.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {d.tagsSeen.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => toggleTag(t)}
+                  className="px-2.5 py-1 bg-[var(--paper)] text-[var(--ink)] border border-[var(--paper)] font-mono text-[10.5px] font-bold uppercase tracking-[0.06em] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>{t}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Add tag search + Category dropdown */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="relative">
+              <div className="flex items-center border border-[var(--panel-border)] bg-[#0C0C0C] px-2.5 py-1.5">
+                <Plus className="w-3.5 h-3.5 text-[var(--text-dim)] mr-1.5 shrink-0" />
+                <input
+                  value={tagQuery}
+                  onChange={(e) => setTagQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && tagQuery.trim()) {
+                      e.preventDefault();
+                      toggleTag(tagMatches[0] || tagQuery.trim());
+                      setTagQuery("");
+                    }
+                  }}
+                  placeholder="Add tag..."
+                  className="w-full bg-transparent text-[11.5px] text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none"
+                />
+              </div>
+              {tagMatches.length > 0 && (
+                <div className="absolute z-20 mt-1 w-full border border-[var(--panel-border)] bg-[#131312] p-1 shadow-xl max-h-40 overflow-y-auto">
+                  {tagMatches.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        toggleTag(t);
+                        setTagQuery("");
+                      }}
+                      className="block w-full px-2.5 py-1.5 text-left font-mono text-[10.5px] text-[var(--text-muted)] hover:bg-[var(--hi)] hover:text-[var(--text)]"
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <select
+              value={selectedCat}
+              onChange={(e) => setSelectedCat(e.target.value)}
+              className="border border-[var(--panel-border)] bg-[#0C0C0C] px-2.5 py-1.5 font-mono text-[10.5px] uppercase text-[var(--text)] outline-none focus:border-[var(--text)]"
+            >
+              {TAG_CATEGORIES.map((c) => (
+                <option key={c.category} value={c.category}>
+                  {c.category}
+                </option>
+              ))}
+              {p.positionStart === "GK" && <option value="GK">GK</option>}
+            </select>
+          </div>
+
+          {/* Category toggle chips */}
+          <div className="flex flex-wrap gap-1.5">
+            {categoryTags.map((t) => {
               const on = d.tagsSeen.includes(t);
               return (
                 <button
                   key={t}
                   type="button"
-                  tabIndex={-1}
                   onClick={() => toggleTag(t)}
-                  className={`px-2.5 py-1 border font-mono text-[10px] uppercase tracking-[0.08em] transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 border font-mono text-[10px] uppercase tracking-[0.06em] transition-colors cursor-pointer ${
                     on
                       ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
                       : "bg-transparent text-[var(--text-muted)] border-[var(--panel-border)] hover:border-[var(--rule-strong)] hover:text-[var(--text)]"
@@ -437,65 +360,7 @@ export function RatingPanel({
                 </button>
               );
             })}
-
-            {showTagInput ? (
-              <div className="relative">
-                <input
-                  autoFocus
-                  value={tagQuery}
-                  onChange={(e) => setTagQuery(e.target.value)}
-                  onBlur={() => setTimeout(() => setShowTagInput(false), 180)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && tagQuery.trim()) {
-                      toggleTag(tagMatches[0] || tagQuery.trim());
-                      setTagQuery("");
-                      setShowTagInput(false);
-                    }
-                  }}
-                  placeholder="Add tag..."
-                  className="w-28 px-2 py-1 bg-[#0C0C0C] border border-[var(--text)] font-mono text-[10px] text-[var(--text)] outline-none"
-                />
-                {tagMatches.length > 0 && (
-                  <div className="absolute z-20 mt-1 w-52 border border-[var(--panel-border)] bg-[#131312] p-1 shadow-xl">
-                    {tagMatches.map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          toggleTag(t);
-                          setTagQuery("");
-                          setShowTagInput(false);
-                        }}
-                        className="block w-full px-2 py-1 text-left font-mono text-[10.5px] text-[var(--text-muted)] hover:bg-[var(--hi)] hover:text-[var(--text)]"
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowTagInput(true)}
-                className="px-2.5 py-1 border border-[var(--panel-border)] font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3 h-3" /> TAG
-              </button>
-            )}
           </div>
-        </div>
-
-        {/* Player note */}
-        <div className="pt-1">
-          <input
-            type="text"
-            value={d.playerNote}
-            onChange={(e) => onChange({ playerNote: e.target.value })}
-            placeholder="Player note..."
-            className="w-full px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[12px] text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none focus:border-[var(--text)]"
-          />
         </div>
       </div>
 

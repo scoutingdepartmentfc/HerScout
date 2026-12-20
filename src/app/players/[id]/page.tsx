@@ -63,6 +63,9 @@ interface PositionalApiResponse {
   bonusWorld?: number;
   lowSample?: boolean;
   reliability?: 1 | 2 | 3;
+  minMinutes?: number;
+  earlySeason?: boolean;
+  scaleSourceLabel?: string | null;
   poolWidened?: boolean;
   poolLabel?: string | null;
   stats?: PositionalStatItem[];
@@ -114,6 +117,59 @@ export default function PlayerProfilePage() {
   const [posReload, setPosReload] = useState(0);
   const retryPos = posFailed ? () => setPosReload((k) => k + 1) : undefined;
   const [comparePlayerId, setComparePlayerId] = useState<string>("");
+  const [posCompareMode, setPosCompareMode] = useState<"median" | "lastSeason">("median");
+  const [prevPosRaw, setPrevPosRaw] = useState<any>(null);
+
+  const prevSeasonInfo = useMemo(() => {
+    const rows: any[] = data?.seasonStats || [];
+    const curSeason = posData?.season || data?.player?.recentSeason || "";
+    const candidates = rows
+      .filter((r) => (Number(r.minutes_played) || 0) >= 90 && r.season_name && r.season_name !== curSeason)
+      .sort((a, b) => String(b.season_name).localeCompare(String(a.season_name)));
+    const prev = candidates[0];
+    if (!prev) return null;
+    const club = prev.team_name || data?.player?.teamName || "";
+    return {
+      seasonName: prev.season_name as string,
+      competitionId: prev.competition_id as string,
+      competitionName: prev.competition_name as string | null,
+      clubName: club,
+      label: club ? `${prev.season_name} · ${club}` : prev.season_name,
+      leagueChanged: Boolean(prev.competition_id && posData?.competition?.id && prev.competition_id !== posData.competition.id),
+    };
+  }, [data?.seasonStats, data?.player?.recentSeason, data?.player?.teamName, posData?.season, posData?.competition?.id]);
+
+  useEffect(() => {
+    if (posCompareMode !== "lastSeason" || !prevSeasonInfo || !playerId) return;
+    let cancel = false;
+    const qs = new URLSearchParams({
+      seasonName: prevSeasonInfo.seasonName,
+      competition: prevSeasonInfo.competitionId || "",
+    });
+    fetch(`/api/players/${playerId}/radar?${qs.toString()}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => !cancel && j?.available && setPrevPosRaw(j))
+      .catch(() => {});
+    return () => {
+      cancel = true;
+    };
+  }, [posCompareMode, prevSeasonInfo, playerId]);
+
+  const prevStatsMap = useMemo(() => {
+    const out: Record<string, { value: number | null; score: number | null }> = {};
+    for (const s of prevPosRaw?.stats || []) {
+      out[s.key] = { value: s.value ?? null, score: s.leaguePercentile ?? null };
+    }
+    return out;
+  }, [prevPosRaw]);
+
+  const prevScoresMap = useMemo(() => {
+    const out: Record<string, number | null> = {};
+    for (const s of prevPosRaw?.stats || []) {
+      out[s.key] = s.leaguePercentile ?? null;
+    }
+    return out;
+  }, [prevPosRaw]);
 
   // Scouting history, match reports & stars consensus (Blocks 6 & 13)
   const [scouting, setScouting] = useState<any>(null);
@@ -533,12 +589,20 @@ export default function PlayerProfilePage() {
         playerName={p.matchName || p.name}
         shortCode={posData?.template?.shortCode || p.primaryPosition || "POS"}
         leagueName={posData?.competition?.name || p.leagueName || null}
+        leagueCoef={posData?.competition?.coef ?? null}
+        minMinutes={posData?.minMinutes ?? 450}
+        earlySeason={posData?.earlySeason ?? false}
+        scaleSourceLabel={posData?.scaleSourceLabel ?? null}
         stats={posData?.stats || []}
         metricMode={metricMode}
         loading={posLoading}
         onRetry={retryPos}
         poolWidened={posData?.poolWidened}
         poolLabel={posData?.poolLabel}
+        compareMode={posCompareMode}
+        onCompareModeChange={setPosCompareMode}
+        lastSeasonLabel={prevSeasonInfo?.label ?? null}
+        lastSeasonStats={prevStatsMap}
       />
     );
     const strengthsBlock = (
@@ -567,11 +631,19 @@ export default function PlayerProfilePage() {
         onSelectCompareId={setComparePlayerId}
         loading={posLoading}
         onRetry={retryPos}
+        compareMode={posCompareMode}
+        onCompareModeChange={setPosCompareMode}
+        lastSeasonLabel={prevSeasonInfo?.label ?? null}
+        lastSeasonScores={prevScoresMap}
+        lastSeasonLeagueNote={prevSeasonInfo?.leagueChanged && prevSeasonInfo?.competitionName ? `${prevSeasonInfo.competitionName} scale` : null}
       />
+    );
+    const fullOnlyReports = (data.scoutingReports || []).filter(
+      (r: any) => !r.reportType || r.reportType === "full_scouting"
     );
     const reportBlock = (
       <ScoutReportSummaryBlock
-        reports={data.scoutingReports || []}
+        reports={fullOnlyReports}
         matchReports={scouting?.matchReports || []}
         stars={scouting?.stars || null}
         onCreateReport={() => setReportOpen(true)}

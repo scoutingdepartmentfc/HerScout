@@ -9,6 +9,17 @@ import { LoadFailed } from "./LoadFailed";
 import { LEAGUE_AVG_COLOR, SCORE_BANDS, scoreColor } from "@/lib/scorePalette";
 import { useScoreMode } from "@/context/ScoreModeContext";
 
+export interface OtherLeagueStat {
+  compId: string;
+  name: string;
+  coef: number;
+  isOwn: boolean;
+  count: number;
+  p5: number | null;
+  p95: number | null;
+  values: number[];
+}
+
 export interface PositionalStatItem {
   key: string;
   label: string;
@@ -16,9 +27,13 @@ export interface PositionalStatItem {
   isPct?: boolean;
   invert?: boolean;
   value: number | null;
+  adjustedValue?: number | null;
   playerMinutes: number;
+  belowPoolMin?: boolean;
   leagueRank: number | null;
   leagueTotal: number;
+  leagueP5?: number | null;
+  leagueP95?: number | null;
   leagueAvg: number | null;
   leagueAvgPercentile: number;
   leaguePercentile: number | null;
@@ -37,6 +52,7 @@ export interface PositionalStatItem {
     value: number;
     percentile: number;
   }[];
+  otherLeagues?: OtherLeagueStat[];
 }
 
 interface PositionalStatsBlockProps {
@@ -44,6 +60,10 @@ interface PositionalStatsBlockProps {
   playerName: string;
   shortCode: string;
   leagueName: string | null;
+  leagueCoef?: number | null;
+  minMinutes?: number;
+  earlySeason?: boolean;
+  scaleSourceLabel?: string | null;
   stats: PositionalStatItem[];
   metricMode: "per90" | "totals";
   loading?: boolean;
@@ -51,6 +71,10 @@ interface PositionalStatsBlockProps {
   onRetry?: () => void;
   poolWidened?: boolean;
   poolLabel?: string | null;
+  compareMode?: "median" | "lastSeason";
+  onCompareModeChange?: (mode: "median" | "lastSeason") => void;
+  lastSeasonLabel?: string | null;
+  lastSeasonStats?: Record<string, { value: number | null; score: number | null }> | null;
 }
 
 export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
@@ -58,14 +82,24 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
   playerName,
   shortCode,
   leagueName,
+  leagueCoef = 0.7,
+  minMinutes = 450,
+  earlySeason = false,
+  scaleSourceLabel = null,
   stats,
   metricMode,
   loading = false,
   onRetry,
   poolWidened = false,
   poolLabel = null,
+  compareMode = "median",
+  onCompareModeChange,
+  lastSeasonLabel = null,
+  lastSeasonStats = null,
 }) => {
   const [selectedMetric, setSelectedMetric] = useState<PositionalStatItem | null>(null);
+  const [drawerTab, setDrawerTab] = useState<"league" | "others">("league");
+  const [otherMode, setOtherMode] = useState<"raw" | "adjusted">("raw");
   const { scoreMode } = useScoreMode();
   const [bothScope, setBothScope] = useState<"league" | "world">("league");
   const effectiveScope: "league" | "world" =
@@ -108,6 +142,15 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
         const avgPos = Math.max(4, Math.min(92, (useWorld ? st.worldMedianPercentile : st.leagueAvgPercentile) ?? 50));
         const rankNum = useWorld ? (st.worldRank ?? st.leagueRank) : st.leagueRank;
 
+        const prevEntry = compareMode === "lastSeason" && lastSeasonStats ? lastSeasonStats[st.key] : null;
+        const prevScore = prevEntry?.score ?? null;
+        const prevValText = prevEntry?.value != null ? displayValue(prevEntry.value, st.isPct, st.playerMinutes) : "—";
+        const diff = hasPct && prevScore != null ? pct - prevScore : null;
+        const tickPos =
+          compareMode === "lastSeason" && prevScore != null
+            ? Math.max(4, Math.min(96, prevScore))
+            : avgPos;
+
         return (
           <button
             key={st.key}
@@ -124,18 +167,33 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
               {hasPct ? pct : "—"}
             </div>
 
-            {/* Label + Value + Med + Rank + Thin 2px Bar (DESIGN_MONO §8) */}
+            {/* Label + Value + Med (or Last Season) + Rank + Thin 2px Bar */}
             <div className="min-w-0">
               <div className="flex justify-between items-baseline text-[12px] mb-[4px] leading-tight">
                 <span className="text-[var(--text)] truncate pr-2">
                   <span className="text-[var(--text-muted)]">{displayLabel(st.label, st.isPct)}</span>{" "}
                   <strong className="font-semibold text-[var(--text)] tabular-nums">{valText}</strong>
                 </span>
-                <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
-                  {st.weight != null ? <span title="Weight in the rating">{st.weight}% · </span> : null}
-                  {medVal != null ? `Med ${avgText} · ` : ""}
-                  {rankNum != null ? `#${rankNum}` : "NO DATA"}
-                </span>
+                {compareMode === "lastSeason" && lastSeasonLabel ? (
+                  <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                    {prevValText} ·{" "}
+                    {diff == null ? (
+                      "—"
+                    ) : Math.abs(diff) <= 4 ? (
+                      <span className="text-[var(--text-muted)]">=</span>
+                    ) : diff > 0 ? (
+                      <span className="text-[#6EE891]">▲ +{diff}</span>
+                    ) : (
+                      <span className="text-[#F4C35C]">▼ {diff}</span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                    {st.weight != null ? <span title="Weight in the rating">{st.weight}% · </span> : null}
+                    {medVal != null ? `Med ${avgText} · ` : ""}
+                    {rankNum != null ? `#${rankNum}` : "NO DATA"}
+                  </span>
+                )}
               </div>
 
               <div className="h-[2px] bg-[var(--track)] relative">
@@ -149,11 +207,11 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                   />
                 )}
 
-                {/* 1x8px League Median Marker */}
-                {medVal != null && (
+                {/* 1x8px League Median or Last Season Marker */}
+                {(compareMode === "lastSeason" ? prevScore != null : medVal != null) && (
                   <div
                     className="absolute -top-[3px] w-[1px] h-[8px] z-10"
-                    style={{ left: `${avgPos}%`, backgroundColor: LEAGUE_AVG_COLOR }}
+                    style={{ left: `${tickPos}%`, backgroundColor: LEAGUE_AVG_COLOR }}
                   />
                 )}
               </div>
@@ -182,23 +240,56 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
     <>
       <ExpandableCard
         title="Positional Stats"
-        tag={effectiveScope === "world" ? `vs ${shortCode} · All leagues (adj.)` : `vs ${shortCode} · ${leagueName || "League"}`}
-        tagTone="purple"
+        tag={
+          lastSeasonLabel && onCompareModeChange
+            ? undefined
+            : effectiveScope === "world"
+              ? `vs ${shortCode} · All leagues (adj.)`
+              : `vs ${shortCode} · ${leagueName || "League"}`
+        }
         headerRight={
-          scoreMode === "both" ? (
-            <div className="inline-flex border border-[#3A3A38] bg-[#0B0B0A] rounded-[2px] p-0.5">
-              {(["league", "world"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setBothScope(m)}
-                  className={`px-1.5 py-0.5 font-mono text-[9.5px] uppercase rounded-[1px] ${
-                    bothScope === m ? "bg-[#F4F4F1] text-[#050505] font-bold" : "text-[#9C9C98] hover:text-[#F4F4F1]"
-                  }`}
-                >
-                  {m === "league" ? "League" : "All leagues (adj.)"}
-                </button>
-              ))}
+          (lastSeasonLabel && onCompareModeChange) || scoreMode === "both" ? (
+            <div className="flex items-center gap-2 flex-wrap" onClick={(e) => e.stopPropagation()}>
+              {lastSeasonLabel && onCompareModeChange && (
+                <div className="flex items-center gap-1">
+                  <span className="font-mono text-[9.5px] uppercase text-[var(--text-muted)] mr-0.5">vs</span>
+                  {(
+                    [
+                      ["median", "League median"],
+                      ["lastSeason", lastSeasonLabel],
+                    ] as const
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => onCompareModeChange(k)}
+                      className={`rounded-[2px] border px-1.5 py-[1px] font-mono text-[9.5px] whitespace-nowrap transition-colors ${
+                        compareMode === k
+                          ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+                          : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-white"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {scoreMode === "both" && (
+                <div className="inline-flex border border-[#3A3A38] bg-[#0B0B0A] rounded-[2px] p-0.5">
+                  {(["league", "world"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setBothScope(m)}
+                      className={`px-1.5 py-0.5 font-mono text-[9.5px] uppercase rounded-[1px] ${
+                        bothScope === m ? "bg-[#F4F4F1] text-[#050505] font-bold" : "text-[#9C9C98] hover:text-[#F4F4F1]"
+                      }`}
+                    >
+                      {m === "league" ? "League" : "All leagues (adj.)"}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ) : undefined
         }
@@ -231,23 +322,39 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
             className="w-full max-w-[640px] h-full bg-[var(--bg)] border-l border-[var(--rule-strong)] flex flex-col p-5 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-[var(--rule-strong)] mb-4">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--rule-strong)] mb-3">
               <div>
-                <div className="font-display text-[28px] font-extrabold uppercase leading-none text-[var(--text)]">
-                  {displayLabel(selectedMetric.label, selectedMetric.isPct)}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-display text-[26px] font-extrabold uppercase leading-none text-[var(--text)]">
+                    {displayLabel(selectedMetric.label, selectedMetric.isPct)}
+                  </span>
+                  {earlySeason && (
+                    <span className="px-1.5 py-0.5 border border-[var(--rule-strong)] font-mono text-[9.5px] uppercase text-[#F4C35C]">
+                      {scaleSourceLabel || "Early season"}
+                    </span>
+                  )}
                 </div>
-                <div className="font-mono text-[11.5px] uppercase tracking-[0.04em] text-[var(--text-muted)] mt-1.5 flex flex-wrap items-center gap-2">
-                  <span>{shortCode} · {leagueName || "League"} ({selectedMetric.leagueTotal} players)</span>
+                <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] mt-1.5 flex flex-wrap items-center gap-2">
+                  <span>{shortCode} · {leagueName || "League"} ({selectedMetric.leagueTotal})</span>
                   {poolWidened && poolLabel && (
-                    <span className="text-[#F4C35C]">· Widened to {poolLabel} (&lt; 20 at position)</span>
+                    <span className="text-[#F4C35C]">· Widened to {poolLabel}</span>
                   )}
                   <span>·</span>
-                  <span>{playerName}: <strong className="text-[var(--text)]">{displayValue(selectedMetric.value, selectedMetric.isPct, selectedMetric.playerMinutes)}</strong></span>
-                  <span style={{ color: scoreColor(selectedMetric.leaguePercentile ?? 0, 100) }} className="font-bold">
-                    P{selectedMetric.leaguePercentile ?? "—"}
+                  <span>
+                    Value: <strong className="text-[var(--text)]">{displayValue(selectedMetric.value, selectedMetric.isPct, selectedMetric.playerMinutes)}</strong>
                   </span>
                   <span>·</span>
-                  <span className="text-[var(--text)] font-bold">Rank #{selectedMetric.leagueRank ?? "—"} / {selectedMetric.leagueTotal}</span>
+                  <span style={{ color: scoreColor(selectedMetric.leaguePercentile ?? 0, 100) }} className="font-bold">
+                    Score {selectedMetric.leaguePercentile ?? "—"}
+                  </span>
+                  <span>·</span>
+                  <span className="text-[var(--text)] font-bold">
+                    {selectedMetric.belowPoolMin
+                      ? `would rank #${selectedMetric.leagueRank ?? "—"} · below ${minMinutes}′`
+                      : `Rank #${selectedMetric.leagueRank ?? "—"} / ${selectedMetric.leagueTotal}`}
+                  </span>
+                  <span>·</span>
+                  <span>Median {displayValue(selectedMetric.leagueAvg, selectedMetric.isPct, selectedMetric.playerMinutes)}</span>
                 </div>
               </div>
               <button
@@ -260,42 +367,230 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
               </button>
             </div>
 
-            {/* Dot plot distribution */}
-            <div className="pn p-3 mb-4 shrink-0">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                  League Distribution (0–100 Percentile)
-                </span>
-                <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  Med {displayValue(selectedMetric.leagueAvg, selectedMetric.isPct, selectedMetric.playerMinutes)}
-                </span>
+            {/* Drawer Tab Switcher (§2.6) */}
+            <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+              <div className="inline-flex border border-[var(--rule-strong)]">
+                {(
+                  [
+                    ["league", "Her league"],
+                    ["others", "In other leagues"],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setDrawerTab(k)}
+                    className={`px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.06em] transition-colors ${
+                      drawerTab === k
+                        ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
+                        : "text-[var(--text-muted)] hover:text-white"
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
               </div>
-              <div className="relative h-8 bg-[var(--bg)] border border-[var(--rule)] rounded-[2px]">
-                <div
-                  className="absolute top-0 bottom-0 w-px border-l border-dashed border-[var(--text-muted)]"
-                  style={{ left: `${Math.max(4, Math.min(96, selectedMetric.leagueAvgPercentile ?? 50))}%` }}
-                />
-                {selectedMetric.distribution.map((row) => {
-                  const isMe = row.playerId === playerId;
-                  const col = scoreColor(row.percentile, 100);
-                  return (
-                    <span
-                      key={row.playerId}
-                      title={`${row.name}: ${displayValue(row.value, selectedMetric.isPct, selectedMetric.playerMinutes)} (P${row.percentile})`}
-                      className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ${
-                        isMe ? "w-3 h-3 z-10 ring-2 ring-[var(--bg)]" : "w-1.5 h-1.5 opacity-65"
+              {drawerTab === "others" && (
+                <div className="inline-flex border border-[var(--rule-strong)]">
+                  {(
+                    [
+                      ["raw", "Raw value"],
+                      ["adjusted", "Adjusted by league level"],
+                    ] as const
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setOtherMode(k)}
+                      className={`px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.05em] transition-colors ${
+                        otherMode === k
+                          ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
+                          : "text-[var(--text-muted)] hover:text-white"
                       }`}
-                      style={{
-                        left: `${Math.max(2, Math.min(98, row.percentile))}%`,
-                        backgroundColor: isMe ? col : "#8A8A86",
-                      }}
-                    />
-                  );
-                })}
-              </div>
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Ranked table */}
+            {drawerTab === "others" ? (
+              <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                <p className="font-mono text-[10px] text-[var(--text-muted)] pb-1">
+                  {otherMode === "raw"
+                    ? "Her raw value compared against each league's ≥ 450′ group. Raw values are not equally hard in every league."
+                    : "Value adjusted by league-level coefficient (World scale logic) before comparing across leagues."}
+                </p>
+                {(selectedMetric.otherLeagues || []).length === 0 ? (
+                  <div className="py-8 text-center text-xs text-[var(--text-muted)]">
+                    No other leagues with ≥ 8 players in this position group.
+                  </div>
+                ) : (
+                  (selectedMetric.otherLeagues || []).map((lg) => {
+                    const myRaw = selectedMetric.value;
+                    const myAdj =
+                      myRaw == null
+                        ? null
+                        : otherMode === "adjusted"
+                          ? selectedMetric.isPct
+                            ? (selectedMetric.leagueAvg ?? myRaw) + (myRaw - (selectedMetric.leagueAvg ?? myRaw)) * ((leagueCoef || 0.7) / (lg.coef || 0.7))
+                            : myRaw * ((leagueCoef || 0.7) / (lg.coef || 0.7))
+                          : myRaw;
+                    const L = lg.p5 ?? lg.values[0];
+                    const H = lg.p95 ?? lg.values[lg.values.length - 1];
+                    const sc =
+                      myAdj == null || L == null || H == null
+                        ? null
+                        : Math.abs(H - L) < 1e-12
+                          ? 50
+                          : Math.round(
+                              100 *
+                                Math.max(
+                                  0,
+                                  Math.min(1, selectedMetric.invert ? (H - myAdj) / (H - L) : (myAdj - L) / (H - L))
+                                )
+                            );
+                    const better =
+                      myAdj == null
+                        ? 0
+                        : selectedMetric.invert
+                          ? lg.values.filter((v) => v < myAdj).length
+                          : lg.values.filter((v) => v > myAdj).length;
+                    const wouldRank = better + 1;
+                    const minV = lg.values[0] ?? 0;
+                    const maxV = lg.values[lg.values.length - 1] ?? 1;
+                    const span = Math.max(1e-9, maxV - minV);
+                    const xPos = (v: number) => {
+                      const ratio = selectedMetric.invert ? (maxV - v) / span : (v - minV) / span;
+                      return Math.max(2, Math.min(98, ratio * 100));
+                    };
+
+                    return (
+                      <div
+                        key={lg.compId}
+                        className={`pn p-2.5 flex items-center justify-between gap-3 ${
+                          lg.isOwn ? "border-[var(--paper)]" : ""
+                        }`}
+                      >
+                        <div className="w-[155px] shrink-0 min-w-0">
+                          <div className="text-[12px] font-bold text-white truncate">
+                            {lg.name} {lg.isOwn && <span className="font-mono text-[9px] text-[var(--text-muted)]">(HER)</span>}
+                          </div>
+                          <div className="font-mono text-[9.5px] text-[var(--text-muted)]">
+                            {lg.count} players · ×{lg.coef.toFixed(2)}
+                          </div>
+                        </div>
+
+                        <div className="relative flex-1 h-6 bg-[var(--bg)] border border-[var(--rule)] rounded-[2px]">
+                          {lg.values.map((v, idx) => (
+                            <span
+                              key={idx}
+                              className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#686864] opacity-70"
+                              style={{ left: `${xPos(v)}%` }}
+                            />
+                          ))}
+                          {myAdj != null && (
+                            <span
+                              className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-white border-2 border-black z-10"
+                              style={{ left: `${xPos(myAdj)}%` }}
+                              title={`${playerName}: ${displayValue(myAdj, selectedMetric.isPct, selectedMetric.playerMinutes)}`}
+                            />
+                          )}
+                        </div>
+
+                        <div className="w-[95px] shrink-0 text-right font-mono">
+                          <div className="text-[11px] font-bold text-white">
+                            #{wouldRank} / {lg.count}
+                          </div>
+                          <div className="text-[11px] font-bold" style={{ color: scoreColor(sc ?? 0, 100) }}>
+                            Score {sc ?? "—"}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            ) : (
+            <>
+            {/* Real-value dot plot distribution (§2.4) */}
+            <div className="pn p-3 mb-3 shrink-0">
+              {(() => {
+                const vals = selectedMetric.distribution.map((r) => r.value).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+                const med = vals.length
+                  ? vals.length % 2 === 1
+                    ? vals[(vals.length - 1) / 2]
+                    : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2
+                  : selectedMetric.leagueAvg;
+                const minV = vals[0] ?? 0;
+                const maxV = vals[vals.length - 1] ?? 1;
+                const span = Math.max(1e-9, maxV - minV);
+                const xPos = (v: number) => {
+                  const ratio = selectedMetric.invert ? (maxV - v) / span : (v - minV) / span;
+                  return Math.max(2, Math.min(98, ratio * 100));
+                };
+                const lMark = selectedMetric.leagueP5;
+                const hMark = selectedMetric.leagueP95;
+
+                return (
+                  <>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-mono text-[10.5px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
+                        Real-value scale (P5 = 0 · P95 = 100)
+                      </span>
+                      <span className="font-mono text-[11px] text-white">
+                        {displayValue(selectedMetric.value, selectedMetric.isPct, selectedMetric.playerMinutes)}
+                        {" · "}
+                        <span className="text-[var(--text-muted)]">
+                          median {displayValue(med, selectedMetric.isPct, selectedMetric.playerMinutes)}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="relative h-9 bg-[var(--bg)] border border-[var(--rule)] rounded-[2px]">
+                      {lMark != null && (
+                        <div className="absolute top-0 bottom-0 w-px bg-[var(--rule-strong)]" style={{ left: `${xPos(lMark)}%` }}>
+                          <span className="absolute bottom-0.5 left-1 font-mono text-[8px] text-[var(--text-dim)]">0</span>
+                        </div>
+                      )}
+                      {hMark != null && (
+                        <div className="absolute top-0 bottom-0 w-px bg-[var(--rule-strong)]" style={{ left: `${xPos(hMark)}%` }}>
+                          <span className="absolute bottom-0.5 right-1 font-mono text-[8px] text-[var(--text-dim)]">100</span>
+                        </div>
+                      )}
+                      {med != null && (
+                        <div
+                          className="absolute top-0 bottom-0 w-px border-l border-dashed border-[var(--paper)]/70"
+                          style={{ left: `${xPos(med)}%` }}
+                          title="Median"
+                        >
+                          <span className="absolute -top-0.5 left-1 font-mono text-[8px] uppercase text-[var(--text-muted)]">med</span>
+                        </div>
+                      )}
+                      {selectedMetric.distribution.map((row) => {
+                        const isMe = row.playerId === playerId;
+                        const col = scoreColor(row.percentile, 100);
+                        return (
+                          <span
+                            key={row.playerId}
+                            title={`${row.name}: ${displayValue(row.value, selectedMetric.isPct, selectedMetric.playerMinutes)} (Score ${row.percentile})`}
+                            className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                              isMe ? "w-3.5 h-3.5 z-10 ring-2 ring-black bg-white" : "w-1.5 h-1.5 opacity-75"
+                            }`}
+                            style={{
+                              left: `${xPos(row.value)}%`,
+                              backgroundColor: isMe ? "#FFFFFF" : col,
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {/* Ranked table (Score replaces PCT) */}
             <div className="flex-1 overflow-y-auto border border-[var(--panel-border)] rounded-[4px]">
               <table className="w-full border-collapse">
                 <thead className="sticky top-0 bg-[var(--panel)] border-b border-[var(--rule-strong)]">
@@ -304,7 +599,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                     <th className="py-2 px-3 text-left">Player</th>
                     <th className="py-2 px-3 text-left">Club</th>
                     <th className="py-2 px-3 text-right">Value</th>
-                    <th className="py-2 px-3 text-right">Pct</th>
+                    <th className="py-2 px-3 text-right">Score</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -341,6 +636,11 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                 </tbody>
               </table>
             </div>
+            <div className="pt-2 font-mono text-[9.5px] text-[var(--text-dim)] shrink-0">
+              Score 0 = level of the worst 5 % · 100 = level of the best 5 % · players below {minMinutes}′ are scored but not counted
+            </div>
+            </>
+            )}
 
             {/* Actions */}
             <div className="pt-4 mt-4 border-t border-[var(--rule-strong)] flex flex-wrap items-center gap-2 shrink-0">

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { GOALKEEPER_HIERARCHY, METRICS_HIERARCHY } from "@/lib/metricsHierarchy";
 import { PlayerListRow, usePlayersList } from "@/lib/playersList";
-import { exactPercentile, median as medianOf } from "@/lib/positionalScoring";
+import { exactPercentile, median as medianOf, minMaxScore } from "@/lib/positionalScoring";
 import { formatCompactScore, pickScore, useScoreMode } from "@/context/ScoreModeContext";
 
 // ── Metric catalogue ──────────────────────────────────────────────────────────────────────────────
@@ -54,10 +54,10 @@ function buildCatalogue(): LabMetric[] {
 export const DERIVED_METRICS: LabMetric[] = [
   {
     key: "@goals_prevented",
-    name: "Goals prevented (xG conceded − goals conceded)",
+    name: "Goals prevented (xGOT faced − goals conceded)",
     short: "Goals prevented /90",
     group: "Goalkeeping",
-    source: "def_goles_menos_xgc_p90",
+    source: "def_goles_prevenidos_p90|def_xgot_contra_p90-def_goles_encajados_p90|def_goles_menos_xgc_p90",
     transform: (v) => -v,
   },
   { key: "@xg_xa", name: "xG + xA", short: "xG + xA /90", group: "Attack", source: "of_xG_p90+of_xA_p90" },
@@ -90,7 +90,7 @@ export function storedKeys(keys: string[]): string[] {
   for (const k of keys) {
     const m = METRIC_BY_KEY.get(k);
     if (m?.field) continue;
-    if (m?.source) m.source.split("+").forEach((x) => s.add(x));
+    if (m?.source) m.source.split(/[+|-]/).filter(Boolean).forEach((x) => s.add(x));
     else if (k && !k.startsWith("@")) s.add(k);
   }
   return Array.from(s).sort();
@@ -98,13 +98,18 @@ export function storedKeys(keys: string[]): string[] {
 
 export function fmtMetric(key: string, v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return "—";
+  const cleanZero = (n: number, dec: number) => {
+    const r = Number(n.toFixed(dec));
+    const fixed = r === 0 ? 0 : r;
+    return dec === 0 ? String(fixed) : fixed.toFixed(dec);
+  };
   const m = metricOf(key);
   if (m.field === "value") return v >= 1e6 ? `€${(v / 1e6).toFixed(1)}m` : v >= 1e3 ? `€${Math.round(v / 1e3)}k` : `€${v}`;
   if (m.field === "minutes") return `${Math.round(v).toLocaleString("en-GB")}'`;
   if (m.field === "age" || m.field === "ovr") return String(Math.round(v));
   if (m.group === "Categories") return String(Math.round(v));
-  if (m.isPct) return `${v.toFixed(Math.abs(v) >= 10 ? 0 : 1)}%`;
-  return Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+  if (m.isPct) return `${cleanZero(v, Math.abs(v) >= 10 ? 0 : 1)}%`;
+  return cleanZero(v, Math.abs(v) >= 10 ? 1 : 2);
 }
 
 // ── Positions ─────────────────────────────────────────────────────────────────────────────────────
@@ -270,6 +275,13 @@ function valueOf(key: string, p: LabPlayer, raw: Record<string, number | null>):
   if (m?.field === "minutes") return p.minutes;
   if (m?.field === "age") return p.age;
   if (m?.field === "value") return p.marketValue;
+  if (key === "@goals_prevented") {
+    if (raw.def_goles_prevenidos_p90 != null) return raw.def_goles_prevenidos_p90;
+    if (raw.def_xgot_contra_p90 != null && raw.def_goles_encajados_p90 != null) {
+      return raw.def_xgot_contra_p90 - raw.def_goles_encajados_p90;
+    }
+    return raw.def_goles_menos_xgc_p90 != null ? -raw.def_goles_menos_xgc_p90 : null;
+  }
   if (m?.source) {
     const parts = m.source.split("+").map((s) => raw[s]);
     if (parts.some((x) => x == null)) return null;
@@ -279,10 +291,10 @@ function valueOf(key: string, p: LabPlayer, raw: Record<string, number | null>):
   return raw[key] ?? null;
 }
 
-// ── Percentiles vs position ───────────────────────────────────────────────────────────────────────
+// ── Scores vs position (P5–P95 min-max) ──────────────────────────────────────────────────────────
 export const PCT_MIN_MINUTES = 450;
 
-/** Percentile (0–100) of each player's value within her position group (pool: ≥ 450'), inverted metrics flipped. */
+/** Score (0–100, P5–P95 min-max) of each player's value within her position group (pool: ≥ 450'), inverted metrics flipped. */
 export function percentiles(data: LabPlayer[], keys: string[]): Map<string, Record<string, number | null>> {
   const out = new Map<string, Record<string, number | null>>();
   for (const p of data) out.set(p.id, {});
@@ -292,10 +304,8 @@ export function percentiles(data: LabPlayer[], keys: string[]): Map<string, Reco
     const inv = !!metricOf(k).invert;
     for (const [, ps] of Array.from(byGroup.entries())) {
       let pool = ps.filter((p) => p.minutes >= PCT_MIN_MINUTES && p.v[k] != null).map((p) => p.v[k] as number);
-      let byMinutes = true; // pool = only players with ≥ 450'
       if (pool.length < 10) {
         pool = ps.filter((p) => p.v[k] != null).map((p) => p.v[k] as number);
-        byMinutes = false;
       }
       pool.sort((a, b) => a - b);
       for (const p of ps) {
@@ -304,9 +314,7 @@ export function percentiles(data: LabPlayer[], keys: string[]): Map<string, Reco
           out.get(p.id)![k] = null;
           continue;
         }
-        // v3.9 §1A.1: best = 100, last = 0, ties share the higher value
-        const pct = exactPercentile(pool, v, inv, byMinutes && p.minutes < PCT_MIN_MINUTES) ?? 0;
-        out.get(p.id)![k] = Math.round(pct);
+        out.get(p.id)![k] = minMaxScore(pool, v, inv);
       }
     }
   }

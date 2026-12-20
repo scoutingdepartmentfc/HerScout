@@ -40,6 +40,7 @@ export function MatchCalendar({
   year,
   month,
   matchesByDay,
+  reportsByMatch = {},
   tzShort,
   agenda,
   canOpen,
@@ -49,6 +50,7 @@ export function MatchCalendar({
   year: number;
   month: number; // 0-11
   matchesByDay: Record<string, CalendarMatch[]>;
+  reportsByMatch?: Record<string, number>;
   tzShort?: string;
   agenda: Record<string, unknown>;
   canOpen: (m: CalendarMatch) => boolean;
@@ -103,6 +105,7 @@ export function MatchCalendar({
           if (!day) return <div key={`e-${idx}`} className="h-14 sm:h-[72px]" />;
           const list = matchesByDay[day] || [];
           const n = list.length;
+          const dayReports = list.reduce((sum, m) => sum + (reportsByMatch[m.id] || 0), 0);
           const lvl = n ? levelOf(n) : null;
           const isToday = day === today;
           const isPast = day < today;
@@ -132,6 +135,14 @@ export function MatchCalendar({
                 >
                   {Number(day.slice(8))}
                 </span>
+                {dayReports > 0 && (
+                  <span
+                    title={`${dayReports} scouting report${dayReports === 1 ? "" : "s"}`}
+                    className="absolute right-1 top-1 px-1 py-[1px] bg-[var(--paper)] text-[var(--ink)] font-mono text-[8.5px] font-bold leading-none"
+                  >
+                    ▣ {dayReports}
+                  </span>
+                )}
                 {lvl && (
                   <span className="absolute inset-0 flex flex-col items-center justify-center pt-2.5">
                     <span className={`font-score text-lg sm:text-xl font-bold leading-none ${lvl.text}`}>
@@ -152,6 +163,7 @@ export function MatchCalendar({
         <DayModal
           day={pinnedDay}
           matches={matchesByDay[pinnedDay]}
+          reportsByMatch={reportsByMatch}
           tzShort={tzShort}
           agenda={agenda}
           canOpen={canOpen}
@@ -184,6 +196,7 @@ export function MatchCalendar({
 function DayModal({
   day,
   matches,
+  reportsByMatch = {},
   tzShort,
   agenda,
   canOpen,
@@ -193,6 +206,7 @@ function DayModal({
 }: {
   day: string;
   matches: CalendarMatch[];
+  reportsByMatch?: Record<string, number>;
   tzShort?: string;
   agenda: Record<string, unknown>;
   canOpen: (m: CalendarMatch) => boolean;
@@ -273,6 +287,7 @@ function DayModal({
                   <MatchLine
                     key={m.id}
                     m={m}
+                    reportCount={reportsByMatch[m.id] || 0}
                     tzShort={tzShort}
                     bookmarked={!!agenda[m.id]}
                     openable={canOpen(m)}
@@ -292,6 +307,7 @@ function DayModal({
 
 function MatchLine({
   m,
+  reportCount = 0,
   tzShort,
   bookmarked,
   openable,
@@ -299,6 +315,7 @@ function MatchLine({
   onToggleAgenda,
 }: {
   m: CalendarMatch;
+  reportCount?: number;
   tzShort?: string;
   bookmarked: boolean;
   openable: boolean;
@@ -316,8 +333,8 @@ function MatchLine({
     <div
       onClick={openable ? onOpen : undefined}
       className={`group grid grid-cols-[76px_1fr_auto_1fr_auto] items-center gap-3 px-4 py-3 transition-colors ${
-        openable ? "cursor-pointer hover:bg-[var(--hi)]" : ""
-      }`}
+        reportCount > 0 ? "border-l-2 border-l-[var(--paper)] bg-[#191918]" : ""
+      } ${openable ? "cursor-pointer hover:bg-[var(--hi)]" : ""}`}
     >
       {/* Time / Status */}
       <div className="font-mono text-[11px]">
@@ -364,6 +381,11 @@ function MatchLine({
 
       {/* Actions */}
       <div className="flex items-center gap-2 shrink-0">
+        {reportCount > 0 && (
+          <span className="bg-[var(--paper)] text-[var(--ink)] px-2 py-0.5 font-mono text-[9.5px] font-bold uppercase">
+            ▣ {reportCount} {reportCount === 1 ? "REPORT" : "REPORTS"}
+          </span>
+        )}
         {openable && (
           <span className="border border-[#6EE891]/50 bg-[#6EE891]/10 px-2 py-0.5 font-mono text-[9.5px] uppercase text-[#6EE891] inline-flex items-center gap-1">
             <Users className="h-3 w-3" /> LINEUPS

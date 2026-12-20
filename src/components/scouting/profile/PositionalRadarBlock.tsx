@@ -31,6 +31,11 @@ interface PositionalRadarBlockProps {
   loading?: boolean;
   /** Set when the data could not be loaded: shows the error with a Retry button */
   onRetry?: () => void;
+  compareMode?: "median" | "lastSeason";
+  onCompareModeChange?: (mode: "median" | "lastSeason") => void;
+  lastSeasonLabel?: string | null;
+  lastSeasonScores?: Record<string, number | null> | null;
+  lastSeasonLeagueNote?: string | null;
 }
 
 export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
@@ -44,6 +49,11 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
   onSelectCompareId,
   loading = false,
   onRetry,
+  compareMode = "median",
+  onCompareModeChange,
+  lastSeasonLabel = null,
+  lastSeasonScores = null,
+  lastSeasonLeagueNote = null,
 }) => {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -65,7 +75,13 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
       .join(" ");
 
     const avgPts = stats
-      .map((s, i) => pt(i, (R * (s.leagueAvgPercentile ?? 50)) / 100).join(","))
+      .map((s, i) => {
+        const refVal =
+          compareMode === "lastSeason" && lastSeasonScores
+            ? (lastSeasonScores[s.key] ?? 0)
+            : (s.leagueAvgPercentile ?? 50);
+        return pt(i, (R * refVal) / 100).join(",");
+      })
       .join(" ");
 
     const cmpPts =
@@ -271,7 +287,11 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
       </span>
       <span className="inline-flex items-start gap-1.5 leading-tight">
         <i className="w-2.5 h-2.5 rounded-[2px] inline-block border border-dashed border-white shrink-0 mt-0.5" />
-        <span>{shortCode} Med {leagueName ? leagueName.split(" ").slice(0, 2).join(" ") : "League"}</span>
+        <span>
+          {compareMode === "lastSeason" && lastSeasonLabel
+            ? `${playerName} ${lastSeasonLabel}${lastSeasonLeagueNote ? ` (${lastSeasonLeagueNote})` : ""}`
+            : `${shortCode} Med ${leagueName ? leagueName.split(" ").slice(0, 2).join(" ") : "League"}`}
+        </span>
       </span>
       <label className="flex flex-col gap-1 w-full">
         <span className="inline-flex items-center gap-1.5 text-[10px] text-[#8796b3]">
@@ -297,8 +317,33 @@ export const PositionalRadarBlock: React.FC<PositionalRadarBlockProps> = ({
   return (
     <ExpandableCard
       title="Positional radar"
-      tag="Percentile"
-      tagTone="blue"
+      tag={lastSeasonLabel && onCompareModeChange ? undefined : "Score"}
+      headerRight={
+        lastSeasonLabel && onCompareModeChange ? (
+          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            <span className="font-mono text-[9.5px] uppercase text-[var(--text-muted)] mr-0.5">vs</span>
+            {(
+              [
+                ["median", "League median"],
+                ["lastSeason", lastSeasonLabel],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => onCompareModeChange(k)}
+                className={`rounded-[2px] border px-1.5 py-[1px] font-mono text-[9.5px] whitespace-nowrap transition-colors ${
+                  compareMode === k
+                    ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+                    : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-white"
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        ) : undefined
+      }
       className="flex-none fit:h-[404px] land:h-auto land:flex-1 land:min-h-[300px]"
       expandedContent={
         <div className="flex flex-wrap items-center justify-center gap-6 py-4">

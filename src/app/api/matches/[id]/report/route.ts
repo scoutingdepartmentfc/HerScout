@@ -176,18 +176,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
               created_at: new Date().toISOString(),
             },
             { onConflict: "source,source_id" }
-          ),
-          upsertStarsDraft(db, {
-            orgId,
-            scoutId,
-            scoutName: scout.name,
-            player: row._player,
-            ratingNow: row.rating_now,
-            ratingPotential: row.rating_potential,
-            matchId: params.id,
-            fixture,
-            competition: ctx.match.competition,
-          })
+          )
         );
       }
       tasks.push(

@@ -17,8 +17,11 @@ import { applyFilters, useLab, useViewState } from "./labState";
 
 type Mode = "pct" | "p90" | "total";
 
-// Radar stats that are not stored metrics map to the closest stored one
-const KEY_ALIAS: Record<string, string> = { goal_conversion_pct: "of_conversion_pct" };
+// Radar stats that are not stored metrics (or duplicate derived ones) map to the canonical Lab key
+const KEY_ALIAS: Record<string, string> = {
+  goal_conversion_pct: "of_conversion_pct",
+  def_goles_menos_xgc_p90: "@goals_prevented",
+};
 
 export const METRIC_SETS: { id: string; label: string; keys: string[]; grupos: string[] }[] = (Object.keys(RADAR_TEMPLATES) as RadarTemplateId[]).map((id) => {
   const t = RADAR_TEMPLATES[id];
@@ -113,7 +116,7 @@ export function RankingsView() {
       <div className={`pn p-4 ${full ? "fixed inset-2 z-[60] overflow-auto" : ""}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`${mono} mr-1 text-[11.5px]`}>Heat table · percentile vs position</span>
+            <span className={`${mono} mr-1 text-[11.5px]`}>Heat table · score vs position</span>
             <Dropdown label="Metric set" value={metricSet.label} pill={false} width={260}>
               {(close) => (
                 <div>
@@ -141,7 +144,7 @@ export function RankingsView() {
             <Segmented
               value={s.mode}
               options={[
-                { id: "pct", label: "Percentile" },
+                { id: "pct", label: "Score" },
                 { id: "p90", label: "Per 90" },
                 { id: "total", label: "Totals" },
               ]}

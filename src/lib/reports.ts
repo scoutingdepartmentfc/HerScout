@@ -8,6 +8,7 @@ import { SpondaReportData } from "./spondaReportOptions";
 
 export type ReportType =
   | "full_scouting"
+  | "match"
   | "match_observation"
   | "live_scouting"
   | "opposition_analysis"

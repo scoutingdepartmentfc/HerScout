@@ -28,7 +28,8 @@ export interface VideoEntry {
 
 export interface SimilarPlayerTagEntry {
   playerId: string;
-  playerName: string;
+  name?: string;
+  playerName?: string;
   position?: string;
   club?: string;
   country?: string;

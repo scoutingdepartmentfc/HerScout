@@ -37,6 +37,7 @@ export function RatingPanel({
   onSkip,
   onSave,
   onSaveNext,
+  onDelete,
   saving,
   error,
 }: {
@@ -48,12 +49,13 @@ export function RatingPanel({
   total: number;
   onPrev: () => void;
   onNext: () => void;
-  onClose?: () => void;
   onSkip: () => void;
   onSave: () => void;
   onSaveNext: () => void;
+  onDelete?: () => void;
   saving: boolean;
   error: string | null;
+  onClose?: () => void;
   matchNote?: string;
 }) {
   const [editPos, setEditPos] = useState(false);
@@ -168,6 +170,18 @@ export function RatingPanel({
                   <span>{p.minutes}&apos;</span>
                 </>
               )}
+              {ev.goals ? (
+                <>
+                  <span>·</span>
+                  <span>{ev.goals} GOAL{ev.goals > 1 ? "S" : ""}</span>
+                </>
+              ) : null}
+              {ev.assists ? (
+                <>
+                  <span>·</span>
+                  <span>{ev.assists} AST</span>
+                </>
+              ) : null}
             </div>
           </div>
         </div>
@@ -374,6 +388,17 @@ export function RatingPanel({
           </span>
         )}
         <div className="flex items-center gap-2 ml-auto shrink-0">
+          {p.report && onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={saving}
+              className="px-3 py-1.5 border border-[#D21F12]/50 font-mono text-[10px] uppercase tracking-[0.1em] text-[#D21F12] hover:bg-[#D21F12]/10 disabled:opacity-35 cursor-pointer"
+              title="Delete this match report"
+            >
+              DELETE
+            </button>
+          )}
           <button
             type="button"
             onClick={onSkip}

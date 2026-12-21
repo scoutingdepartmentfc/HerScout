@@ -352,7 +352,31 @@ function ReportsListContent() {
         </div>
       )}
 
-      {/* Filter Toolbar */}
+      {/* Filter Toolbar + Quick Mono Pills (22d) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap border border-[var(--panel-border)]">
+          {[
+            { k: "all", label: `ALL · ${reports.length}`, active: filterType === "all" && filterStatus === "all", onClick: () => { setFilterType("all"); setFilterStatus("all"); } },
+            { k: "full", label: `FULL SCOUTING · ${reports.filter((r) => !r.reportType || r.reportType === "full_scouting").length}`, active: filterType === "full_scouting" && filterStatus === "all", onClick: () => { setFilterType("full_scouting"); setFilterStatus("all"); } },
+            { k: "match", label: `MATCH · ${reports.filter((r) => r.reportType === "match" || r.reportType === "match_observation").length}`, active: filterType === "match" && filterStatus === "all", onClick: () => { setFilterType("match"); setFilterStatus("all"); } },
+            { k: "drafts", label: `DRAFTS · ${reports.filter((r) => r.status === "draft").length}`, active: filterStatus === "draft", onClick: () => { setFilterType("all"); setFilterStatus("draft"); } },
+          ].map((pill) => (
+            <button
+              key={pill.k}
+              type="button"
+              onClick={pill.onClick}
+              className={`px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors cursor-pointer ${
+                pill.active
+                  ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
+                  : "text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <Card>
         <CardContent className="p-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
@@ -519,30 +543,34 @@ function ReportsListContent() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        <Link href={`/reports/${rep.id}`}>
+                        <Link href={isMatch && rep.matchId ? `/matches/${encodeURIComponent(rep.matchId)}/report?view=summary` : `/reports/${rep.id}`}>
                           <Button variant="outline" size="xs" leftIcon={<Eye className="w-3 h-3" />}>
                             View
                           </Button>
                         </Link>
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          className="h-7 w-7 p-0 text-slate-400 hover:text-sky-300 hover:bg-sky-500/10"
-                          onClick={() => handleEditReport(rep)}
-                          title="Edit Report"
-                        >
-                          <Pencil className="w-3 h-3" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          className="h-7 w-7 p-0 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10"
-                          isLoading={deletingId === rep.id}
-                          onClick={(e) => handleDeleteReport(rep.id, e)}
-                          title="Delete Report"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </Button>
+                        {!isMatch && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              className="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/5"
+                              onClick={() => handleEditReport(rep)}
+                              title="Edit Report"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              className="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[#D21F12] hover:bg-[#D21F12]/10"
+                              isLoading={deletingId === rep.id}
+                              onClick={(e) => handleDeleteReport(rep.id, e)}
+                              title="Delete Report"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>

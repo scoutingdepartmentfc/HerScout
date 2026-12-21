@@ -105,6 +105,78 @@ export async function GET(req: NextRequest) {
 
     const reports: ScoutingReport[] = (data || []).map(rowToReport);
 
+    // Also include match_reports rows when not filtering strictly to another type
+    if (!filterType || filterType === "match") {
+      let mq = db
+        .from("match_reports")
+        .select(
+          `id, organization_id, match_id, player_id, scout_id, status, mode, match_date, position_start,
+           match_rating, tags_seen, player_note, created_at, updated_at,
+           scouts ( name ),
+           players ( id, name, match_name, photo_url, country, fm_team_name, fm_team_badge_url, primary_position, teams ( id, name, badge_url ) ),
+           matches ( id, match_date, home_score, away_score, home_team:teams!home_team_id ( name ), away_team:teams!away_team_id ( name ), competitions ( name ) )`
+        )
+        .order("updated_at", { ascending: false });
+
+      if (isUuid) mq = mq.eq("organization_id", callerOrgId);
+      if (filterPlayer) mq = mq.eq("player_id", filterPlayer);
+      if (filterStatus === "draft") mq = mq.eq("status", "draft");
+      else if (filterStatus === "approved") mq = mq.eq("status", "published");
+
+      const { data: mrRows } = await mq;
+      for (const m of mrRows || []) {
+        const p = m.players || {};
+        const mt = m.matches || {};
+        const homeName = mt.home_team?.name || "Home";
+        const awayName = mt.away_team?.name || "Away";
+        const fixture = mt.home_team || mt.away_team ? `${homeName} – ${awayName}` : m.match_id;
+        reports.push({
+          id: `match_${m.id}`,
+          organizationId: m.organization_id || callerOrgId,
+          reportType: "match",
+          status: m.status === "published" ? "approved" : "draft",
+          visibility: "club_private",
+          authorId: m.scout_id || "",
+          authorName: m.scouts?.name || "Scout",
+          authorRole: "Scout",
+          scoutName: m.scouts?.name || "Scout",
+          createdAt: m.created_at,
+          updatedAt: m.updated_at || m.created_at,
+          playerId: m.player_id,
+          playerName: p.match_name || p.name || "Player",
+          playerClub: p.fm_team_name || p.teams?.name || "",
+          playerCountry: p.country || undefined,
+          playerPhotoUrl: p.photo_url || null,
+          playerClubBadgeUrl: p.fm_team_badge_url || p.teams?.badge_url || null,
+          playerClubId: p.teams?.id || null,
+          primaryPosition: m.position_start || p.primary_position || "Unspecified",
+          matchId: m.match_id,
+          matchFixture: fixture,
+          competition: mt.competitions?.name || "",
+          observationDate: String(m.match_date || mt.match_date || m.created_at).slice(0, 10),
+          tacticalContext: m.player_note || "",
+          ratings: { technical: null, tactical: null, physical: null, psychological: null },
+          overallRating: m.match_rating != null ? Number(m.match_rating) : null,
+          confidence: "medium",
+          strengths: [],
+          weaknesses: [],
+          developmentAreas: [],
+          recommendation: "monitor_tier_b",
+          freeTextNotes: m.player_note || "",
+          spondaData: {
+            matchReportRowId: m.id,
+            matchStatus: m.status,
+            tagsSeen: m.tags_seen || [],
+            mode: m.mode,
+          },
+          currentVersion: 1,
+          versionHistory: [],
+          reviews: [],
+        });
+      }
+      reports.sort((a, b) => String(b.observationDate || b.createdAt).localeCompare(String(a.observationDate || a.createdAt)));
+    }
+
     return NextResponse.json({ reports });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

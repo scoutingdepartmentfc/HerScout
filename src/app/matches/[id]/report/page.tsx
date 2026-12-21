@@ -12,6 +12,7 @@ import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { ScoutSwitcher } from "@/components/layout/ScoutSwitcher";
 import { PitchLineup } from "@/components/matchReport/PitchLineup";
 import { RatingPanel } from "@/components/matchReport/RatingPanel";
+import { MatchSummaryView } from "@/components/matchReport/MatchSummaryView";
 import { QuickRateList, type ListFilter } from "@/components/matchReport/QuickRateList";
 import { draftFrom, draftToPayload, type Draft, type MatchContext } from "@/components/matchReport/types";
 
@@ -35,6 +36,7 @@ export default function MatchReportPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [matchNote, setMatchNote] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
+  const [summaryView, setSummaryView] = useState<boolean>(search?.get("view") === "summary");
   const attendanceSent = useRef<string | null>(null);
 
   const headers = useMemo(
@@ -57,6 +59,9 @@ export default function MatchReportPage() {
       setDrafts(Object.fromEntries(c.players.map((p) => [p.id, draftFrom(p)])));
       setMatchNote(c.matchNote || "");
       setMode(c.attendance?.mode || c.assignmentMode || "live");
+      if (search?.get("view") === "summary" || (search?.get("edit") !== "1" && c.players.some((p) => p.report?.status === "published"))) {
+        setSummaryView(true);
+      }
 
       // Auto-select first ratable player if none selected
       if (!search?.get("player")) {
@@ -189,9 +194,38 @@ export default function MatchReportPage() {
     if (ok && next) go(1);
   };
 
+  const deleteCurrent = async () => {
+    if (!selected || !selected.report) return;
+    if (!confirm(`Delete match report for ${selected.name}?`)) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const qs = new URLSearchParams({ playerId: selected.id });
+      if (scoutId) qs.set("scoutId", scoutId);
+      const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/report?${qs.toString()}`, {
+        method: "DELETE",
+        headers,
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "Failed to delete");
+      const fresh = await fetch(`/api/matches/${encodeURIComponent(matchId)}/report`, { headers, cache: "no-store" }).then((r) => r.json());
+      if (fresh?.match) {
+        setCtx(fresh);
+        const nextDrafts: Record<string, Draft> = {};
+        for (const p of fresh.players || []) nextDrafts[p.id] = draftFrom(p);
+        setDrafts(nextDrafts);
+      }
+    } catch (e: any) {
+      setSaveError(e?.message || "Failed to delete");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const publishAll = async () => {
     const ids = players.filter((p) => drafts[p.id]?.matchRating != null).map((p) => p.id);
-    await save(ids, true);
+    const ok = await save(ids, true);
+    if (ok) setSummaryView(true);
   };
 
   const saveAllDirty = async () => {
@@ -235,6 +269,19 @@ export default function MatchReportPage() {
 
   if (!scoutsLoaded || (loading && !ctx)) return <LoadingState message="Loading match report…" />;
   if (error || !ctx) return <ErrorState title="Match report unavailable" message={error || "Match not found"} onRetry={load} />;
+
+  if (summaryView) {
+    return (
+      <MatchSummaryView
+        ctx={ctx}
+        drafts={drafts}
+        scoutName={scout?.name || ctx.players.find((p) => p.report)?.report?.scoutName || "Scout"}
+        mode={mode}
+        matchNote={matchNote}
+        onEdit={() => setSummaryView(false)}
+      />
+    );
+  }
 
   const m = ctx.match;
   const dateStr = m.date ? new Date(m.date).toLocaleDateString("en-GB") : "";
@@ -448,6 +495,7 @@ export default function MatchReportPage() {
               onSkip={() => go(1)}
               onSave={() => saveCurrent(false)}
               onSaveNext={() => saveCurrent(true)}
+              onDelete={deleteCurrent}
               saving={saving}
               error={saveError}
               matchNote={matchNote}

@@ -21,6 +21,27 @@ export interface VideoEntry {
   title: string;
   isMain: boolean;
   kind: "link" | "file";
+  thumbnailUrl?: string;
+  duration?: string;
+  provider?: string;
+}
+
+export interface SimilarPlayerTagEntry {
+  playerId: string;
+  playerName: string;
+  position?: string;
+  club?: string;
+  country?: string;
+  photoUrl?: string | null;
+  leagueScore?: number | null;
+  reason?: string;
+}
+
+export interface FitClubPick {
+  id: string;
+  name: string;
+  badgeUrl?: string | null;
+  league?: string;
 }
 
 export interface SpondaReportData {
@@ -30,6 +51,7 @@ export interface SpondaReportData {
   bestPosition?: string[];       // [PositionCode]
   secondaryPositions?: string[]; // max 3
   role?: string;
+  roleIn2Yrs?: string;
   reputation?: string;
   reputationPotential?: string;
   developmentPotential?: string;
@@ -53,6 +75,10 @@ export interface SpondaReportData {
   tierNow?: ClubTierId;
   tierAlso?: ClubTierId[];
   tierPotential?: ClubTierId;
+  fitLeagues?: string[];
+  fitClubs?: FitClubPick[];
+  fitWhy?: string;
+  similarPlayers?: SimilarPlayerTagEntry[];
   pros?: string;                 // legacy newline string
   cons?: string;                 // legacy newline string
   prosList?: string[];           // bullet list
@@ -60,6 +86,11 @@ export interface SpondaReportData {
   scoutOpinion?: string;
   videoUrl?: string;             // legacy main url
   videos?: VideoEntry[];
+  starsOnly?: boolean;
+  matchReportRowId?: string;
+  matchStatus?: string;
+  tagsSeen?: string[];
+  mode?: string;
 }
 
 export const SPONDA_ROLES = ["Key Player", "Starter", "Bench", "Depth", "To Develop"];

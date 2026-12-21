@@ -97,52 +97,127 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
   const cardStyle = { background: "var(--panel)", borderColor: "var(--panel-border)" };
 
   if (tab === "match") {
+    const ratedMatches = matchReports.filter((m) => m.matchRating != null);
+    const avgScoutRating = ratedMatches.length
+      ? ratedMatches.reduce((a, b) => a + Number(b.matchRating), 0) / ratedMatches.length
+      : null;
+    const optaGames = matchReports.filter((m: any) => m.optaRating != null);
+    const avgOpta = optaGames.length
+      ? optaGames.reduce((a: number, b: any) => a + Number(b.optaRating), 0) / optaGames.length
+      : null;
+    const scoutsList = Array.from(new Set(matchReports.map((m) => m.scoutName).filter(Boolean)));
+
     return (
-      <ExpandableCard title="Scout Report" hideExpand className="flex-1" style={cardStyle} headerRight={tabs}>
+      <ExpandableCard title="Scout Reports" hideExpand className="flex-1" style={cardStyle} headerRight={tabs}>
         {matchReports.length === 0 ? (
-          <p className="flex-1 flex items-center justify-center text-center text-xs text-[#8796b3] py-6">
-            No match reports yet — rate her from a match lineup (Matches → match → Match report).
-          </p>
+          <div className="flex-1 flex flex-col items-center justify-center text-center py-6 px-4 gap-3">
+            <p className="text-xs text-[var(--text-muted)] max-w-[280px]">
+              No match reports yet — rate her from a match lineup (Matches → match → Match report).
+            </p>
+            <button
+              type="button"
+              onClick={onCreateReport}
+              className="inline-flex items-center gap-1.5 bg-[var(--paper)] hover:bg-white text-[var(--ink)] font-mono text-[11px] font-bold uppercase tracking-[0.04em] px-3.5 py-2 rounded-[2px] transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" /> Full Report
+            </button>
+          </div>
         ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto s1-scroll-fade pr-1">
-            <table className="w-full text-[11px]">
-              <thead>
-                <tr className="text-[9px] uppercase tracking-[0.08em] text-[#5a6884] text-left">
-                  <th className="py-1 font-semibold">Date</th>
-                  <th className="py-1 font-semibold">Match</th>
-                  <th className="py-1 font-semibold">Context</th>
-                  <th className="py-1 font-semibold">Scout</th>
-                  <th className="py-1 font-semibold text-right">/10</th>
-                </tr>
-              </thead>
-              <tbody>
-                {matchReports.map((m) => (
-                  <tr
-                    key={m.id}
-                    onClick={() => router.push(`/matches/${encodeURIComponent(m.matchId)}/report`)}
-                    className="border-t border-[#1c2a45] cursor-pointer hover:bg-white/[0.03]"
-                  >
-                    <td className="py-1 text-[#8796b3] whitespace-nowrap">{new Date(m.date).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" })}</td>
-                    <td className="py-1 text-[#e6edf7] truncate max-w-[150px]" title={`${m.home} ${m.score ?? ""} ${m.away}`}>
-                      {m.home} – {m.away}
-                      <span className="text-[#5a6884]"> · {m.mode === "video" ? "Video" : "Live"}</span>
-                    </td>
-                    <td className="py-1 text-[#c8d3e6] whitespace-nowrap">
-                      {m.ownTier || "T?"} v {m.opponentTier || "T?"}
-                      {ctxArrow(m.tierDiff)}
-                    </td>
-                    <td className="py-1 text-[#c8d3e6] truncate max-w-[90px]">{m.scoutName}</td>
-                    <td className="py-1 text-right">
-                      {m.matchRating != null && (
-                        <span className="rounded-[4px] px-1 font-extrabold" style={{ backgroundColor: scoreColor(m.matchRating, 10), color: SCORE_ON_TEXT }}>
-                          {m.matchRating.toFixed(1)}
+          <div className="flex-1 min-h-0 flex flex-col gap-3">
+            {/* Summary Strip (22c) */}
+            <div className="grid grid-cols-3 gap-3 border-b border-[var(--rule)] pb-2.5">
+              <div>
+                <div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                  AVG SCOUT RATING
+                </div>
+                <div
+                  className="font-score text-[20px] font-bold leading-none mt-1 tabular-nums"
+                  style={{ color: avgScoutRating != null ? scoreColor(avgScoutRating, 10) : "var(--text-dim)" }}
+                >
+                  {avgScoutRating != null ? avgScoutRating.toFixed(1) : "—"}
+                </div>
+              </div>
+              <div>
+                <div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                  OPTA AVG · SAME GAMES
+                </div>
+                <div className="font-score text-[20px] font-bold leading-none mt-1 text-[var(--text)] tabular-nums">
+                  {avgOpta != null ? avgOpta.toFixed(1) : "—"}
+                </div>
+              </div>
+              <div>
+                <div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                  SCOUTS
+                </div>
+                <div className="text-[12px] font-bold text-[var(--text)] mt-1 truncate">
+                  {scoutsList.length} · {scoutsList.join(", ")}
+                </div>
+              </div>
+            </div>
+
+            {/* Match Report List */}
+            <div className="flex-1 min-h-0 overflow-y-auto s1-scroll-fade pr-1 divide-y divide-[var(--rule)]">
+              {matchReports.map((m: any) => (
+                <div
+                  key={m.id}
+                  onClick={() => router.push(`/matches/${encodeURIComponent(m.matchId)}/report?view=summary`)}
+                  className="py-2.5 cursor-pointer hover:bg-white/[0.02] flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[13px] font-bold text-[var(--text)] truncate">
+                        {m.home}{m.score ? ` ${m.score} ` : " – "}{m.away}
+                      </span>
+                      {m.competition && (
+                        <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                          {m.competition}
                         </span>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                    <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                      {new Date(m.date).toLocaleDateString("en-GB")} · {m.scoutName} · {m.mode === "video" ? "VIDEO" : "LIVE"}
+                    </div>
+                    {m.playerNote && (
+                      <p className="text-[12px] text-[var(--text-muted)] line-clamp-2">{m.playerNote}</p>
+                    )}
+                    {Array.isArray(m.tagsSeen) && m.tagsSeen.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {m.tagsSeen.map((t: string) => (
+                          <span
+                            key={t}
+                            className="border border-[var(--panel-border)] px-1.5 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {m.matchRating != null && (
+                    <span
+                      className="font-score text-[24px] font-bold leading-none tabular-nums shrink-0"
+                      style={{ color: scoreColor(m.matchRating, 10) }}
+                    >
+                      {Number.isInteger(m.matchRating) ? m.matchRating : m.matchRating.toFixed(1)}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Footer */}
+            <div className="pt-2 border-t border-[var(--rule)] flex items-center justify-between gap-2">
+              <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                CLICK A MATCH TO OPEN ITS REPORT
+              </span>
+              <button
+                type="button"
+                onClick={onCreateReport}
+                className="border border-[var(--panel-border)] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text)] hover:border-[var(--rule-strong)] cursor-pointer"
+              >
+                + FULL REPORT
+              </button>
+            </div>
           </div>
         )}
       </ExpandableCard>

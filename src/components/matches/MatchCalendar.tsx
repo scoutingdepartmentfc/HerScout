@@ -36,25 +36,36 @@ const levelOf = (n: number) => LEVELS.find((l) => n >= l.min)!;
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+export interface ReportMatchMeta {
+  count: number;
+  scouts: string[];
+}
+
 export function MatchCalendar({
   year,
   month,
   matchesByDay,
   reportsByMatch = {},
+  reportMetaByMatch = {},
+  highlightedTeamNames = [],
   tzShort,
   agenda,
   canOpen,
   onOpenMatch,
+  onOpenReport,
   onToggleAgenda,
 }: {
   year: number;
   month: number; // 0-11
   matchesByDay: Record<string, CalendarMatch[]>;
   reportsByMatch?: Record<string, number>;
+  reportMetaByMatch?: Record<string, ReportMatchMeta>;
+  highlightedTeamNames?: string[];
   tzShort?: string;
   agenda: Record<string, unknown>;
   canOpen: (m: CalendarMatch) => boolean;
   onOpenMatch: (m: CalendarMatch) => void;
+  onOpenReport?: (m: CalendarMatch) => void;
   onToggleAgenda: (m: CalendarMatch, e: React.MouseEvent) => void;
 }) {
   const [pinnedDay, setPinnedDay] = useState<string | null>(null);
@@ -102,27 +113,51 @@ export function MatchCalendar({
 
       <div className="grid grid-cols-7 gap-1.5">
         {cells.map((day, idx) => {
-          if (!day) return <div key={`e-${idx}`} className="h-14 sm:h-[72px]" />;
+          if (!day) return <div key={`e-${idx}`} className="h-16 sm:h-[82px]" />;
           const list = matchesByDay[day] || [];
           const n = list.length;
           const dayReports = list.reduce((sum, m) => sum + (reportsByMatch[m.id] || 0), 0);
+          const dayAgenda = list.filter((m) => !!agenda[m.id]).length;
           const lvl = n ? levelOf(n) : null;
           const isToday = day === today;
           const isPast = day < today;
           const isOpen = pinnedDay === day;
+
+          const hlLower = highlightedTeamNames.map((t) => t.toLowerCase());
+          const hlMatch =
+            hlLower.length > 0
+              ? list.find(
+                  (m) =>
+                    hlLower.some((t) => (m.home.name || "").toLowerCase().includes(t)) ||
+                    hlLower.some((t) => (m.away.name || "").toLowerCase().includes(t))
+                ) || null
+              : null;
+          const isDimmedBySearch = hlLower.length > 0 && !hlMatch;
+
+          let hlLabel = "";
+          let hlTeam: CalendarMatch["home"] | null = null;
+          if (hlMatch) {
+            const homeIsTarget = hlLower.some((t) => (hlMatch.home.name || "").toLowerCase().includes(t));
+            hlTeam = homeIsTarget ? hlMatch.home : hlMatch.away;
+            const opp = homeIsTarget ? hlMatch.away.name : hlMatch.home.name;
+            hlLabel = `${homeIsTarget ? "vs" : "at"} ${opp || ""}`;
+          }
+
           return (
             <div key={day} className="relative">
               <button
                 type="button"
                 disabled={!n}
                 onClick={() => setPinnedDay(pinnedDay === day ? null : day)}
-                className={`group relative w-full h-14 sm:h-[72px] overflow-hidden border text-left transition-colors ${
-                  lvl
+                className={`group relative w-full h-16 sm:h-[82px] overflow-hidden border text-left transition-colors ${
+                  hlMatch
+                    ? "bg-[#1A1A18] border-[var(--paper)] cursor-pointer"
+                    : lvl
                     ? `${lvl.cell} hover:border-[var(--text-muted)] cursor-pointer`
                     : "bg-[#0C0C0C] border-[var(--rule)] cursor-default"
                 } ${isOpen ? "border-[var(--text)]" : ""} ${
                   isToday ? "border-[var(--text)]" : ""
-                } ${isPast && !isOpen ? "opacity-65 hover:opacity-100" : ""}`}
+                } ${isDimmedBySearch ? "opacity-30 hover:opacity-80" : isPast && !isOpen && !hlMatch ? "opacity-70 hover:opacity-100" : ""}`}
               >
                 <span
                   className={`absolute left-1.5 top-1 text-[10px] font-mono font-bold ${
@@ -135,22 +170,42 @@ export function MatchCalendar({
                 >
                   {Number(day.slice(8))}
                 </span>
+                {dayAgenda > 0 && (
+                  <span
+                    title={`${dayAgenda} in agenda`}
+                    className="absolute right-1.5 top-1 font-mono text-[8.5px] text-[var(--text-muted)]"
+                  >
+                    ◇ {dayAgenda}
+                  </span>
+                )}
+                {hlMatch && hlTeam ? (
+                  <div className="absolute inset-x-1.5 top-5 bottom-5 flex items-center gap-1.5 min-w-0">
+                    <EscudoEquipo teamId={hlTeam.id} badgeUrl={hlTeam.badgeUrl} name={hlTeam.name} size={18} />
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-bold text-white truncate">{hlLabel}</div>
+                      <div className="font-mono text-[8.5px] uppercase text-[var(--text-muted)] truncate">
+                        {hlMatch.status === "Played" ? "FT" : hlMatch.competition || ""}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  lvl && (
+                    <span className="absolute inset-0 flex flex-col items-center justify-center pb-2">
+                      <span className={`font-score text-lg sm:text-xl font-bold leading-none ${lvl.text}`}>
+                        {n}
+                      </span>
+                      <span className="hidden sm:block mt-0.5 font-mono text-[8.5px] uppercase tracking-[0.14em] text-[var(--text-dim)]">
+                        {n === 1 ? "MATCH" : "MATCHES"}
+                      </span>
+                    </span>
+                  )
+                )}
                 {dayReports > 0 && (
                   <span
                     title={`${dayReports} scouting report${dayReports === 1 ? "" : "s"}`}
-                    className="absolute right-1 top-1 px-1 py-[1px] bg-[var(--paper)] text-[var(--ink)] font-mono text-[8.5px] font-bold leading-none"
+                    className="absolute inset-x-1 bottom-1 py-[1px] px-1.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[8px] font-bold leading-tight truncate text-center"
                   >
-                    ▣ {dayReports}
-                  </span>
-                )}
-                {lvl && (
-                  <span className="absolute inset-0 flex flex-col items-center justify-center pt-2.5">
-                    <span className={`font-score text-lg sm:text-xl font-bold leading-none ${lvl.text}`}>
-                      {n}
-                    </span>
-                    <span className="hidden sm:block mt-0.5 font-mono text-[8.5px] uppercase tracking-[0.14em] text-[var(--text-dim)]">
-                      {n === 1 ? "MATCH" : "MATCHES"}
-                    </span>
+                    ▣ {dayReports} {dayReports === 1 ? "REPORT" : "REPORTS"}
                   </span>
                 )}
               </button>
@@ -164,6 +219,7 @@ export function MatchCalendar({
           day={pinnedDay}
           matches={matchesByDay[pinnedDay]}
           reportsByMatch={reportsByMatch}
+          reportMetaByMatch={reportMetaByMatch}
           tzShort={tzShort}
           agenda={agenda}
           canOpen={canOpen}
@@ -171,6 +227,7 @@ export function MatchCalendar({
             setPinnedDay(null);
             onOpenMatch(m);
           }}
+          onOpenReport={onOpenReport}
           onToggleAgenda={onToggleAgenda}
           onClose={() => setPinnedDay(null)}
         />
@@ -197,31 +254,39 @@ function DayModal({
   day,
   matches,
   reportsByMatch = {},
+  reportMetaByMatch = {},
   tzShort,
   agenda,
   canOpen,
   onOpenMatch,
+  onOpenReport,
   onToggleAgenda,
   onClose,
 }: {
   day: string;
   matches: CalendarMatch[];
   reportsByMatch?: Record<string, number>;
+  reportMetaByMatch?: Record<string, ReportMatchMeta>;
   tzShort?: string;
   agenda: Record<string, unknown>;
   canOpen: (m: CalendarMatch) => boolean;
   onOpenMatch: (m: CalendarMatch) => void;
+  onOpenReport?: (m: CalendarMatch) => void;
   onToggleAgenda: (m: CalendarMatch, e: React.MouseEvent) => void;
   onClose: () => void;
 }) {
+  const [modalFilter, setModalFilter] = useState<"all" | "reports">("all");
+  const withReportsCount = matches.filter((m) => (reportsByMatch[m.id] || 0) > 0).length;
+  const visibleMatches = modalFilter === "reports" ? matches.filter((m) => (reportsByMatch[m.id] || 0) > 0) : matches;
+
   const groups = useMemo(() => {
     const map = new Map<string, CalendarMatch[]>();
-    for (const m of [...matches].sort((a, b) => a.date.localeCompare(b.date))) {
+    for (const m of [...visibleMatches].sort((a, b) => a.date.localeCompare(b.date))) {
       const k = m.competition || "Other";
       map.set(k, [...(map.get(k) || []), m]);
     }
     return Array.from(map.entries());
-  }, [matches]);
+  }, [visibleMatches]);
 
   const title = new Date(day + "T00:00:00").toLocaleDateString("en-GB", {
     weekday: "long",
@@ -246,18 +311,39 @@ function DayModal({
               {title}
             </h2>
             <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] mt-1">
-              {matches.length} {matches.length === 1 ? "MATCH" : "MATCHES"} · {groups.length}{" "}
-              {groups.length === 1 ? "LEAGUE" : "LEAGUES"}
+              {matches.length} {matches.length === 1 ? "MATCH" : "MATCHES"} · {withReportsCount} WITH MATCH REPORTS
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 border border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] transition-colors cursor-pointer"
-            title="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="inline-flex border border-[var(--panel-border)]">
+              <button
+                type="button"
+                onClick={() => setModalFilter("all")}
+                className={`px-2.5 py-1 font-mono text-[9.5px] uppercase cursor-pointer ${
+                  modalFilter === "all" ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "text-[var(--text-muted)]"
+                }`}
+              >
+                ALL
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalFilter("reports")}
+                className={`px-2.5 py-1 font-mono text-[9.5px] uppercase cursor-pointer ${
+                  modalFilter === "reports" ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "text-[var(--text-muted)]"
+                }`}
+              >
+                WITH REPORTS · {withReportsCount}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 border border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] transition-colors cursor-pointer"
+              title="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Full-width summary list */}
@@ -288,10 +374,12 @@ function DayModal({
                     key={m.id}
                     m={m}
                     reportCount={reportsByMatch[m.id] || 0}
+                    reportMeta={reportMetaByMatch[m.id]}
                     tzShort={tzShort}
                     bookmarked={!!agenda[m.id]}
                     openable={canOpen(m)}
                     onOpen={() => onOpenMatch(m)}
+                    onOpenReport={onOpenReport ? () => onOpenReport(m) : undefined}
                     onToggleAgenda={(e) => onToggleAgenda(m, e)}
                   />
                 ))}
@@ -308,18 +396,22 @@ function DayModal({
 function MatchLine({
   m,
   reportCount = 0,
+  reportMeta,
   tzShort,
   bookmarked,
   openable,
   onOpen,
+  onOpenReport,
   onToggleAgenda,
 }: {
   m: CalendarMatch;
   reportCount?: number;
+  reportMeta?: ReportMatchMeta;
   tzShort?: string;
   bookmarked: boolean;
   openable: boolean;
   onOpen: () => void;
+  onOpenReport?: () => void;
   onToggleAgenda: (e: React.MouseEvent) => void;
 }) {
   const played = m.status === "Played";
@@ -381,16 +473,23 @@ function MatchLine({
 
       {/* Actions */}
       <div className="flex items-center gap-2 shrink-0">
-        {reportCount > 0 && (
-          <span className="bg-[var(--paper)] text-[var(--ink)] px-2 py-0.5 font-mono text-[9.5px] font-bold uppercase">
-            ▣ {reportCount} {reportCount === 1 ? "REPORT" : "REPORTS"}
-          </span>
-        )}
-        {openable && (
-          <span className="border border-[#6EE891]/50 bg-[#6EE891]/10 px-2 py-0.5 font-mono text-[9.5px] uppercase text-[#6EE891] inline-flex items-center gap-1">
+        {reportCount > 0 ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onOpenReport) onOpenReport();
+              else onOpen();
+            }}
+            className="bg-[var(--paper)] text-[var(--ink)] px-2.5 py-1 font-mono text-[9.5px] font-bold uppercase cursor-pointer hover:opacity-90"
+          >
+            ▣ MATCH REPORT{reportMeta?.scouts?.[0] ? ` · ${reportMeta.scouts[0]}` : ""} · {reportCount} RATED
+          </button>
+        ) : openable ? (
+          <span className="border border-[var(--panel-border)] px-2.5 py-1 font-mono text-[9.5px] uppercase text-[var(--text-muted)] inline-flex items-center gap-1">
             <Users className="h-3 w-3" /> LINEUPS
           </span>
-        )}
+        ) : null}
         <button
           type="button"
           onClick={onToggleAgenda}

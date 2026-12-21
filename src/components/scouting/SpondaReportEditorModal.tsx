@@ -2578,36 +2578,42 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                   </button>
                 </div>
 
-                {/* Drag & Drop box */}
+                {/* Drag & Drop box (uploads MP4/MOV to Supabase report-videos bucket) */}
                 <label
                   onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
+                  onDrop={async (e) => {
                     e.preventDefault();
                     const files = Array.from(e.dataTransfer.files || []);
-                    if (!files.length) return;
-                    setVideos((prev) => [
-                      ...prev,
-                      ...files.map((f, i) => ({
-                        url: URL.createObjectURL(f),
-                        title: f.name,
-                        isMain: prev.length === 0 && i === 0,
-                        kind: "file" as const,
-                      })),
-                    ]);
+                    for (const f of files) {
+                      const fd = new FormData();
+                      fd.append("file", f);
+                      const res = await fetch("/api/reports/upload-video", { method: "POST", body: fd });
+                      const j = await res.json().catch(() => ({}));
+                      const url = res.ok && j.url ? j.url : URL.createObjectURL(f);
+                      setVideos((prev) => [
+                        ...prev,
+                        { url, title: j.title || f.name, isMain: prev.length === 0, kind: "file", provider: j.provider || "MP4" },
+                      ]);
+                    }
                   }}
                   className="block w-full py-6 px-4 border border-dashed border-[var(--panel-border)] hover:border-[var(--rule-strong)] text-center font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] cursor-pointer transition-colors"
                 >
-                  DRAG &amp; DROP MP4 / MOV
+                  DRAG &amp; DROP MP4 / MOV (MAX 50 MB)
                   <input
                     type="file"
                     accept="video/*"
                     className="hidden"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const f = e.target.files?.[0];
                       if (!f) return;
+                      const fd = new FormData();
+                      fd.append("file", f);
+                      const res = await fetch("/api/reports/upload-video", { method: "POST", body: fd });
+                      const j = await res.json().catch(() => ({}));
+                      const url = res.ok && j.url ? j.url : URL.createObjectURL(f);
                       setVideos((prev) => [
                         ...prev,
-                        { url: URL.createObjectURL(f), title: f.name, isMain: prev.length === 0, kind: "file" },
+                        { url, title: j.title || f.name, isMain: prev.length === 0, kind: "file", provider: j.provider || "MP4" },
                       ]);
                     }}
                   />

@@ -24,6 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ScoutingReport } from "@/lib/reports";
+import { ScoutReportSlidesModal } from "./ScoutReportSlidesModal";
 import { PlayerHeaderBlock } from "./profile/PlayerHeaderBlock";
 import {
   ClubTierId,
@@ -143,7 +144,8 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
   const [copied, setCopied] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [videoMeta, setVideoMeta] = useState<{ title?: string; thumbnailUrl?: string | null; embedUrl?: string; isDirectVideo?: boolean } | null>(null);
-  const [playingVideo, setPlayingVideo] = useState<{ url: string; title: string; embedUrl?: string; isDirectVideo?: boolean } | null>(null);
+  const [slidesOpen, setSlidesOpen] = useState(false);
+  const [playingIdx, setPlayingIdx] = useState<number | null>(null);
 
   const sp = report.spondaData || {};
   const p = playerData?.player || {};
@@ -506,10 +508,10 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={onPrint}
-            className="h-[32px] inline-flex items-center gap-1 rounded-[2px] border border-[var(--rule-strong)] bg-transparent hover:border-[var(--text-dim)] px-2.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text)] transition-colors"
+            onClick={() => setSlidesOpen(true)}
+            className="h-[32px] inline-flex items-center gap-1 rounded-[2px] border border-[var(--rule-strong)] bg-transparent hover:border-[var(--text-dim)] px-2.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text)] transition-colors cursor-pointer"
           >
-            <Download className="w-3 h-3" /> PDF
+            <Download className="w-3 h-3" /> PDF · Slides
           </button>
           <button
             type="button"
@@ -1252,75 +1254,65 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
           <div className="h-px flex-1 bg-[var(--rule)]" />
         </div>
 
-        <div className="pn p-4 flex flex-col gap-3">
-          <div className="grid grid-cols-1 sm:grid-cols-[1.2fr_1fr] gap-2">
-            {mainVideo ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setPlayingVideo({
-                    url: mainVideo.url,
-                    title: videoMeta?.title || mainVideo.title || "Main Highlights",
-                    embedUrl: videoMeta?.embedUrl || mainVideo.url,
-                    isDirectVideo: videoMeta?.isDirectVideo,
-                  })
-                }
-                className="group relative rounded-[4px] border border-[var(--rule-strong)] bg-[var(--bg)] h-[112px] p-2.5 flex flex-col justify-between hover:border-[var(--text)] transition-colors overflow-hidden text-left"
-              >
-                {videoMeta?.thumbnailUrl ? (
-                  <img
-                    src={videoMeta.thumbnailUrl}
-                    alt={videoMeta.title || "Video thumbnail"}
-                    className="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:opacity-65 transition-opacity"
-                  />
-                ) : videoMeta?.isDirectVideo ? (
-                  <video
-                    src={`${mainVideo.url}#t=2`}
-                    muted
-                    playsInline
-                    preload="metadata"
-                    className="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:opacity-65 transition-opacity pointer-events-none"
-                  />
-                ) : null}
-                <span className="relative z-10 text-[10px] font-bold uppercase text-white bg-black/60 px-1.5 py-0.5 rounded-[2px] truncate max-w-full">
-                  {videoMeta?.title || mainVideo.title || "Main Highlights"}
-                </span>
-                <div className="relative z-10 flex items-center justify-center">
-                  <span className="w-9 h-9 rounded-full bg-[var(--paper)] text-[var(--ink)] flex items-center justify-center group-hover:scale-105 transition-transform shadow">
-                    <Play className="w-4 h-4 fill-current ml-0.5" />
-                  </span>
-                </div>
-              </button>
+        <div className="pn p-5 grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-5">
+          {/* Left: Video Thumbnails */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                VIDEO CLIPS ({videos.length})
+              </span>
+              <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                CLICK A CLIP TO PLAY FULL SCREEN
+              </span>
+            </div>
+            {videos.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {videos.map((v, idx) => {
+                  const isDirect = /\.(mp4|mov|webm|m4v)(\?|$)/i.test(v.url) || v.kind === "file";
+                  const ytMatch = v.url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+                  const thumb = v.thumbnailUrl || (ytMatch ? `https://i.ytimg.com/vi/${ytMatch[1]}/hqdefault.jpg` : null) || (idx === 0 ? videoMeta?.thumbnailUrl : null);
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setPlayingIdx(idx)}
+                      className="group text-left space-y-1.5 cursor-pointer"
+                    >
+                      <div className="relative h-[126px] border border-[var(--rule-strong)] bg-[#0C0C0C] overflow-hidden flex items-center justify-center group-hover:border-[var(--text)] transition-colors">
+                        {thumb ? (
+                          <img src={thumb} alt="" className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:opacity-80 transition-opacity" />
+                        ) : isDirect ? (
+                          <video src={`${v.url}#t=2`} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover opacity-60 pointer-events-none" />
+                        ) : null}
+                        <span className="relative z-10 w-10 h-10 rounded-full border border-white/80 bg-black/60 text-white flex items-center justify-center group-hover:scale-105 transition-transform">
+                          <Play className="w-4 h-4 fill-current ml-0.5" />
+                        </span>
+                        {v.duration && (
+                          <span className="absolute bottom-2 right-2 z-10 bg-black/80 px-1.5 py-0.5 font-mono text-[10px] text-white tabular-nums">
+                            {v.duration}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[13px] font-bold text-[var(--text)] truncate">{v.title || "Video clip"}</div>
+                      <div className="font-mono text-[9.5px] uppercase text-[var(--text-dim)]">
+                        {v.provider || (v.kind === "file" ? "FILE · MP4" : "LINK")}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             ) : (
-              <div className="rounded-[2px] border border-[var(--rule)] bg-[var(--bg)] h-[112px] flex items-center justify-center gap-1.5 font-mono text-[11px] text-[var(--text-dim)]">
+              <div className="border border-[var(--rule)] bg-[#0C0C0C] h-[112px] flex items-center justify-center gap-1.5 font-mono text-[11px] text-[var(--text-dim)]">
                 <Video className="w-3.5 h-3.5" /> No video attached
               </div>
             )}
-
-            <div className="space-y-1">
-              {videos.slice(1, 3).map((v, i) => (
-                <a
-                  key={i}
-                  href={v.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-1 rounded-[2px] border border-[var(--rule-strong)] bg-[var(--bg)] px-2 py-1 text-[10px] text-[var(--text)] hover:border-[var(--text)]"
-                >
-                  <span className="truncate">{v.title || "Clip"}</span>
-                  <ExternalLink className="w-2.5 h-2.5 shrink-0 text-[var(--text-muted)]" />
-                </a>
-              ))}
-              <button
-                type="button"
-                onClick={onEdit}
-                className="w-full rounded-[2px] border border-dashed border-[var(--rule-strong)] hover:border-[var(--text)] py-1.5 text-[10px] font-mono font-semibold text-[var(--text-muted)] hover:text-white transition-colors"
-              >
-                + Add video
-              </button>
-            </div>
           </div>
 
-          <div className="space-y-1">
+          {/* Right: Matches Observed */}
+          <div className="space-y-2">
+            <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+              MATCHES OBSERVED
+            </div>
             {report.matchFixture && (
               <div className="flex items-center justify-between gap-2 border-b border-[var(--rule)] py-1.5 text-[12px]">
                 <span className="text-[var(--text-muted)] font-mono shrink-0">{report.observationDate ? fmtDateShort(report.observationDate) : "Match"}</span>
@@ -1328,73 +1320,136 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
                 <span className="text-[9.5px] font-mono text-[var(--text-muted)] uppercase">Observed</span>
               </div>
             )}
-            {recentMatches.map((m: any, i: number) => (
-              <div key={i} className="flex items-center justify-between gap-2 border-b border-[var(--rule)] last:border-b-0 py-1.5 text-[12px]">
-                <span className="text-[var(--text-muted)] font-mono shrink-0">{m.date ? fmtDateShort(m.date) : "—"}</span>
-                <span className="font-semibold text-[var(--text)] truncate flex-1">
-                  {m.homeTeam} – {m.awayTeam}
-                </span>
-                <span className="text-[9.5px] text-[var(--text-muted)] truncate max-w-[90px]">{m.competition || ""}</span>
-                {m.rating != null && (
-                  <span
-                    className="rounded px-1.5 py-[1px] font-mono text-[10px] font-extrabold"
-                    style={{ color: scoreColor(Number(m.rating), 10), backgroundColor: "transparent" }}
-                  >
-                    {Number(m.rating).toFixed(1)}
+            {recentMatches.length > 0 ? (
+              recentMatches.map((m: any, i: number) => (
+                <div key={i} className="flex items-center justify-between gap-2 border-b border-[var(--rule)] last:border-b-0 py-1.5 text-[12px]">
+                  <span className="text-[var(--text-muted)] font-mono shrink-0">{m.date ? fmtDateShort(m.date) : "—"}</span>
+                  <span className="font-semibold text-[var(--text)] truncate flex-1">
+                    {m.homeTeam} – {m.awayTeam}
                   </span>
-                )}
-              </div>
-            ))}
+                  <span className="text-[9.5px] text-[var(--text-muted)] truncate max-w-[90px]">{m.competition || ""}</span>
+                  {m.rating != null && (
+                    <span
+                      className="font-mono text-[11px] font-extrabold tabular-nums"
+                      style={{ color: scoreColor(Number(m.rating), 10) }}
+                    >
+                      {Number(m.rating).toFixed(1)}
+                    </span>
+                  )}
+                </div>
+              ))
+            ) : (
+              <div className="text-[12px] text-[var(--text-dim)] py-2">No matches observed yet.</div>
+            )}
           </div>
         </div>
 
-      {/* Full-screen Mono Video Player Modal (§1.5) */}
-      {playingVideo && (
-        <div
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
-          onClick={() => setPlayingVideo(null)}
-        >
+      {/* Full-screen Mono Video Player Modal (21f: multi-clip navigation) */}
+      {playingIdx != null && videos[playingIdx] && (() => {
+        const cur = videos[playingIdx];
+        const isDirect = /\.(mp4|mov|webm|m4v)(\?|$)/i.test(cur.url) || cur.kind === "file" || cur.url.includes("/storage/v1/object/");
+        const ytMatch = cur.url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+        const vmMatch = cur.url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+        const embedUrl = ytMatch
+          ? `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1`
+          : vmMatch
+          ? `https://player.vimeo.com/video/${vmMatch[1]}?autoplay=1`
+          : cur.url;
+        return (
           <div
-            className="w-full max-w-5xl bg-[#0C0C0C] border border-[var(--rule-strong)] p-4 space-y-3"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4"
+            onClick={() => setPlayingIdx(null)}
           >
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--rule)] pb-2.5">
-              <span className="font-mono text-[12px] font-bold uppercase tracking-wider text-white truncate">
-                {playingVideo.title}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={playingVideo.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2.5 py-1 border border-[var(--rule-strong)] font-mono text-[10px] uppercase text-[var(--text-muted)] hover:text-white"
-                >
-                  Open link ↗
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setPlayingVideo(null)}
-                  className="px-2.5 py-1 bg-[var(--paper)] text-[var(--ink)] font-mono text-[11px] font-bold uppercase"
-                >
-                  Close ✕
-                </button>
+            <div
+              className="w-full max-w-5xl bg-[#0C0C0C] border border-[var(--rule-strong)] p-4 space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--rule)] pb-2.5">
+                <div className="min-w-0">
+                  <div className="text-[15px] font-bold text-white truncate">{cur.title || "Video clip"}</div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                    {[cur.provider || (cur.kind === "file" ? "MP4" : "LINK"), cur.duration, `ADDED BY ${report.scoutName || report.authorName}`]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 shrink-0 font-mono text-[11px]">
+                  {videos.length > 1 && (
+                    <div className="flex items-center gap-2 text-[var(--text-muted)]">
+                      <button
+                        type="button"
+                        onClick={() => setPlayingIdx((playingIdx - 1 + videos.length) % videos.length)}
+                        className="px-2 py-1 border border-[var(--panel-border)] hover:text-white cursor-pointer"
+                      >
+                        ‹
+                      </button>
+                      <span className="tabular-nums">
+                        {playingIdx + 1} / {videos.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPlayingIdx((playingIdx + 1) % videos.length)}
+                        className="px-2 py-1 border border-[var(--panel-border)] hover:text-white cursor-pointer"
+                      >
+                        ›
+                      </button>
+                    </div>
+                  )}
+                  <a
+                    href={cur.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1 border border-[var(--rule-strong)] text-[10px] uppercase text-[var(--text-muted)] hover:text-white"
+                  >
+                    Open link ↗
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setPlayingIdx(null)}
+                    className="px-2.5 py-1 bg-[var(--paper)] text-[var(--ink)] font-bold uppercase cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="aspect-video w-full bg-black">
-              {playingVideo.isDirectVideo ? (
-                <video src={playingVideo.url} controls autoPlay className="w-full h-full" />
-              ) : (
-                <iframe
-                  src={playingVideo.embedUrl || playingVideo.url}
-                  className="w-full h-full"
-                  allow="autoplay; fullscreen; picture-in-picture"
-                  allowFullScreen
-                />
+              <div className="aspect-video w-full bg-black">
+                {isDirect ? (
+                  <video key={cur.url} src={cur.url} controls autoPlay className="w-full h-full" />
+                ) : (
+                  <iframe
+                    key={embedUrl}
+                    src={embedUrl}
+                    className="w-full h-full"
+                    allow="autoplay; fullscreen; picture-in-picture"
+                    allowFullScreen
+                  />
+                )}
+              </div>
+              {videos.length > 1 && (
+                <div className="grid gap-1.5 pt-1" style={{ gridTemplateColumns: `repeat(${videos.length}, minmax(0, 1fr))` }}>
+                  {videos.map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setPlayingIdx(i)}
+                      className={`h-1 cursor-pointer ${i === playingIdx ? "bg-white" : "bg-[#2A2A28]"}`}
+                    />
+                  ))}
+                </div>
               )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* 16:9 PDF Slides Modal (§1.4) */}
+      <ScoutReportSlidesModal
+        isOpen={slidesOpen}
+        onClose={() => setSlidesOpen(false)}
+        report={report}
+        playerData={playerData}
+        scoutScore={scoutScore}
+      />
     </div>
   );
 };

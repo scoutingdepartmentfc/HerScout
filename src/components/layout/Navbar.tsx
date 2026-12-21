@@ -123,8 +123,8 @@ export const Navbar: React.FC = () => {
         </svg>
       </div>
 
-      {/* Brand row (78 px) */}
-      <div className="flex items-center justify-between gap-3 lg:gap-4 h-[60px] lg:h-[78px] border-b border-white/[0.09]">
+      {/* Brand row (78 px) — z-30 so topbar dropdowns stack above the <nav> row below */}
+      <div className="relative z-30 flex items-center justify-between gap-3 lg:gap-4 h-[60px] lg:h-[78px] border-b border-white/[0.09]">
         <Link href="/hub" className="flex items-center gap-3 lg:gap-4 min-w-0 group">
           <div className="h-[38px] w-[38px] lg:h-[46px] lg:w-[46px] shrink-0 flex items-center justify-center bg-[var(--paper)] text-[var(--ink)] font-display font-extrabold text-[25px] lg:text-[30px] leading-none">
             S
@@ -263,7 +263,7 @@ export const Navbar: React.FC = () => {
       </div>
 
       {/* Main nav (desktop, 62 px, Big Shoulders 20 px uppercase) */}
-      <nav className="relative hidden lg:flex items-center h-[62px]">
+      <nav className="relative z-10 hidden lg:flex items-center h-[62px]">
         <div className="flex flex-1 justify-between -ml-3.5 gap-1">
           {visibleNavigation.map((item) => {
             const active = isActive(item.href);

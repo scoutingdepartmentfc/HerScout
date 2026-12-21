@@ -121,7 +121,6 @@ body {
 /* App header band ("hero") with slow-moving smoke */
 .hero {
   position: relative;
-  overflow: hidden;
   isolation: isolate;
   background: #070707;
   border-bottom: 1px solid #3A3A38;
@@ -129,7 +128,6 @@ body {
 }
 .hero > *:not(.fx) {
   position: relative;
-  z-index: 2;
 }
 .hero .fx {
   position: absolute;

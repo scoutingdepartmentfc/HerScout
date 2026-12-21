@@ -607,6 +607,16 @@ export default function MatchesPage() {
     // Results / Upcoming only load the latest matches: list every downloaded league so any can be picked
     if (tab === "results" || tab === "upcoming") {
       for (const c of allCompetitions) {
+        if (c.id === "2fhhxvyhwkxd6gpgg9nbb2p2i") {
+          for (const [code, label] of [
+            ["ES31", "Segunda Federación Grupo I"],
+            ["ES32", "Segunda Federación Grupo II"],
+            ["ES33", "Segunda Federación Grupo III"],
+          ]) {
+            if (!compMap.has(label)) compMap.set(label, { id: `${c.id}:${code}`, name: label, country: c.country || "Spain" });
+          }
+          continue;
+        }
         if (!compMap.has(c.name)) compMap.set(c.name, { id: c.id, name: c.name, country: c.country || "International" });
       }
     }

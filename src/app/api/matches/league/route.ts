@@ -13,8 +13,9 @@ export async function GET(req: NextRequest) {
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 
   const url = new URL(req.url);
-  const competition = url.searchParams.get("competition");
-  if (!competition) return NextResponse.json({ error: "competition is required" }, { status: 400 });
+  const rawCompetition = url.searchParams.get("competition");
+  if (!rawCompetition) return NextResponse.json({ error: "competition is required" }, { status: 400 });
+  const [competition, groupCode] = rawCompetition.split(":");
 
   const [{ data: comp }, { data: seasonRows, error: seasonsError }] = await Promise.all([
     db.from("competitions").select("id, active_season_id").eq("id", competition).maybeSingle(),
@@ -89,11 +90,14 @@ export async function GET(req: NextRequest) {
     .limit(500);
   if (matchesError) return NextResponse.json({ error: matchesError.message }, { status: 500 });
 
+  const formatted = await formatMatches(data || []);
+  const matches = groupCode ? formatted.filter((m) => m.competitionId === rawCompetition) : formatted;
+
   return NextResponse.json({
     seasons,
     season,
     weeks: onlyNoWeek ? [] : weeks.map(({ week, played, total }) => ({ week, played, total })),
     week,
-    matches: await formatMatches(data || []),
+    matches,
   });
 }

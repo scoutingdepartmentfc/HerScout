@@ -9,7 +9,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ url: null }, { status: 400 });
   }
   try {
-    const url = await resolveVenueImage(name);
+    const url = await Promise.race([
+      resolveVenueImage(name),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+    ]);
     return NextResponse.json(
       { url },
       { headers: { "Cache-Control": url ? "private, max-age=604800" : "private, max-age=3600" } }

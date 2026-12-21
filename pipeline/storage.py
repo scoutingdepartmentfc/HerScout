@@ -342,9 +342,9 @@ def competiciones_calendario(store: "Store", liga_code: Optional[str] = None) ->
             por_comp.setdefault(c['competition_id'], []).append(c)
     salida = []
     for cid, temporadas in por_comp.items():
-        if any((t.get('data_level') or '').startswith('jugadora') for t in temporadas):
-            continue
         c = max(temporadas, key=lambda t: t.get('start_date') or '')
+        if (c.get('data_level') or '').startswith('jugadora'):
+            continue
         salida.append({'id': cid, 'name': c['competition_name'], 'country': c.get('country'), 'season_id': c['season_id'],
                        'season_name': c.get('season_name'), 'active': True, 'solo_calendario': True})
     return salida

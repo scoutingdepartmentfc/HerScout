@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase";
 import { getStoredVenueImages, venueKey } from "@/lib/venueImages";
-import { getSdLeagues, hasSdNameColumn, teamName } from "@/lib/sdNames";
+import { getSdGroupByTeamId, getSdLeagues, hasSdNameColumn, teamName } from "@/lib/sdNames";
 
 // Shared by /api/matches and /api/matches/league
 export const MATCH_SELECT = `
@@ -22,29 +22,35 @@ export async function matchSelect(): Promise<string> {
   }
   let select = lineupsColumn ? MATCH_SELECT : MATCH_SELECT.replace(LINEUP_COLS, "");
   // Club de Soccerdonna vinculado a cada equipo Opta (su nombre manda sobre el de Opta)
-  if (await hasSdNameColumn()) select = select.replace(/\(id, name, badge_url\)/g, "(id, name, sd_name, badge_url)");
+  if (await hasSdNameColumn()) select = select.replace(/\(id, name, badge_url\)/g, "(id, name, sd_name, sd_team_id, badge_url)");
   return select;
 }
 
 /** API shape of match rows, with the stadium photos already stored (unknown venues resolve lazily client-side). */
 export async function formatMatches(data: any[]) {
   const venueNames = data.map((m: any) => m.venue_name).filter(Boolean) as string[];
-  const [venueImages, sdLeagues] = await Promise.all([
+  const [venueImages, sdLeagues, sdGroups] = await Promise.all([
     venueNames.length ? getStoredVenueImages(venueNames) : Promise.resolve(new Map<string, string | null>()),
     getSdLeagues(),
+    getSdGroupByTeamId(),
   ]);
   return data.map((m: any) => {
     // Liga y equipos con el nombre de Soccerdonna (como en las fichas y en /admin); sin vínculo, el de Opta
-    const sd = m.competitions?.id ? sdLeagues.get(m.competitions.id) : undefined;
+    const compId = m.competitions?.id;
+    const sd = compId ? sdLeagues.get(compId) : undefined;
+    const grp =
+      (m.home_team?.sd_team_id && sdGroups.get(m.home_team.sd_team_id)) ||
+      (m.away_team?.sd_team_id && sdGroups.get(m.away_team.sd_team_id)) ||
+      undefined;
     return {
     id: m.id,
     date: m.match_date,
     status: m.status,
     week: m.week,
-    competition: sd?.name || m.competitions?.name,
-    competitionId: m.competitions?.id,
+    competition: grp?.name || sd?.name || m.competitions?.name,
+    competitionId: grp && compId ? `${compId}:${grp.code}` : compId,
     competitionCountry: m.competitions?.country,
-    competitionLogoUrl: m.competitions?.logo_url || sd?.logoUrl,
+    competitionLogoUrl: m.competitions?.logo_url || grp?.logoUrl || sd?.logoUrl,
     season: m.seasons?.name,
     venue: m.venue_name,
     // string = photo, null = known to have none, undefined = not looked up yet

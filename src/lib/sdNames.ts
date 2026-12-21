@@ -43,3 +43,28 @@ export async function hasSdNameColumn(): Promise<boolean> {
 
 /** Nombre a mostrar de un equipo: el de su club de Soccerdonna si está vinculado. */
 export const teamName = (t: any): string | undefined => t?.sd_name || t?.name;
+
+export type SdGroupInfo = { code: string; name: string; logoUrl: string | null };
+let groupCache: { at: number; map: Map<string, SdGroupInfo> } | null = null;
+
+/** Maps each Soccerdonna team ID (`sd-...`) in multi-group competitions (e.g. ES31/ES32/ES33) to its group league. */
+export async function getSdGroupByTeamId(): Promise<Map<string, SdGroupInfo>> {
+  if (groupCache && Date.now() - groupCache.at < TTL_MS) return groupCache.map;
+  const db = supabaseAdmin as any;
+  if (!db) return new Map();
+  const [{ data: leagues }, { data: teams }] = await Promise.all([
+    db.from("sd_leagues").select("code, name, logo_url").in("code", ["ES31", "ES32", "ES33"]),
+    db.from("teams").select("id, sd_league_code").in("sd_league_code", ["ES31", "ES32", "ES33"]).like("id", "sd-%"),
+  ]);
+  const leagueMap = new Map<string, SdGroupInfo>();
+  for (const l of leagues || []) {
+    leagueMap.set(l.code, { code: l.code, name: l.name, logoUrl: l.logo_url || null });
+  }
+  const map = new Map<string, SdGroupInfo>();
+  for (const t of teams || []) {
+    const info = leagueMap.get(t.sd_league_code);
+    if (info) map.set(t.id, info);
+  }
+  groupCache = { at: Date.now(), map };
+  return map;
+}

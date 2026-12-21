@@ -1278,167 +1278,9 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
         {/* STEP 3: PROFILE & CLUB TIER (3c)                             */}
         {/* ============================================================ */}
         {step === 3 && (
-          <div className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-4 items-start">
-            {/* Left panel: Role, Type, Reputation, Dev Potential, Positional Profile, Club Tier */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            {/* Left column: NOW AND IN 2 YEARS + ROLE IN SQUAD + REPUTATION (21b) */}
             <div className="pn p-5 space-y-5">
-              {/* Role in Squad: Now & In 2 years */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    ROLE · NOW
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SPONDA_ROLES.map((r) => (
-                      <button key={r} type="button" onClick={() => setRole(r)} className={monoChip(role === r)}>
-                        {r}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    ROLE · IN 2 YEARS
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SPONDA_ROLES.map((r) => (
-                      <button
-                        key={`pot-${r}`}
-                        type="button"
-                        onClick={() => setRolePotential(rolePotential === r ? "" : r)}
-                        className={monoChip(rolePotential === r)}
-                      >
-                        {r}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Type of Player */}
-              <div className="space-y-2">
-                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  TYPE OF PLAYER
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {SPONDA_TYPE_OF_PLAYER.map((tp) => (
-                    <button
-                      key={tp}
-                      type="button"
-                      onClick={() => setTypeOfPlayer(tp)}
-                      className={monoChip(typeOfPlayer === tp)}
-                    >
-                      {tp}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Reputation Now -> Potential */}
-              <div className="space-y-2">
-                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  REPUTATION NOW → POTENTIAL
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {SPONDA_REPUTATION.map((rep) => (
-                    <button
-                      key={`now-${rep}`}
-                      type="button"
-                      onClick={() => setReputation(rep)}
-                      className={monoChip(reputation === rep)}
-                    >
-                      {rep}
-                    </button>
-                  ))}
-                  <span className="font-mono text-[11px] text-[var(--text-dim)] px-1.5">→</span>
-                  {SPONDA_REPUTATION.map((rep) => (
-                    <button
-                      key={`pot-${rep}`}
-                      type="button"
-                      onClick={() => setReputationPotential(rep)}
-                      className={monoChip(reputationPotential === rep)}
-                    >
-                      POT: {rep}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Development Potential */}
-              <div className="space-y-2">
-                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  DEVELOPMENT POTENTIAL
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {SPONDA_DEVELOPMENT_POTENTIAL.map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setDevelopmentPotential(d)}
-                      className={monoChip(developmentPotential === d)}
-                    >
-                      {d}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Positional Profile */}
-              <div className="space-y-2">
-                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  POSITIONAL PROFILE · MULTI (FILTERED BY {bestPosition})
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {filteredPositionalProfiles.map((prof) => {
-                    const active = positionalProfiles.includes(prof);
-                    return (
-                      <button
-                        key={prof}
-                        type="button"
-                        onClick={() =>
-                          setPositionalProfiles((prev) =>
-                            prev.includes(prof) ? prev.filter((x) => x !== prof) : [...prev, prof]
-                          )
-                        }
-                        className={monoChip(active)}
-                      >
-                        {prof}
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => setShowNewProfile((v) => !v)}
-                    className="px-3 py-1.5 border border-[var(--panel-border)] font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--rule-strong)]"
-                  >
-                    + NEW PROFILE
-                  </button>
-                </div>
-                {showNewProfile && (
-                  <div className="flex gap-2 pt-1 max-w-md">
-                    <input
-                      type="text"
-                      value={newProfileInput}
-                      onChange={(e) => setNewProfileInput(e.target.value)}
-                      placeholder={`New ${bestPosition} profile...`}
-                      className="flex-1 px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newProfileInput.trim()) return;
-                        const label = newProfileInput.trim();
-                        handleAddToLibrary("profile", bestPosition, label);
-                        setPositionalProfiles((prev) => Array.from(new Set([...prev, label])));
-                        setNewProfileInput("");
-                        setShowNewProfile(false);
-                      }}
-                      className="px-3 py-1.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.1em]"
-                    >
-                      ADD
-                    </button>
-                  </div>
-                )}
-              </div>
 
               {/* NOW AND IN 2 YEARS · ONE CHOICE PER COLUMN (21b) */}
               <div className="space-y-2.5">
@@ -1560,9 +1402,11 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Fits in these leagues + Club picks + Why these? */}
-              <div className="space-y-3 pt-2 border-t border-[var(--rule)]">
+            {/* Right column: Fits in these leagues + Club picks + Why these? + Development & Transfer Risk (21b) */}
+            <div className="pn p-5 space-y-4">
+              <div className="space-y-3">
                 <div className="space-y-1.5 relative">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
@@ -1842,22 +1686,51 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                   </div>
                   <div className="space-y-1.5">
                     <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      WHY THESE?
+                      WHY THESE? · OPTIONAL
                     </div>
                     <textarea
                       rows={2}
                       value={clubFitReason}
                       onChange={(e) => setClubFitReason(e.target.value)}
                       placeholder="Style, tactical fit, budget or step-up note..."
-                      className="w-full px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                      className="w-full px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
                     />
+                  </div>
+                </div>
+
+                {/* Development & Transfer Risk dropdowns (21b) */}
+                <div className="grid grid-cols-2 gap-4 pt-2 border-t border-[var(--rule)]">
+                  <div>
+                    <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)] mb-1">
+                      DEVELOPMENT
+                    </div>
+                    <select
+                      value={developmentPotential}
+                      onChange={(e) => setDevelopmentPotential(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[13px] font-bold text-white outline-none focus:border-[var(--text)]"
+                    >
+                      {SPONDA_DEVELOPMENT_POTENTIAL.map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)] mb-1">
+                      TRANSFER RISK
+                    </div>
+                    <select
+                      value={transferRisk}
+                      onChange={(e) => setTransferRisk(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[13px] font-bold text-white outline-none focus:border-[var(--text)]"
+                    >
+                      {SPONDA_TRANSFER_RISK.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>
             </div>
-
-            {/* Right panel: Scouting Status */}
-            <div className="pn p-5 space-y-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] inline-flex items-center gap-1.5">
                 SCOUTING STATUS · <Lock className="w-3 h-3" /> SPORTING DIRECTOR
               </div>

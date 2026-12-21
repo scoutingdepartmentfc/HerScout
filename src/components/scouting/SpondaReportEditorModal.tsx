@@ -1730,31 +1730,33 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                   </div>
                 </div>
               </div>
-            </div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] inline-flex items-center gap-1.5">
-                SCOUTING STATUS · <Lock className="w-3 h-3" /> SPORTING DIRECTOR
-              </div>
-              <div className="font-display text-4xl font-extrabold uppercase tracking-[0.03em] text-[var(--text)] leading-none pt-1">
-                {scoutingStatus || "MONITORING"}
-              </div>
-              {canEditScoutingStatus ? (
-                <div className="flex flex-wrap gap-1.5 pt-2">
-                  {SPONDA_SCOUTING_STATUS.map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setScoutingStatus(st)}
-                      className={monoChip(scoutingStatus === st)}
-                    >
-                      {st}
-                    </button>
-                  ))}
+
+              <div className="pt-2 border-t border-[var(--rule)] space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] inline-flex items-center gap-1.5">
+                  SCOUTING STATUS · <Lock className="w-3 h-3" /> SPORTING DIRECTOR
                 </div>
-              ) : (
-                <p className="text-[12px] text-[var(--text-muted)]">
-                  Read-only here. Changed from the sporting director&apos;s view.
-                </p>
-              )}
+                <div className="font-display text-2xl font-extrabold uppercase tracking-[0.03em] text-[var(--text)] leading-none">
+                  {scoutingStatus || "MONITORING"}
+                </div>
+                {canEditScoutingStatus ? (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {SPONDA_SCOUTING_STATUS.map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setScoutingStatus(st)}
+                        className={monoChip(scoutingStatus === st)}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Read-only here. Changed from the sporting director&apos;s view.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         )}

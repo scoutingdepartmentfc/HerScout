@@ -1004,32 +1004,63 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
           <div className="h-px flex-1 bg-[var(--rule)]" />
         </div>
 
-        <div className="pn p-4">
+        <div className="pn p-5">
           {Array.isArray((sp as any).similarPlayers) && (sp as any).similarPlayers.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {(sp as any).similarPlayers.map((sim: any) => (
-                <Link
-                  key={sim.playerId || sim.id || sim.name}
-                  href={sim.playerId ? `/players/${sim.playerId}` : "#"}
-                  className="flex items-center justify-between gap-2.5 rounded-[2px] border border-[var(--rule-strong)] bg-[var(--bg)] px-3 py-2 hover:border-[var(--text)] transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[12px] font-bold text-white truncate">{sim.name}</div>
-                    <div className="text-[10px] font-mono text-[var(--text-muted)] truncate">
-                      {sim.club || "—"} {sim.position ? `· ${sim.position}` : ""}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {(sp as any).similarPlayers.map((sim: any) => {
+                const simScore = sim.leagueScore ?? sim.rating ?? null;
+                return (
+                  <Link
+                    key={sim.playerId || sim.id || sim.name}
+                    href={sim.playerId ? `/players/${sim.playerId}` : "#"}
+                    className="flex flex-col justify-between gap-2.5 border border-[var(--rule-strong)] bg-[#0C0C0C] p-4 hover:border-[var(--text)] transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-full overflow-hidden bg-[var(--hi)] border border-[var(--rule-strong)] shrink-0 flex items-center justify-center font-mono text-[11px] font-bold text-[var(--text-muted)]">
+                          {sim.photoUrl ? (
+                            <img src={sim.photoUrl} alt="" className="w-full h-full object-cover object-top mono-photo" />
+                          ) : (
+                            String(sim.name || "P").slice(0, 2).toUpperCase()
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[15px] font-bold text-[var(--text)] truncate">{sim.name || sim.playerName}</div>
+                          <div className="font-mono text-[10.5px] uppercase text-[var(--text-muted)] truncate mt-0.5">
+                            {[sim.position, sim.club].filter(Boolean).join(" · ") || "—"}
+                          </div>
+                        </div>
+                      </div>
+                      {simScore != null && (
+                        <span
+                          className="font-score text-[22px] font-bold leading-none tabular-nums shrink-0"
+                          style={{ color: scoreColor(Number(simScore), 100) }}
+                        >
+                          {Math.round(Number(simScore))}
+                        </span>
+                      )}
                     </div>
+
                     {sim.reason && (
-                      <div className="text-[11px] text-[var(--text)] italic mt-0.5 line-clamp-1">&ldquo;{sim.reason}&rdquo;</div>
+                      <div className="text-[13px] text-[var(--text)] leading-snug">
+                        &ldquo;{sim.reason}&rdquo;
+                      </div>
                     )}
-                  </div>
-                  <span className="rounded-[2px] border border-[var(--rule-strong)] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[var(--text-muted)] shrink-0">
-                    By scout
-                  </span>
-                </Link>
-              ))}
+
+                    <div className="flex items-center gap-2 pt-1 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[var(--text-dim)]">
+                      <span className="border border-[var(--rule-strong)] px-1.5 py-0.5 text-[var(--text-muted)]">
+                        BY SCOUT
+                      </span>
+                      <span>
+                        {report.scoutName || report.authorName} · {fmtDateShort(report.createdAt)}
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           ) : (
-            <div className="text-[11px] font-mono text-[var(--text-muted)]">
+            <div className="text-[12px] font-mono text-[var(--text-dim)]">
               No similar players tagged in this report.
             </div>
           )}

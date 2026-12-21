@@ -70,12 +70,17 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
     };
   }, [currentPlayerId]);
 
-  const combinedRows: SimilarPlayerItem[] = React.useMemo(() => {
+  const combinedRows: (SimilarPlayerItem & { dataSimilarity?: number })[] = React.useMemo(() => {
+    const dataMap = new Map(players.map((p) => [p.id, p]));
+    const scoutMerged = scoutSimilar.map((s) => {
+      const dm = dataMap.get(s.id);
+      return dm ? { ...s, dataSimilarity: dm.similarity } : s;
+    });
     const scoutIds = new Set(scoutSimilar.map((s) => s.id));
     const dataOnly = players.filter((p) => !scoutIds.has(p.id)).map((p) => ({ ...p, source: "data" as const }));
-    if (filter === "scout") return scoutSimilar;
-    if (filter === "data") return dataOnly;
-    return [...scoutSimilar, ...dataOnly];
+    if (filter === "scout") return scoutMerged;
+    if (filter === "data") return players.map((p) => ({ ...p, source: "data" as const }));
+    return [...scoutMerged, ...dataOnly];
   }, [scoutSimilar, players, filter]);
 
   const renderTable = (rows: SimilarPlayerItem[]) => (
@@ -132,22 +137,32 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
               <td className="py-1.5 px-1 whitespace-nowrap">
                 {sim.source === "scout" ? (
                   <div className="space-y-0.5">
-                    <span className="inline-block rounded-[2px] bg-[var(--paper)] text-[var(--ink)] px-1.5 py-[1px] font-mono text-[9.5px] font-bold uppercase tracking-[0.04em]">
-                      BY SCOUT
-                    </span>
+                    <div className="flex items-center gap-1">
+                      <span className="inline-block rounded-[2px] border border-[var(--rule-strong)] bg-transparent text-[var(--text)] px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase tracking-[0.04em]">
+                        BY SCOUT
+                      </span>
+                      {(sim as any).dataSimilarity != null && (
+                        <span className="font-mono text-[9.5px] text-[var(--text-muted)] tabular-nums">
+                          {(sim as any).dataSimilarity}%
+                        </span>
+                      )}
+                    </div>
                     {sim.scoutName && (
-                      <div className="font-mono text-[9.5px] text-[var(--text-muted)] truncate max-w-[110px]">
+                      <div className="font-mono text-[9px] uppercase text-[var(--text-dim)] truncate max-w-[110px]">
                         {sim.scoutName}
                       </div>
                     )}
                     {sim.reason && (
-                      <div className="text-[10px] text-[var(--text)] italic truncate max-w-[130px]" title={sim.reason}>
+                      <div className="text-[10.5px] text-[var(--text-muted)] truncate max-w-[150px]" title={sim.reason}>
                         &ldquo;{sim.reason}&rdquo;
                       </div>
                     )}
                   </div>
                 ) : (
-                  <span className="font-num text-[12px] font-medium text-[var(--text)] tabular-nums">{sim.similarity}%</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[8.5px] uppercase text-[var(--text-dim)]">DATA MATCH</span>
+                    <span className="font-num text-[12px] font-medium text-[var(--text)] tabular-nums">{sim.similarity}%</span>
+                  </div>
                 )}
               </td>
 
@@ -227,7 +242,12 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
             : "Not enough minutes in pool for similarity match."}
         </div>
       ) : (
-        renderTable(combinedRows.slice(0, 4))
+        <div className="space-y-2">
+          {renderTable(combinedRows.slice(0, 5))}
+          <div className="pt-1.5 border-t border-[var(--rule)] font-mono text-[8.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+            SCOUT-TAGGED FIRST · HOVER A REASON TO READ IT WHOLE · CLICK TO COMPARE ON THE RADAR
+          </div>
+        </div>
       )}
     </ExpandableCard>
   );

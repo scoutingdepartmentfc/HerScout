@@ -187,6 +187,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
     Strength: "",
   });
   const [focusedPillar, setFocusedPillar] = useState<PillarName>("Technique");
+  const [step4Tab, setStep4Tab] = useState<"tags" | "weaknesses" | "similar">("tags");
   const [tagCreateToast, setTagCreateToast] = useState<{ label: string; kind: "tag" | "weakness" } | null>(null);
 
   // Step 3: Level & Club Fit
@@ -1252,11 +1253,10 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                     </div>
 
                     {/* Score */}
-                    <div className="flex items-center justify-end gap-1.5 font-mono pt-1">
-                      <span className="text-[15px] font-bold" style={{ color: col }}>
+                    <div className="flex items-center justify-end font-score pt-1">
+                      <span className="text-[22px] font-bold tabular-nums leading-none" style={{ color: col }}>
                         {val}
                       </span>
-                      <span className="text-[10.5px] text-[var(--text-muted)]">/10</span>
                     </div>
 
                     {/* Large optional comment box */}
@@ -1440,11 +1440,11 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                 )}
               </div>
 
-              {/* Suitable For · Club Tier Table (T1–T7: Now | In 2 yrs) */}
-              <div className="space-y-2.5 pt-2 border-t border-[var(--rule)]">
+              {/* NOW AND IN 2 YEARS · ONE CHOICE PER COLUMN (21b) */}
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    SUITABLE FOR · CLUB TIER (T1–T7)
+                    NOW AND IN 2 YEARS · ONE CHOICE PER COLUMN
                   </span>
                   <span className="font-mono text-[10px] text-[var(--text-dim)]">
                     NOW: {tierNow || "—"} · IN 2 YRS: {tierPotential || "—"}
@@ -1453,18 +1453,17 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
 
                 <div className="border border-[var(--panel-border)] divide-y divide-[var(--rule)]">
                   <div className="grid grid-cols-[1fr_72px_84px] items-center px-3 py-1.5 bg-[#0C0C0C] font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                    <span>Tier &amp; Benchmark Clubs</span>
-                    <span className="text-center">Now</span>
-                    <span className="text-center">In 2 yrs</span>
+                    <span>CLUB LEVEL</span>
+                    <span className="text-center">NOW</span>
+                    <span className="text-center">IN 2 YRS</span>
                   </div>
                   {SPONDA_CLUB_TIERS.map((t) => {
-                    const isNow = tierNow === t.id || tierAlso.includes(t.id);
                     const isPrimaryNow = tierNow === t.id;
                     const isPot = tierPotential === t.id;
                     return (
                       <div key={t.id} className="grid grid-cols-[1fr_72px_84px] items-center px-3 py-2 text-[11.5px] hover:bg-white/[0.02]">
                         <div className="min-w-0 pr-2">
-                          <span className="font-mono font-bold text-white mr-1.5">{t.id}</span>
+                          <span className="font-mono font-bold text-white mr-2">{t.id}</span>
                           <span className="font-semibold text-[var(--text)]">{t.name}</span>
                           <span className="text-[10.5px] text-[var(--text-muted)] ml-2 hidden sm:inline">· {t.examples}</span>
                         </div>
@@ -1472,23 +1471,14 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              if (!tierNow) {
-                                setTierNow(t.id);
-                              } else if (isPrimaryNow) {
-                                setTierNow(tierAlso[0] || "");
-                                setTierAlso((prev) => prev.slice(1));
-                              } else if (tierAlso.includes(t.id)) {
-                                setTierAlso((prev) => prev.filter((x) => x !== t.id));
-                              } else {
-                                setTierAlso((prev) => [...prev, t.id]);
-                              }
+                              setTierNow(isPrimaryNow ? "" : t.id);
+                              setTierAlso([]);
                             }}
-                            className={`w-6 h-6 border font-mono text-[11px] flex items-center justify-center transition-colors ${
-                              isNow
+                            className={`w-6 h-6 border font-mono text-[11px] flex items-center justify-center transition-colors cursor-pointer ${
+                              isPrimaryNow
                                 ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
                                 : "border-[var(--panel-border)] text-transparent hover:border-[var(--rule-strong)]"
                             }`}
-                            title={isPrimaryNow ? "Primary Now" : "Toggle Now"}
                           >
                             ✓
                           </button>
@@ -1496,13 +1486,12 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                         <div className="flex justify-center">
                           <button
                             type="button"
-                            onClick={() => setTierPotential(tierPotential === t.id ? "" : t.id)}
-                            className={`w-6 h-6 border font-mono text-[11px] flex items-center justify-center transition-colors ${
+                            onClick={() => setTierPotential(isPot ? "" : t.id)}
+                            className={`w-6 h-6 border font-mono text-[11px] flex items-center justify-center transition-colors cursor-pointer ${
                               isPot
-                                ? "bg-transparent text-white border-dashed border-white font-bold"
+                                ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
                                 : "border-[var(--panel-border)] text-transparent hover:border-[var(--rule-strong)]"
                             }`}
-                            title="Toggle In 2 years"
                           >
                             ✓
                           </button>
@@ -1510,6 +1499,65 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                       </div>
                     );
                   })}
+                </div>
+
+                {/* Role in squad & Reputation dropdowns (21b) */}
+                <div className="pt-3 space-y-2.5">
+                  <div className="grid grid-cols-[110px_1fr_1fr] items-center gap-2.5">
+                    <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                      ROLE IN SQUAD
+                    </span>
+                    <select
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                      className="px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[12.5px] text-[var(--text)] outline-none focus:border-[var(--text)]"
+                    >
+                      <option value="">Select role...</option>
+                      {SPONDA_ROLES.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={rolePotential}
+                      onChange={(e) => setRolePotential(e.target.value)}
+                      className="px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[12.5px] text-[var(--text)] outline-none focus:border-[var(--text)]"
+                    >
+                      <option value="">In 2 yrs...</option>
+                      {SPONDA_ROLES.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-[110px_1fr_1fr] items-center gap-2.5">
+                    <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                      REPUTATION
+                    </span>
+                    <select
+                      value={reputation}
+                      onChange={(e) => setReputation(e.target.value)}
+                      className="px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[12.5px] text-[var(--text)] outline-none focus:border-[var(--text)]"
+                    >
+                      <option value="">Select...</option>
+                      {SPONDA_REPUTATION.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={reputationPotential}
+                      onChange={(e) => setReputationPotential(e.target.value)}
+                      className="px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[12.5px] text-[var(--text)] outline-none focus:border-[var(--text)]"
+                    >
+                      <option value="">In 2 yrs...</option>
+                      {SPONDA_REPUTATION.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-[var(--text-dim)] pt-1">
+                    ROLE IS READ AGAINST THE CLUB LEVEL OF THE SAME COLUMN ({(role || "ROLE").toUpperCase()} AT {tierNow || "T?"} · {(rolePotential || role || "ROLE").toUpperCase()} AT {tierPotential || "T?"})
+                  </div>
                 </div>
               </div>
 
@@ -1842,6 +1890,189 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
         {/* STEP 4: TAGS & WEAKNESSES (3d)                               */}
         {/* ============================================================ */}
         {step === 4 && (
+          <div className="space-y-4">
+            {/* Step 4 Sub-tabs: TAGS | WEAKNESSES | SIMILAR PLAYERS (21c / 21d) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ["tags", `TAGS · ${sortedSelectedTags.length}`],
+                  ["weaknesses", `WEAKNESSES · ${sortedSelectedWeaknesses.length}`],
+                  ["similar", `SIMILAR PLAYERS · ${similarPlayers.length}`],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setStep4Tab(k)}
+                  className={`px-3 py-1.5 border font-mono text-[10.5px] uppercase tracking-[0.08em] cursor-pointer ${
+                    step4Tab === k
+                      ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                      : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-white"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {step4Tab === "similar" ? (
+              /* SIMILAR PLAYERS 2-COL VIEW (21d) */
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                <div className="pn p-5 space-y-3">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    WHO DOES SHE REMIND YOU OF? · ANY PLAYER IN THE DATABASE
+                  </div>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]" />
+                    <input
+                      type="text"
+                      value={simSearch}
+                      disabled={similarPlayers.length >= 5}
+                      onChange={async (e) => {
+                        const q = e.target.value;
+                        setSimSearch(q);
+                        if (q.trim().length < 2) {
+                          setSimResults([]);
+                          return;
+                        }
+                        try {
+                          const r = await fetch(`/api/players?search=${encodeURIComponent(q.trim())}&limit=8`);
+                          if (r.ok) {
+                            const j = await r.json();
+                            const list = Array.isArray(j.players) ? j.players : Array.isArray(j) ? j : [];
+                            setSimResults(
+                              list.filter(
+                                (pl: any) =>
+                                  pl.id !== playerId && !similarPlayers.some((s) => s.playerId === pl.id)
+                              )
+                            );
+                          }
+                        } catch {
+                          setSimResults([]);
+                        }
+                      }}
+                      placeholder="Search player..."
+                      className="w-full pl-9 pr-16 py-2.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[9.5px] uppercase text-[var(--text-dim)]">
+                      UP TO 5
+                    </span>
+                  </div>
+                  {simResults.length > 0 && (
+                    <div className="border border-[var(--rule-strong)] bg-[#0C0C0C] divide-y divide-[var(--rule)] max-h-64 overflow-y-auto">
+                      {simResults.slice(0, 6).map((pl: any) => (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          onClick={() => {
+                            setSimilarPlayers((prev) =>
+                              prev.length >= 5
+                                ? prev
+                                : [
+                                    ...prev,
+                                    {
+                                      playerId: pl.id,
+                                      name: pl.matchName || pl.name,
+                                      club: pl.teamName || "",
+                                      position: pl.position || "",
+                                      photoUrl: pl.photoUrl || null,
+                                      leagueScore: pl.notaGlobal ?? null,
+                                      reason: "",
+                                    },
+                                  ]
+                            );
+                            setSimSearch("");
+                            setSimResults([]);
+                          }}
+                          className="w-full px-3 py-2.5 text-left hover:bg-[var(--hi)] flex items-center justify-between gap-3 cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-full overflow-hidden bg-[var(--hi)] border border-[var(--rule-strong)] shrink-0">
+                              {pl.photoUrl && <img src={pl.photoUrl} alt="" className="w-full h-full object-cover object-top mono-photo" />}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-bold text-white truncate">{pl.matchName || pl.name}</div>
+                              <div className="font-mono text-[10px] text-[var(--text-muted)] truncate">
+                                {[pl.position, pl.teamName].filter(Boolean).join(" · ")}
+                              </div>
+                            </div>
+                          </div>
+                          {pl.notaGlobal != null && (
+                            <span className="font-score text-[18px] font-bold shrink-0" style={{ color: scoreColor(Math.round(pl.notaGlobal), 100) }}>
+                              {Math.round(pl.notaGlobal)}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-[var(--text-dim)] pt-1">
+                    THE PLAYER GETS THIS LINK TOO: {playerName.toUpperCase()} APPEARS IN HER &ldquo;SIMILAR PLAYERS&rdquo;, TAGGED BY YOU
+                  </div>
+                </div>
+
+                <div className="pn p-5 space-y-3">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    ADDED · {similarPlayers.length}
+                  </div>
+                  {similarPlayers.length > 0 ? (
+                    <div className="space-y-3">
+                      {similarPlayers.map((sim: any, idx) => (
+                        <div key={sim.playerId} className="p-3.5 border border-[var(--rule-strong)] bg-[#0C0C0C] space-y-2.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-full overflow-hidden bg-[var(--hi)] border border-[var(--rule-strong)] shrink-0">
+                                {sim.photoUrl && <img src={sim.photoUrl} alt="" className="w-full h-full object-cover object-top mono-photo" />}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-[14px] font-bold text-white truncate">{sim.name}</div>
+                                <div className="font-mono text-[10px] text-[var(--text-muted)] truncate">
+                                  {[sim.position, sim.club].filter(Boolean).join(" · ")}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {sim.leagueScore != null && (
+                                <span className="font-score text-[20px] font-bold" style={{ color: scoreColor(Math.round(sim.leagueScore), 100) }}>
+                                  {Math.round(sim.leagueScore)}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setSimilarPlayers((prev) => prev.filter((_, i) => i !== idx))}
+                                className="text-[var(--text-muted)] hover:text-[#D21F12] font-mono text-[13px] px-1 cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--text-dim)] mb-1">
+                              WHY IS SHE SIMILAR? · OPTIONAL
+                            </div>
+                            <input
+                              type="text"
+                              value={sim.reason || ""}
+                              onChange={(e) =>
+                                setSimilarPlayers((prev) =>
+                                  prev.map((item, i) => (i === idx ? { ...item, reason: e.target.value } : item))
+                                )
+                              }
+                              placeholder="Same build-up role, two-footed, arrives late in the box..."
+                              className="w-full px-3 py-2 bg-transparent border border-[var(--panel-border)] text-[12px] text-[var(--text)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--text)]"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="py-8 text-center font-mono text-[11px] text-[var(--text-dim)]">
+                      Search on the left to tag up to 5 similar players.
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
           <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4 items-start">
             {/* Left panel: Search, Category Tabs, 3-col Tag Grid, Specialities */}
             <div className="pn p-5 space-y-4">
@@ -2016,6 +2247,22 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                       </button>
                     );
                   })}
+                {!tagSearch.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const label = window.prompt(`New tag in ${activeTagCat}:`)?.trim();
+                      if (!label) return;
+                      handleAddToLibrary("tag", activeTagCat, label);
+                      setTagLevels((prev) => ({ ...prev, [label]: 1 }));
+                      setTagCreateToast({ label, kind: "tag" });
+                      setTimeout(() => setTagCreateToast(null), 4000);
+                    }}
+                    className="px-3 py-2.5 border border-dashed border-[var(--panel-border)] text-left font-mono text-[11px] text-[var(--text-dim)] hover:text-[var(--text)] hover:border-[var(--rule-strong)] cursor-pointer"
+                  >
+                    + New tag in {activeTagCat.slice(0, 2)}
+                  </button>
+                )}
               </div>
 
               {/* Specialities · Max 3 */}
@@ -2340,6 +2587,8 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
               </div>
             </div>
           </div>
+            )}
+          </div>
         )}
 
         {/* ============================================================ */}
@@ -2625,76 +2874,64 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                     {videos.map((v, idx) => {
                       const meta = videoMetaMap[v.url];
                       const isDirect = v.kind === "file" || v.url.startsWith("blob:") || meta?.isDirectVideo;
-                      const displayTitle = meta?.title && v.title === v.url ? meta.title : v.title;
                       return (
-                        <div key={idx} className="py-2.5 flex items-center justify-between gap-3">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPreviewVideo({
-                                url: v.url,
-                                title: displayTitle,
-                                embedUrl: meta?.embedUrl || v.url,
-                                isDirectVideo: isDirect,
-                              })
-                            }
-                            className="group flex items-center gap-3 min-w-0 flex-1 text-left"
-                            title="Preview video"
-                          >
-                            <div className="relative w-24 h-14 shrink-0 rounded-[2px] border border-[var(--rule-strong)] bg-[#0A0A0A] overflow-hidden flex items-center justify-center">
-                              {meta?.thumbnailUrl ? (
-                                <img
-                                  src={meta.thumbnailUrl}
-                                  alt={displayTitle}
-                                  className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
-                                />
-                              ) : isDirect ? (
-                                <video
-                                  src={`${v.url}#t=1`}
-                                  muted
-                                  playsInline
-                                  preload="metadata"
-                                  className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity pointer-events-none"
-                                />
-                              ) : (
-                                <span className="font-mono text-[9px] uppercase text-[var(--text-dim)]">VIDEO</span>
-                              )}
-                              <span className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/10 transition-colors">
-                                <span className="w-6 h-6 rounded-full bg-[var(--paper)] text-[var(--ink)] flex items-center justify-center text-[10px] font-bold shadow">
-                                  ▶
-                                </span>
-                              </span>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-[12px] font-medium text-[var(--text)] group-hover:underline">
-                                {displayTitle}
-                              </div>
-                              <div className="truncate font-mono text-[10px] text-[var(--text-dim)]">
-                                {v.kind === "file" ? "Local file" : v.url}
-                              </div>
-                            </div>
-                          </button>
-                          <div className="flex items-center gap-2 shrink-0">
+                        <div key={idx} className="p-3 border border-[var(--rule-strong)] bg-[#0C0C0C] space-y-2">
+                          <div className="flex items-start gap-3">
                             <button
                               type="button"
                               onClick={() =>
-                                setVideos((prev) => prev.map((item, i) => ({ ...item, isMain: i === idx })))
+                                setPreviewVideo({
+                                  url: v.url,
+                                  title: v.title || meta?.title || "Video clip",
+                                  embedUrl: meta?.embedUrl || v.url,
+                                  isDirectVideo: isDirect,
+                                })
                               }
-                              className={`px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] transition-colors ${
-                                v.isMain
-                                  ? "border border-[var(--text)] text-[var(--text)] font-bold"
-                                  : "text-[var(--text-dim)] hover:text-[var(--text)]"
-                              }`}
+                              className="group relative w-28 h-16 shrink-0 border border-[var(--rule-strong)] bg-[#0A0A0A] overflow-hidden flex items-center justify-center cursor-pointer"
+                              title="Preview video"
                             >
-                              {v.isMain ? "MAIN" : "SET MAIN"}
+                              {meta?.thumbnailUrl ? (
+                                <img src={meta.thumbnailUrl} alt="" className="w-full h-full object-cover opacity-80 group-hover:opacity-100" />
+                              ) : isDirect ? (
+                                <video src={`${v.url}#t=1`} muted playsInline preload="metadata" className="w-full h-full object-cover opacity-80 pointer-events-none" />
+                              ) : null}
+                              <span className="absolute w-7 h-7 rounded-full border border-white/80 bg-black/60 text-white flex items-center justify-center text-[10px]">
+                                ▶
+                              </span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setVideos((prev) => prev.filter((_, i) => i !== idx))}
-                              className="text-[var(--text-dim)] hover:text-[#D21F12]"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#6EE891]">
+                                PREVIEW GENERATED ✓
+                              </div>
+                              <input
+                                type="text"
+                                value={v.title === v.url && meta?.title ? meta.title : v.title}
+                                onChange={(e) =>
+                                  setVideos((prev) => prev.map((item, i) => (i === idx ? { ...item, title: e.target.value } : item)))
+                                }
+                                placeholder="Title shown on the report"
+                                className="w-full px-2.5 py-1.5 bg-transparent border border-[var(--panel-border)] text-[12px] font-bold text-white focus:outline-none focus:border-[var(--text)]"
+                              />
+                              <div className="flex items-center justify-between font-mono text-[9.5px] uppercase text-[var(--text-dim)]">
+                                <span>{v.provider || (v.kind === "file" ? "MP4" : "LINK")}</span>
+                                <div className="flex items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => setVideos((prev) => prev.map((item, i) => ({ ...item, isMain: i === idx })))}
+                                    className={`cursor-pointer ${v.isMain ? "text-white font-bold" : "hover:text-white"}`}
+                                  >
+                                    {v.isMain ? "MAIN" : "SET MAIN"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setVideos((prev) => prev.filter((_, i) => i !== idx))}
+                                    className="hover:text-[#D21F12] cursor-pointer"
+                                  >
+                                    × REMOVE
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         </div>
                       );
@@ -2731,6 +2968,34 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                       )}
                     </div>
                   </div>
+                )}
+              </div>
+
+              {/* Matches Observed (21e) */}
+              <div className="space-y-2 pt-3 border-t border-[var(--rule)]">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  MATCHES OBSERVED · ADDED AUTOMATICALLY FROM MATCH REPORTS
+                </div>
+                {autoSummary.recentMatches.length > 0 ? (
+                  <div className="divide-y divide-[var(--rule)]">
+                    {autoSummary.recentMatches.map((m: any, i: number) => (
+                      <div key={i} className="py-1.5 flex items-center justify-between gap-2 text-[12px]">
+                        <span className="font-mono text-[10.5px] text-[var(--text-dim)] shrink-0">
+                          {m.date ? new Date(m.date).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" }) : "—"}
+                        </span>
+                        <span className="text-[var(--text)] font-medium truncate flex-1">
+                          {m.homeTeam} – {m.awayTeam}
+                        </span>
+                        {m.rating != null && (
+                          <span className="font-mono text-[12px] font-bold" style={{ color: scoreColor(Number(m.rating), 10) }}>
+                            {Number(m.rating).toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="font-mono text-[10px] text-[var(--text-dim)]">No match reports yet.</div>
                 )}
               </div>
 

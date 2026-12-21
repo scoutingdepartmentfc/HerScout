@@ -16,3 +16,4 @@ supabase/.temp/
 logs/
 .tm_browser_profile/
 /.next-test/
+/.next-dev/

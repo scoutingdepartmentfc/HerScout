@@ -17,11 +17,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The Hub uses the whole screen width
   const isHub = pathname?.startsWith("/hub");
   const isPlayerProfile = /^\/players\/(?!agencies$)[^/]+$/.test(pathname || "");
-  // Full-width pages that keep normal padding/scroll
+  // Whole browser width, like the Hub; keep normal padding/scroll
   const fullWidth =
     pathname?.startsWith("/players") ||
     pathname?.startsWith("/clubs") ||
-    /^\/reports\/[^/]+$/.test(pathname || "");
+    pathname?.startsWith("/reports");
 
   // Login screen: no navigation until signed in
   if (pathname === "/login") {
@@ -57,10 +57,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           key={paletteKey}
           className={
             fullBleed
-              ? "relative z-10 min-h-full lg:h-full max-w-[2200px] mx-auto"
+              ? "relative z-10 min-h-full lg:h-full"
               : isPlayerProfile
-              ? "relative z-10 min-h-full flex flex-col max-w-[2200px] mx-auto"
-              : `relative z-10 ${isHub ? "w-full" : fullWidth ? "max-w-[2200px]" : "max-w-7xl"} mx-auto space-y-5`
+              ? "relative z-10 min-h-full flex flex-col"
+              : `relative z-10 ${isHub || fullWidth ? "w-full" : "max-w-7xl mx-auto"} space-y-5`
           }
         >
           {children}

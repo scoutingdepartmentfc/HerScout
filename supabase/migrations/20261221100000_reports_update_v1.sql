@@ -10,7 +10,11 @@ WHERE
   AND (
     COALESCE((sponda_data->>'starsOnly')::boolean, false) = true
     OR (
-      (match_id IS NOT NULL OR NULLIF(BTRIM(COALESCE(match_fixture, '')), '') IS NOT NULL)
+      (
+        match_id IS NOT NULL
+        -- default texts of a full report without a match: not a match context
+        OR COALESCE(BTRIM(match_fixture), '') NOT IN ('', 'Full Player Dossier', 'Observation Match')
+      )
       AND NOT EXISTS (
         SELECT 1
         FROM jsonb_array_elements(COALESCE(sponda_data->'pillars', '[]'::jsonb)) AS p
@@ -38,21 +42,21 @@ CREATE INDEX IF NOT EXISTS idx_similar_tags_similar_player ON public.similar_tag
 CREATE INDEX IF NOT EXISTS idx_similar_tags_report ON public.similar_tags(report_id);
 
 ALTER TABLE public.similar_tags ENABLE ROW LEVEL SECURITY;
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'similar_tags' AND policyname = 'similar_tags_read') THEN
-    CREATE POLICY similar_tags_read ON public.similar_tags FOR SELECT USING (true);
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'similar_tags' AND policyname = 'similar_tags_write') THEN
-    CREATE POLICY similar_tags_write ON public.similar_tags FOR ALL USING (true) WITH CHECK (true);
-  END IF;
-END $$;
+-- Only the server (service role) reads and writes: the app always goes through /api
+DROP POLICY IF EXISTS similar_tags_read ON public.similar_tags;
+DROP POLICY IF EXISTS similar_tags_write ON public.similar_tags;
+DROP POLICY IF EXISTS "Service role all similar_tags" ON public.similar_tags;
+CREATE POLICY "Service role all similar_tags" ON public.similar_tags
+  FOR ALL TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON public.similar_tags FROM anon, authenticated;
+GRANT ALL ON public.similar_tags TO service_role;
 
--- 3. Profile extras: Soccerdonna career history + scout absence/injury status (SPEC §4.1, §4.2)
+-- One link per pair and report, so saving a report twice does not duplicate it
+CREATE UNIQUE INDEX IF NOT EXISTS idx_similar_tags_unique
+  ON public.similar_tags(report_id, player_id, similar_player_id);
+
+-- 3. Profile extras: Soccerdonna club history (SPEC §4.2). The absence reason (§4.1) lives in players.manual_overrides
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS career_history JSONB;
-ALTER TABLE public.players ADD COLUMN IF NOT EXISTS status_reason TEXT;
-ALTER TABLE public.players ADD COLUMN IF NOT EXISTS status_note TEXT;
-ALTER TABLE public.players ADD COLUMN IF NOT EXISTS expected_return TEXT;
 
 -- 4. Storage bucket for report video uploads (SPEC §1.5)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

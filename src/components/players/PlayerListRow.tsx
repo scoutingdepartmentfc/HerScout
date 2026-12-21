@@ -1,6 +1,7 @@
 "use client";
 
 // v3.9 §2/§3: the Player Database row, shared with the club squad so both lists show the same columns.
+import { shortSeason } from "@/lib/currentSeason";
 import React from "react";
 import Link from "next/link";
 import { TableRow, TableHead, TableCell } from "@/components/ui/Table";
@@ -40,6 +41,9 @@ export interface PlayerListItem extends ValueFields {
   fewMinutes?: boolean;
   contractUntil?: string | null;
   recentSeason?: string | null;
+  /** season of the score, only when it is last season's */
+  scoreSeason?: string | null;
+  currentSeasonMinutes?: number | null;
   recentMatches?: number | null;
   recentMinutes?: number | null;
   minutesPlayed?: number | null;
@@ -314,10 +318,10 @@ export function PlayerListRow<P extends PlayerListItem>({
       {(scoreMode === "both" ? (["league", "world"] as const) : ([scoreMode] as const)).map((m) => {
         const v = m === "world" ? player.notaWorld : player.notaGlobal;
         const other = m === "world" ? player.notaGlobal : player.notaWorld;
-        const mins = player.minutesPlayed ?? player.recentMinutes ?? 0;
-        const isLastSeason = mins < 350;
+        const mins = player.currentSeasonMinutes ?? 0;
+        const isLastSeason = !!player.scoreSeason;
         const tip = isLastSeason
-          ? `Last season's score · ${mins === 0 ? "no minutes in 26/27" : `only ${mins}' in 26/27`}`
+          ? `Last season's score · ${mins === 0 ? "no minutes" : `only ${mins}'`} this season`
           : scoreTooltip({
               leagueScore: player.notaGlobal,
               worldScore: player.notaWorld,
@@ -335,7 +339,7 @@ export function PlayerListRow<P extends PlayerListItem>({
               </span>
               {isLastSeason && v != null ? (
                 <span className="mt-0.5 font-mono text-[9.5px] text-[var(--text-dim)] tabular-nums">
-                  25/26
+                  {shortSeason(player.scoreSeason)}
                 </span>
               ) : scoreMode !== "both" && other != null ? (
                 <span className="mt-0.5 font-mono text-[9.5px] uppercase text-[var(--text-dim)] opacity-0 group-hover:opacity-100 transition-opacity">

@@ -4,35 +4,12 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useThemeContext } from "@/context/ThemeContext";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
-import { Input, Select } from "@/components/ui/Input";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/Table";
-import { LoadingState, EmptyState, ErrorState, SuccessBanner } from "@/components/ui/StatusStates";
-import { ScoutingReport, ReportType, ReportStatus, calculateTransparentOverallRating } from "@/lib/reports";
+import { LoadingState, SuccessBanner } from "@/components/ui/StatusStates";
+import { ScoutingReport } from "@/lib/reports";
 import { scoreColor } from "@/lib/scorePalette";
 import { SpondaReportEditorModal } from "@/components/scouting/SpondaReportEditorModal";
 import { PlayerSearchModal } from "@/components/compare/PlayerSearchModal";
-import {
-  FileText,
-  Plus,
-  Filter,
-  Download,
-  Calendar,
-  User,
-  Shield,
-  ArrowUpRight,
-  Eye,
-  CheckCircle2,
-  Clock,
-  Sparkles,
-  Lock,
-  Star,
-  Pencil,
-  Trash2,
-  Users,
-} from "lucide-react";
+import { Stars } from "@/components/scouting/FullReportView";
 
 function ReportsListContent() {
   const { currentClub, user, userRole } = useThemeContext();
@@ -261,326 +238,142 @@ function ReportsListContent() {
       r.playerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       r.authorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (r.scoutName && r.scoutName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      r.competition.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesType = filterType === "all" || r.reportType === filterType;
+      (r.competition || "").toLowerCase().includes(searchQuery.toLowerCase());
+    const isM = r.reportType === "match" || r.reportType === "match_observation";
+    const matchesType = filterType === "all" || (filterType === "match" ? isM : filterType === "full_scouting" ? !isM : r.reportType === filterType);
     const matchesStatus = filterStatus === "all" || r.status === filterStatus;
     const matchesScout = filterScout === "all" || scout === filterScout;
     return matchesSearch && matchesType && matchesStatus && matchesScout;
   });
 
+  const isMatchType = (r: ScoutingReport) => r.reportType === "match" || r.reportType === "match_observation";
+  const fmtDate = (v?: string) => (v ? new Date(v).toLocaleDateString("en-GB") : "—");
+  const statusLabel = (r: ScoutingReport) =>
+    isMatchType(r) ? (r.status === "draft" ? "Draft" : "Published") : r.status === "draft" ? "Draft" : r.status === "in_review" ? "In review" : r.status === "archived" ? "Archived" : "Approved";
+  const cols = "grid grid-cols-[minmax(0,1.3fr)_150px_minmax(0,1.3fr)_120px_110px_120px_190px_150px] gap-3.5";
+  const chip = (on: boolean) =>
+    `inline-flex items-center whitespace-nowrap rounded-[2px] border px-3 py-[7px] font-mono text-[11.5px] uppercase tracking-[0.05em] transition-colors ${
+      on ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]" : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"
+    }`;
+  const pills = [
+    { k: "all", label: `All · ${reports.length}`, active: filterType === "all" && filterStatus === "all", go: () => { setFilterType("all"); setFilterStatus("all"); } },
+    { k: "full", label: `Full scouting · ${reports.filter((r) => !isMatchType(r)).length}`, active: filterType === "full_scouting" && filterStatus === "all", go: () => { setFilterType("full_scouting"); setFilterStatus("all"); } },
+    { k: "match", label: `Match · ${reports.filter(isMatchType).length}`, active: filterType === "match" && filterStatus === "all", go: () => { setFilterType("match"); setFilterStatus("all"); } },
+    { k: "drafts", label: `Drafts · ${reports.filter((r) => r.status === "draft").length}`, active: filterStatus === "draft", go: () => { setFilterType("all"); setFilterStatus("draft"); } },
+  ];
+  const shown = filtered;
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
-          <h1 className="page-title">Reports &amp; Analysis</h1>
-          <p className="page-subtitle">
-            Internal evaluation reports, match observations, and scouting dossiers for <strong className="text-white">{currentClub.name}</strong>.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            onClick={handleStartNewReport}
-            leftIcon={<Plus className="w-3.5 h-3.5" />}
-          >
-            Create Scouting Report
-          </Button>
-        </div>
-      </div>
-
-      {saveSuccess && (
-        <SuccessBanner
-          message="Scouting report saved and versioned in club repository."
-          onDismiss={() => setSaveSuccess(false)}
-        />
-      )}
-
-      {/* Scout Performance & Dossier Accumulation Cards */}
-      {scoutStats.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-primary" /> Reports by Scout (Accumulated Dossiers)
-            </span>
-            {filterScout !== "all" && (
-              <button
-                type="button"
-                onClick={() => setFilterScout("all")}
-                className="text-[11px] text-amber-400 hover:underline"
-              >
-                Clear Scout Filter
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
-            {scoutStats.map((sc) => {
-              const isActive = filterScout === sc.scoutName;
-              return (
-                <button
-                  key={sc.scoutName}
-                  type="button"
-                  onClick={() => setFilterScout(isActive ? "all" : sc.scoutName)}
-                  className={`p-3 rounded-xl border text-left transition-all ${
-                    isActive
-                      ? "bg-primary/20 border-primary shadow-lg shadow-primary/20"
-                      : "bg-[#070e1e]/80 border-white/10 hover:border-white/20 hover:bg-[#0b1426]"
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <User className={`w-3.5 h-3.5 shrink-0 ${isActive ? "text-primary" : "text-slate-400"}`} />
-                    <span className="font-bold text-white text-xs truncate">{sc.scoutName}</span>
-                  </div>
-                  <div className="mt-2 flex items-baseline justify-between">
-                    <div>
-                      <span className="text-lg font-black font-mono text-white">{sc.total}</span>
-                      <span className="text-[10px] text-slate-400 ml-1">reports</span>
-                    </div>
-                    {sc.approved > 0 && (
-                      <span className="text-[10px] font-mono font-semibold text-emerald-400 bg-emerald-500/10 px-1 rounded border border-emerald-500/20">
-                        {sc.approved} app.
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[9.5px] text-slate-500 mt-1 truncate">
-                    Last: {sc.latestDate}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Filter Toolbar + Quick Mono Pills (22d) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap border border-[var(--panel-border)]">
-          {[
-            { k: "all", label: `ALL · ${reports.length}`, active: filterType === "all" && filterStatus === "all", onClick: () => { setFilterType("all"); setFilterStatus("all"); } },
-            { k: "full", label: `FULL SCOUTING · ${reports.filter((r) => !r.reportType || r.reportType === "full_scouting").length}`, active: filterType === "full_scouting" && filterStatus === "all", onClick: () => { setFilterType("full_scouting"); setFilterStatus("all"); } },
-            { k: "match", label: `MATCH · ${reports.filter((r) => r.reportType === "match" || r.reportType === "match_observation").length}`, active: filterType === "match" && filterStatus === "all", onClick: () => { setFilterType("match"); setFilterStatus("all"); } },
-            { k: "drafts", label: `DRAFTS · ${reports.filter((r) => r.status === "draft").length}`, active: filterStatus === "draft", onClick: () => { setFilterType("all"); setFilterStatus("draft"); } },
-          ].map((pill) => (
-            <button
-              key={pill.k}
-              type="button"
-              onClick={pill.onClick}
-              className={`px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors cursor-pointer ${
-                pill.active
-                  ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
-                  : "text-[var(--text-muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              {pill.label}
-            </button>
+    <div className="w-full">
+      <div className="mb-[18px] mt-2 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-display text-[40px] font-extrabold uppercase leading-none">Reports</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          {pills.map((p) => (
+            <button key={p.k} type="button" onClick={p.go} className={chip(p.active)}>{p.label}</button>
           ))}
         </div>
       </div>
 
-      <Card>
-        <CardContent className="p-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-            <div className="md:col-span-2">
-              <Input
-                placeholder="Search by player, author scout, or competition..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-            <div>
-              <Select value={filterScout} onChange={(e) => setFilterScout(e.target.value)}>
-                <option value="all">All Scouts</option>
-                {scoutStats.map((s) => (
-                  <option key={s.scoutName} value={s.scoutName}>
-                    {s.scoutName} ({s.total})
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Select value={filterType} onChange={(e) => setFilterType(e.target.value)}>
-                <option value="all">All Report Types</option>
-                <option value="full_scouting">Full scouting</option>
-                <option value="match">Match</option>
-                <option value="match_observation">Match Observation</option>
-                <option value="live_scouting">Live Scouting</option>
-                <option value="opposition_analysis">Opposition Analysis</option>
-                <option value="follow_up">Follow-up Evaluation</option>
-              </Select>
-            </div>
-            <div>
-              <Select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-                <option value="all">All Statuses</option>
-                <option value="draft">Draft</option>
-                <option value="in_review">In Review</option>
-                <option value="approved">Approved</option>
-                <option value="archived">Archived</option>
-              </Select>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          placeholder="Search player, scout or competition"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="h-9 w-[320px] max-w-full rounded-[2px] border border-[var(--rule-strong)] bg-transparent px-3 text-[14px] text-[var(--text)] placeholder:text-[var(--text-dim)] focus:border-[var(--text-muted)] focus:outline-none"
+        />
+        <select
+          aria-label="Scout"
+          value={filterScout}
+          onChange={(e) => setFilterScout(e.target.value)}
+          className="h-9 rounded-[2px] border border-[var(--rule-strong)] bg-[var(--bg)] px-3 font-mono text-[11.5px] uppercase text-[var(--text)] focus:outline-none"
+        >
+          <option value="all">All scouts</option>
+          {scoutStats.map((s) => (
+            <option key={s.scoutName} value={s.scoutName}>{s.scoutName} · {s.total}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={handleStartNewReport}
+          className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-[2px] border border-[var(--paper)] bg-[var(--paper)] px-3.5 font-mono text-[11.5px] uppercase tracking-[0.05em] text-[var(--ink)]"
+        >
+          + New full report
+        </button>
+      </div>
 
-      {/* Reports Data Table */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between py-3">
-          <div className="flex items-center gap-2">
-            <CardTitle>Club Dossier Repository</CardTitle>
-            <Badge variant="secondary" size="sm">
-              {filtered.length} files
-            </Badge>
+      {saveSuccess && (
+        <div className="mb-3">
+          <SuccessBanner message="Report saved." onDismiss={() => setSaveSuccess(false)} />
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-[3px] border border-[var(--panel-border)] bg-[var(--panel)] px-[22px] py-1.5">
+        <div className="min-w-[1180px]">
+          <div className={`${cols} py-3 font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]`}>
+            <span>Player</span><span>Type</span><span>Context</span><span>Date</span><span>Scout</span><span>Rating</span><span>Decision / status</span><span />
           </div>
-          <span className="text-[11px] text-muted-foreground hidden sm:block">
-            Tenant Isolated: {currentClub.shortName}
-          </span>
-        </CardHeader>
-        <CardContent className="p-0">
           {isLoading ? (
-            <LoadingState message="Loading club scouting records..." />
+            <div className="border-t border-[var(--rule)] py-10 text-center font-mono text-[11.5px] uppercase text-[var(--text-muted)]">Loading reports…</div>
           ) : error ? (
-            <ErrorState title="Failed to load dossiers" message={error} onRetry={loadReports} />
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              title="No scouting reports found"
-              description="No reports match your active filter criteria."
-              actionLabel="Create First Dossier"
-              onAction={() => setIsEditorOpen(true)}
-            />
+            <div className="border-t border-[var(--rule)] py-10 text-center text-[15px]">
+              {error} · <button type="button" onClick={loadReports} className="underline">Retry</button>
+            </div>
+          ) : shown.length === 0 ? (
+            <div className="border-t border-[var(--rule)] py-10 text-center text-[15px] text-[var(--text-muted)]">No reports match these filters.</div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Target Player</TableHead>
-                  <TableHead>Report Type</TableHead>
-                  <TableHead>Competition & Match</TableHead>
-                  <TableHead>Author</TableHead>
-                  <TableHead>Rating</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Recommendation</TableHead>
-                  <TableHead className="text-right">Dossier</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((rep) => {
-                  const isMatch = rep.reportType === "match" || rep.reportType === "match_observation";
-                  return (
-                  <TableRow key={rep.id}>
-                    <TableCell>
-                      <div className="font-semibold text-white flex items-center gap-1.5">
-                        {rep.playerName}
-                        {rep.visibility === "author_private" && (
-                          <span title="Author Private">
-                            <Lock className="w-3 h-3 text-amber-400" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground">{rep.playerClub}</div>
-                    </TableCell>
-                    <TableCell>
-                      <span className="border border-[var(--panel-border)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text)]">
-                        {isMatch ? "MATCH" : "FULL SCOUTING"}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="text-white max-w-[200px] truncate">{rep.matchFixture || rep.competition}</div>
-                      <div className="text-[10px] text-muted-foreground">{rep.observationDate}</div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="text-white flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                        <span>{rep.scoutName || rep.authorName}</span>
-                      </div>
-                      <div className="text-[10px] text-muted-foreground">{rep.authorRole}</div>
-                    </TableCell>
-                    <TableCell>
-                      {isMatch ? (
-                        rep.overallRating != null ? (
-                          <span
-                            className="font-score font-bold text-sm tabular-nums"
-                            style={{ color: scoreColor(rep.overallRating, 10) }}
-                          >
-                            {rep.overallRating.toFixed(1)} <span className="font-mono text-[10px] text-[var(--text-dim)]">/10</span>
-                          </span>
-                        ) : (
-                          <span className="font-mono text-xs text-[var(--text-dim)]">—</span>
-                        )
-                      ) : rep.spondaData?.ratingStars ? (
-                        <div className="flex items-center gap-1">
-                          <span className="font-bold text-[var(--text)] text-sm font-mono">
-                            ★ {rep.spondaData.ratingStars}
-                          </span>
-                          <span className="text-[10px] text-[var(--text-dim)]">/ 5</span>
-                        </div>
-                      ) : (
-                        <span className="font-mono text-xs text-[var(--text-dim)]">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          rep.status === "approved"
-                            ? "success"
-                            : rep.status === "in_review"
-                            ? "warning"
-                            : "secondary"
-                        }
-                        size="sm"
-                      >
-                        {rep.status.replace("_", " ").toUpperCase()}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {isMatch ? (
-                        <span className="font-mono text-xs text-[var(--text-dim)]">—</span>
-                      ) : (
-                        <Badge
-                          variant={rep.recommendation.includes("tier_a") ? "tier-a" : "tier-b"}
-                          size="sm"
-                        >
-                          {rep.spondaData?.scoutDecision || rep.recommendation.replace("_tier_", " Tier ").toUpperCase()}
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Link href={isMatch && rep.matchId ? `/matches/${encodeURIComponent(rep.matchId)}/report?view=summary` : `/reports/${rep.id}`}>
-                          <Button variant="outline" size="xs" leftIcon={<Eye className="w-3 h-3" />}>
-                            View
-                          </Button>
-                        </Link>
-                        {!isMatch && (
-                          <>
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              className="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/5"
-                              onClick={() => handleEditReport(rep)}
-                              title="Edit Report"
-                            >
-                              <Pencil className="w-3 h-3" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              className="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[#D21F12] hover:bg-[#D21F12]/10"
-                              isLoading={deletingId === rep.id}
-                              onClick={(e) => handleDeleteReport(rep.id, e)}
-                              title="Delete Report"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            shown.map((rep) => {
+              const isMatch = isMatchType(rep);
+              const href = isMatch && rep.matchId ? `/matches/${encodeURIComponent(rep.matchId)}/report?view=summary` : `/reports/${rep.id}`;
+              const decision = !isMatch ? rep.spondaData?.scoutDecision : null;
+              return (
+                <div key={rep.id} className={`${cols} items-center border-t border-[var(--rule)] py-3.5`}>
+                  <div className="min-w-0">
+                    {rep.playerId ? (
+                      <Link href={`/players/${rep.playerId}`} className="block truncate text-[16px] font-semibold hover:underline">{rep.playerName}</Link>
+                    ) : (
+                      <div className="truncate text-[16px] font-semibold">{rep.playerName}</div>
+                    )}
+                    <div className="mt-[3px] truncate font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">{rep.playerClub || "—"}</div>
+                  </div>
+                  <span>
+                    <span className={`inline-flex rounded-[2px] border px-3 py-[7px] font-mono text-[11.5px] uppercase tracking-[0.05em] ${isMatch ? "border-[var(--rule-strong)] text-[var(--text-muted)]" : "border-[var(--text)] text-[var(--text)]"}`}>
+                      {isMatch ? "Match" : "Full scouting"}
+                    </span>
+                  </span>
+                  <span className="truncate text-[15px]" title={rep.matchFixture || rep.competition}>
+                    {isMatch ? rep.matchFixture || rep.competition || "—" : "Full player dossier"}
+                  </span>
+                  <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">{fmtDate(isMatch ? rep.observationDate : rep.createdAt)}</span>
+                  <span className="truncate text-[14.5px]">{rep.scoutName || rep.authorName}</span>
+                  <span>
+                    {isMatch ? (
+                      rep.overallRating != null ? (
+                        <><b className="font-num text-[22px] font-medium" style={{ color: scoreColor(rep.overallRating, 10) }}>{Number(rep.overallRating.toFixed(1))}</b> <span className="font-mono text-[11px] text-[var(--text-muted)]">/10</span></>
+                      ) : <span className="text-[var(--text-dim)]">—</span>
+                    ) : rep.spondaData?.ratingStars != null ? (
+                      <Stars value={rep.spondaData.ratingStars} size={15} />
+                    ) : <span className="text-[var(--text-dim)]">—</span>}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {decision && <span className={chip(true)}>{decision}</span>}
+                    <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">{statusLabel(rep)}</span>
+                  </span>
+                  <span className="flex items-center justify-end gap-1.5">
+                    {!isMatch && (
+                      <>
+                        <button type="button" onClick={() => handleEditReport(rep)} title="Edit report" aria-label="Edit report" className="h-9 w-8 font-mono text-[13px] text-[var(--text-muted)] hover:text-[var(--text)]">✎</button>
+                        <button type="button" onClick={(e) => handleDeleteReport(rep.id, e)} disabled={deletingId === rep.id} title="Delete report" aria-label="Delete report" className="h-9 w-8 font-mono text-[15px] text-[var(--text-muted)] hover:text-[#D21F12] disabled:opacity-40">×</button>
+                      </>
+                    )}
+                    <Link href={href} className="inline-flex h-9 items-center rounded-[2px] border border-[var(--rule-strong)] px-3.5 font-mono text-[11.5px] uppercase tracking-[0.05em] text-[var(--text)] hover:border-[var(--text-muted)]">View</Link>
+                  </span>
+                </div>
+              );
+            })
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* Player Selection Modal before opening Editor (with Create Custom Player support) */}
       <PlayerSearchModal

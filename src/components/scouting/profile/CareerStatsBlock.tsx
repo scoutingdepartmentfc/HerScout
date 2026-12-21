@@ -4,310 +4,241 @@ import React, { useMemo, useState } from "react";
 import { ExpandableCard } from "./ExpandableCard";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { scoreColor } from "@/lib/scorePalette";
-
-export interface CareerSeasonRow {
-  key: string;
-  seasonName: string;
-  teamId?: string | null;
-  teamName: string;
-  badgeUrl?: string | null;
-  leagueName?: string | null;
-  minutes?: number;
-  apps: number;
-  goals: number;
-  assists: number;
-  yellows?: number;
-  subIn?: number;
-  subOut?: number;
-  rating: number | null;
-  otherComps?: string[];
-}
+import {
+  buildCareer,
+  buildCareerClubs,
+  careerTotals,
+  optaLines,
+  type CareerRow,
+  type SdCareerRow,
+} from "@/lib/careerHistory";
 
 interface CareerStatsBlockProps {
-  rows: CareerSeasonRow[];
-  nationalTeamLabel?: string | null;
+  /** Opta season rows (player_season_stats with seasons, competitions and teams) */
+  seasonStats: any[];
+  /** Soccerdonna club history (players.career_history); null while it has not been downloaded */
+  history: SdCareerRow[] | null;
+  playerName: string;
+  currentTeam?: { id?: string | null; name?: string | null };
+  nationalTeam?: { name: string; caps: number; goals: number } | null;
 }
 
-export const CareerStatsBlock: React.FC<CareerStatsBlockProps> = ({ rows, nationalTeamLabel }) => {
-  const [viewMode, setViewMode] = useState<"seasons" | "summary">("seasons");
-  const [compScope, setCompScope] = useState<"league" | "all">("league");
+const VISIBLE = 3;
+const ROW_H = 41;
+
+const Toggle = <T extends string>({ value, options, onChange }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) => (
+  <div className="flex items-center gap-1">
+    {options.map(([k, label]) => (
+      <button
+        key={k}
+        type="button"
+        aria-pressed={value === k}
+        onClick={() => onChange(k)}
+        className={`rounded-[2px] border px-2 py-[3px] font-mono text-[10.5px] uppercase tracking-[0.04em] transition-colors ${
+          value === k
+            ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+            : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"
+        }`}
+      >
+        {label}
+      </button>
+    ))}
+  </div>
+);
+
+const Rating = ({ v }: { v: number | null }) =>
+  v != null ? (
+    <span className="font-num" style={{ color: scoreColor(v, 10) }}>{v.toFixed(2)}</span>
+  ) : (
+    <span className="text-[var(--text-dim)]">—</span>
+  );
+
+export const CareerStatsBlock: React.FC<CareerStatsBlockProps> = ({ seasonStats, history, playerName, currentTeam, nationalTeam }) => {
+  const [view, setView] = useState<"seasons" | "summary">("seasons");
+  const [scope, setScope] = useState<"league" | "all">("league");
   const [showAll, setShowAll] = useState(false);
+  const [openRow, setOpenRow] = useState<string | null>(null);
 
-  const uniqueSeasons = new Set(rows.map((r) => r.seasonName)).size;
-  const uniqueClubs = new Set(rows.map((r) => r.teamName.replace(/\s+B$/i, ""))).size;
+  const rows = useMemo(
+    () => buildCareer(optaLines(seasonStats, currentTeam || {}), history, scope),
+    [seasonStats, history, scope, currentTeam]
+  );
+  const clubs = useMemo(() => buildCareerClubs(rows, currentTeam?.name), [rows, currentTeam?.name]);
+  const totals = useMemo(() => careerTotals(rows), [rows]);
 
-  const totals = useMemo(() => {
-    return rows.reduce(
-      (acc, r) => ({
-        apps: acc.apps + (r.apps || 0),
-        minutes: acc.minutes + (r.minutes || 0),
-        goals: acc.goals + (r.goals || 0),
-        assists: acc.assists + (r.assists || 0),
-      }),
-      { apps: 0, minutes: 0, goals: 0, assists: 0 }
-    );
-  }, [rows]);
+  const nSeasons = new Set(rows.map((r) => r.seasonName)).size;
+  const count = `${nSeasons} ${nSeasons === 1 ? "season" : "seasons"} · ${clubs.length} ${clubs.length === 1 ? "club" : "clubs"}`;
+  const source = history ? "rating from 25/26 · before: Soccerdonna" : "rating from 25/26 · earlier seasons not downloaded yet";
 
-  // Summary timeline: merge B team with main club ("incl. B")
-  const summaryClubs = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        key: string;
-        teamId?: string | null;
-        teamName: string;
-        badgeUrl?: string | null;
-        seasons: string[];
-        inclB: boolean;
-        apps: number;
-        goals: number;
-        ratingSum: number;
-        ratingCount: number;
-      }
-    >();
-    for (const r of [...rows].reverse()) {
-      const baseName = r.teamName.replace(/\s+B$/i, "");
-      const isB = baseName !== r.teamName;
-      const cur = map.get(baseName) || {
-        key: baseName,
-        teamId: r.teamId,
-        teamName: baseName,
-        badgeUrl: r.badgeUrl,
-        seasons: [],
-        inclB: false,
-        apps: 0,
-        goals: 0,
-        ratingSum: 0,
-        ratingCount: 0,
-      };
-      if (isB) cur.inclB = true;
-      if (!cur.seasons.includes(r.seasonName)) cur.seasons.push(r.seasonName);
-      cur.apps += r.apps || 0;
-      cur.goals += r.goals || 0;
-      if (r.rating != null) {
-        cur.ratingSum += r.rating;
-        cur.ratingCount += 1;
-      }
-      map.set(baseName, cur);
-    }
-    return Array.from(map.values()).map((c, idx, arr) => ({
-      ...c,
-      isCurrent: idx === arr.length - 1,
-      span: c.seasons.length > 1 ? `${c.seasons[0]} – ${c.seasons[c.seasons.length - 1]}` : c.seasons[0] || "—",
-      avgRating: c.ratingCount > 0 ? c.ratingSum / c.ratingCount : null,
-    }));
-  }, [rows]);
+  const scopeToggle = <Toggle value={scope} onChange={setScope} options={[["league", "League"], ["all", "All comps"]] as const} />;
 
-  const renderSummaryTimeline = () => (
-    <div className="py-3">
-      <div className="relative flex items-start justify-between gap-2 overflow-x-auto pb-2">
-        <div className="absolute left-6 right-6 top-5 h-px bg-[var(--rule-strong)] z-0" />
-        {summaryClubs.map((c) => (
-          <div key={c.key} className="relative z-10 flex flex-col items-center text-center min-w-[96px] flex-1 px-1">
-            <div
-              className={`w-10 h-10 bg-[#0C0C0C] flex items-center justify-center border ${
-                c.isCurrent ? "border-[var(--paper)]" : "border-[var(--panel-border)]"
-              }`}
-            >
-              <EscudoEquipo teamId={c.teamId} badgeUrl={c.badgeUrl} name={c.teamName} size={24} />
-            </div>
-            <div className="text-[12px] font-bold text-[var(--text)] mt-2 truncate max-w-[110px]">{c.teamName}</div>
-            <div className="font-mono text-[9.5px] text-[var(--text-muted)]">
-              {c.span}
-              {c.isCurrent ? " · NOW" : ""}
-            </div>
-            {c.inclB && (
-              <div className="font-mono text-[8.5px] uppercase text-[var(--text-dim)]">INCL. B</div>
-            )}
-            <div className="font-mono text-[10px] text-[var(--text)] mt-1 tabular-nums">
-              {c.apps} APPS · {c.goals} GLS
-            </div>
-            <div
-              className="font-num text-[12px] font-bold mt-0.5 tabular-nums"
-              style={{ color: c.avgRating != null ? scoreColor(c.avgRating, 10) : "var(--text-dim)" }}
-            >
-              {c.avgRating != null ? c.avgRating.toFixed(2) : "—"}
-            </div>
+  const ntLine = nationalTeam && (
+    <a href="#national-team" className="mt-3 flex border-t border-[var(--rule)] pt-2.5 text-[13px] text-[var(--text-muted)] hover:text-[var(--text)]">
+      {nationalTeam.name} · {nationalTeam.caps} caps · {nationalTeam.goals} goals →
+    </a>
+  );
+
+  const summary = (
+    <div>
+      <div className="flex overflow-x-auto py-1">
+        {clubs.map((c, i) => (
+          <div key={c.key} className="relative flex min-w-[112px] flex-1 flex-col items-center px-1.5 text-center">
+            {i > 0 && <span className="absolute right-1/2 top-6 mr-8 h-px bg-[var(--rule-strong)]" style={{ left: "calc(-50% + 32px)" }} />}
+            <span className={`flex h-12 w-12 items-center justify-center border ${c.isCurrent ? "border-[var(--paper)]" : "border-transparent"}`}>
+              <EscudoEquipo teamId={c.teamId} badgeUrl={c.badgeUrl} name={c.teamName} size={36} />
+            </span>
+            <span className="mt-2 max-w-full text-[13px] font-semibold leading-tight text-[var(--text)]">{c.teamName}</span>
+            <span className="mt-1 font-mono text-[10.5px] uppercase text-[var(--text-muted)]">{c.span}</span>
+            <span className="min-h-[15px] font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+              {[c.level, c.inclB && "incl. B"].filter(Boolean).join(" · ")}
+            </span>
+            <span className="mt-1 font-num text-[13px] text-[var(--text)]">
+              {c.apps} <small className="font-mono text-[9.5px] text-[var(--text-muted)]">APPS</small> · {c.goals}{" "}
+              <small className="font-mono text-[9.5px] text-[var(--text-muted)]">GLS</small>
+            </span>
+            <span className="text-[13.5px]"><Rating v={c.rating} /></span>
           </div>
         ))}
       </div>
-      {nationalTeamLabel && (
-        <div className="mt-2 pt-2 border-t border-[var(--rule)] font-mono text-[10px] text-[var(--text-muted)]">
-          {nationalTeamLabel}
-        </div>
-      )}
+      {ntLine}
     </div>
   );
 
-  const renderTable = (expanded = false) => {
-    const visibleRows = expanded || showAll ? rows : rows.slice(0, 3);
-    const hiddenCount = Math.max(0, rows.length - visibleRows.length);
-
+  const table = (full: boolean) => {
+    const th = "py-1.5 px-1.5 font-normal text-right";
+    const td = "py-2 px-1.5 text-right font-num text-[13px] text-[var(--text)] whitespace-nowrap";
+    const minPerGoal = (min: number, g: number) => (g > 0 && min > 0 ? `${Math.round(min / g)}\u2032` : "—");
+    const extra = (r: Pick<CareerRow, "yellows" | "subIn" | "subOut" | "minutes" | "goals">) => (
+      <>
+        <td className={td}>{r.yellows ?? "—"}</td>
+        <td className={td}>{r.subIn ?? "—"}</td>
+        <td className={td}>{r.subOut ?? "—"}</td>
+        <td className={td}>{minPerGoal(r.minutes, r.goals)}</td>
+      </>
+    );
+    const hidden = Math.max(0, rows.length - VISIBLE);
     return (
-      <div className="space-y-1">
-        <table className="w-full border-collapse text-[12.5px] tabular-nums">
-          <thead className="sticky top-0 z-10 bg-[var(--panel)]">
-            <tr className="font-mono text-[10px] text-[var(--text-dim)] uppercase tracking-[0.06em] border-b border-[var(--rule)]">
-              <th className="text-left font-normal py-1.5 px-1">Season</th>
-              <th className="text-left font-normal py-1.5 px-1">Team</th>
-              <th className="text-right font-normal py-1.5 px-1">Apps</th>
-              <th className="text-right font-normal py-1.5 px-1">Min</th>
-              <th className="text-right font-normal py-1.5 px-1">Gls</th>
-              <th className="text-right font-normal py-1.5 px-1">Ast</th>
-              {expanded && (
-                <>
-                  <th className="text-right font-normal py-1.5 px-1">Yel</th>
-                  <th className="text-right font-normal py-1.5 px-1">Sub In</th>
-                  <th className="text-right font-normal py-1.5 px-1">Sub Out</th>
-                  <th className="text-right font-normal py-1.5 px-1">Min/Goal</th>
-                </>
-              )}
-              <th className="text-right font-normal py-1.5 px-1">Rating</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleRows.map((r) => {
-              const rtColor = r.rating != null ? scoreColor(r.rating, 10) : null;
-              const minPerGoal = r.goals > 0 && r.minutes ? Math.round(r.minutes / r.goals) : null;
-              return (
-                <tr key={r.key} className="border-b border-[var(--rule)] hover:bg-white/[0.02]">
-                  <td className="py-2 px-1 text-left font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap">
-                    {r.seasonName}
-                  </td>
-                  <td className="py-2 px-1 text-left">
-                    <div className="inline-flex items-center gap-1.5 text-[var(--text)] font-medium">
-                      <EscudoEquipo teamId={r.teamId} badgeUrl={r.badgeUrl} name={r.teamName} size={18} />
-                      <span className="truncate max-w-[165px]">{r.teamName}</span>
-                      {r.leagueName && (
-                        <span className="hidden sm:inline font-mono text-[9.5px] uppercase text-[var(--text-dim)] truncate max-w-[100px]">
-                          {r.leagueName}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="py-2 px-1 text-right text-[var(--text)]">{r.apps}</td>
-                  <td className="py-2 px-1 text-right text-[var(--text-muted)]">
-                    {r.minutes != null ? `${r.minutes.toLocaleString()}'` : "—"}
-                  </td>
-                  <td className="py-2 px-1 text-right text-[var(--text)]">{r.goals}</td>
-                  <td className="py-2 px-1 text-right text-[var(--text)]">{r.assists}</td>
-                  {expanded && (
-                    <>
-                      <td className="py-2 px-1 text-right text-[var(--text-muted)]">{r.yellows ?? "—"}</td>
-                      <td className="py-2 px-1 text-right text-[var(--text-muted)]">{r.subIn ?? "—"}</td>
-                      <td className="py-2 px-1 text-right text-[var(--text-muted)]">{r.subOut ?? "—"}</td>
-                      <td className="py-2 px-1 text-right text-[var(--text-muted)]">
-                        {minPerGoal != null ? `${minPerGoal}'` : "—"}
+      <div>
+        <div
+          className={full ? "overflow-x-auto" : "overflow-auto"}
+          style={full || showAll || !hidden ? undefined : { maxHeight: 28 + VISIBLE * ROW_H }}
+        >
+          <table className="w-full border-collapse tabular-nums">
+            <thead className="sticky top-0 z-10 bg-[var(--panel)]">
+              <tr className="border-b border-[var(--rule)] font-mono text-[10.5px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
+                <th className={`${th} !text-left`}>Season</th>
+                <th className={`${th} !text-left`}>Team</th>
+                <th className={th}>Apps</th>
+                <th className={th}>Min</th>
+                <th className={th}>Gls</th>
+                <th className={th}>Ast</th>
+                {full && ["Yel", "Sub in", "Sub out", "Min/goal"].map((h) => <th key={h} className={th}>{h}</th>)}
+                <th className={th}>Rating</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const canOpen = full && r.comps.length > 1;
+                const open = canOpen && openRow === r.key;
+                return (
+                  <React.Fragment key={r.key}>
+                    <tr
+                      className={`border-b border-[var(--rule)] ${canOpen ? "cursor-pointer hover:bg-white/[0.03]" : ""}`}
+                      onClick={canOpen ? () => setOpenRow(open ? null : r.key) : undefined}
+                      title={canOpen ? "Show each competition" : undefined}
+                    >
+                      <td className={`${td} !text-left`}>{r.seasonName}</td>
+                      <td className="py-2 px-1.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <EscudoEquipo teamId={r.teamId} badgeUrl={r.badgeUrl} name={r.teamName} size={22} />
+                          <span className="truncate text-[13.5px] font-semibold text-[var(--text)]">{r.teamName}</span>
+                          <span className="truncate font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+                            {[r.leagueName, r.level].filter(Boolean).join(" · ")}
+                          </span>
+                          {r.otherComps.length > 0 && (
+                            <span className="shrink-0 font-mono text-[10px] text-[var(--text-dim)]">{r.otherComps.join(" · ")}</span>
+                          )}
+                          {canOpen && <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{open ? "▴" : "▾"}</span>}
+                        </div>
                       </td>
-                    </>
-                  )}
-                  <td className="py-2 px-1 text-right">
-                    {r.rating != null && rtColor ? (
-                      <span className="font-num font-bold text-[13px]" style={{ color: rtColor }}>
-                        {r.rating.toFixed(2)}
-                      </span>
-                    ) : (
-                      <span className="text-[var(--text-dim)]">—</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-
-        {!expanded && rows.length > 3 && (
-          <div className="flex items-center justify-between pt-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
-            <span>{hiddenCount > 0 ? `SCROLL ↕ · ${hiddenCount} MORE SEASONS` : `ALL ${rows.length} SEASONS SHOWN`}</span>
-            <button
-              type="button"
-              onClick={() => setShowAll((v) => !v)}
-              className="text-[var(--text-muted)] hover:text-white underline cursor-pointer"
-            >
-              {showAll ? "SHOW 3 ↑" : `SHOW ALL ${rows.length} ↓`}
+                      <td className={td}>{r.apps}</td>
+                      <td className={td}>{r.minutes.toLocaleString("en-US")}&prime;</td>
+                      <td className={td}>{r.goals}</td>
+                      <td className={td}>{r.assists}</td>
+                      {full && extra(r)}
+                      <td className={td}><Rating v={r.rating} /></td>
+                    </tr>
+                    {open &&
+                      r.comps.map((c, i) => (
+                        <tr key={`${r.key}-${i}`} className="border-b border-[var(--rule)] bg-white/[0.02] opacity-80">
+                          <td />
+                          <td className="py-1.5 pl-9 pr-1.5 text-[12.5px] text-[var(--text-muted)]">{c.compName}</td>
+                          <td className={td}>{c.apps}</td>
+                          <td className={td}>{c.minutes.toLocaleString("en-US")}&prime;</td>
+                          <td className={td}>{c.goals}</td>
+                          <td className={td}>{c.assists}</td>
+                          {extra(c)}
+                          <td className={td}><Rating v={c.rating} /></td>
+                        </tr>
+                      ))}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+            <tfoot className="sticky bottom-0 bg-[var(--panel)]">
+              <tr className="font-bold">
+                <td colSpan={2} className="px-1.5 py-2.5 text-[13.5px] text-[var(--text)]">Total · {scope === "league" ? "league" : "all comps"}</td>
+                <td className={td}>{totals.apps}</td>
+                <td className={td}>{totals.minutes.toLocaleString("en-US")}&prime;</td>
+                <td className={td}>{totals.goals}</td>
+                <td className={td}>{totals.assists}</td>
+                {full && extra(totals)}
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        {!full && hidden > 0 && (
+          <div className="flex items-center justify-between pt-1.5 font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+            <span>{showAll ? "" : `Scroll ↕ · ${hidden} more ${hidden === 1 ? "season" : "seasons"}`}</span>
+            <button type="button" onClick={() => setShowAll((v) => !v)} className="uppercase text-[var(--text)] underline underline-offset-2">
+              {showAll ? "Show less ↑" : `Show all ${rows.length} ↓`}
             </button>
           </div>
         )}
-
-        {/* Total · league row always visible */}
-        <div className="flex items-center justify-between pt-2 border-t border-[var(--rule-strong)] font-mono text-[11px] text-[var(--text)] tabular-nums">
-          <span className="font-bold">Total · {compScope === "league" ? "league" : "all comps"}</span>
-          <div className="flex items-center gap-4">
-            <span>{totals.apps} apps</span>
-            <span>{totals.minutes.toLocaleString()}&apos;</span>
-            <span>{totals.goals} gls</span>
-            <span>{totals.assists} ast</span>
-          </div>
-        </div>
       </div>
     );
   };
 
-  const controls = (
-    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-      {(
-        [
-          ["seasons", "Seasons"],
-          ["summary", "Summary"],
-        ] as const
-      ).map(([k, lbl]) => (
-        <button
-          key={k}
-          type="button"
-          onClick={() => setViewMode(k)}
-          className={`rounded-[2px] border px-1.5 py-[1px] font-mono text-[9.5px] transition-colors cursor-pointer ${
-            viewMode === k
-              ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
-              : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-white"
-          }`}
-        >
-          {lbl}
-        </button>
-      ))}
-      <span className="text-[var(--text-dim)] px-0.5">|</span>
-      {(
-        [
-          ["league", "League"],
-          ["all", "All comps"],
-        ] as const
-      ).map(([k, lbl]) => (
-        <button
-          key={k}
-          type="button"
-          onClick={() => setCompScope(k)}
-          className={`rounded-[2px] border px-1.5 py-[1px] font-mono text-[9.5px] transition-colors cursor-pointer ${
-            compScope === k
-              ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
-              : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-white"
-          }`}
-        >
-          {lbl}
-        </button>
-      ))}
-    </div>
-  );
-
   return (
     <ExpandableCard
       title="Career · Teams"
-      subtitle={`${uniqueSeasons} ${uniqueSeasons === 1 ? "season" : "seasons"} · ${uniqueClubs} ${uniqueClubs === 1 ? "club" : "clubs"} · rating from 25/26 · before: Soccerdonna`}
-      headerRight={controls}
+      expandedTitle={`Career · ${playerName}`}
+      expandedSubtitle={`${count} · ${scope === "league" ? "league only" : "all competitions"} · before 25/26: Soccerdonna, no rating`}
+      expandedHeaderRight={scopeToggle}
+      headerRight={
+        <div className="flex flex-wrap items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+          <Toggle value={view} onChange={setView} options={[["seasons", "Seasons"], ["summary", "Summary"]] as const} />
+          {scopeToggle}
+        </div>
+      }
       className="flex-none"
       expandedContent={
         <div className="space-y-4">
-          {renderSummaryTimeline()}
-          {renderTable(true)}
+          <div className="border-b border-[var(--rule)] pb-4">{summary}</div>
+          {table(true)}
         </div>
       }
     >
+      <div className="mb-2 font-mono text-[10.5px] uppercase tracking-[0.03em] text-[var(--text-muted)]">{count} · {source}</div>
       {rows.length === 0 ? (
-        <div className="py-6 text-center text-xs text-[var(--text-muted)]">No career stats recorded.</div>
-      ) : viewMode === "summary" ? (
-        renderSummaryTimeline()
-      ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto s1-scroll-fade pr-1">
-          {renderTable(false)}
+        <div className="py-6 text-center text-xs text-[var(--text-muted)]">
+          {scope === "league" ? "No league seasons recorded." : "No career stats recorded."}
         </div>
+      ) : view === "summary" ? (
+        summary
+      ) : (
+        table(false)
       )}
     </ExpandableCard>
   );

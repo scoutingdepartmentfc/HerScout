@@ -70,6 +70,7 @@ export const NationalTeamBlock: React.FC<NationalTeamBlockProps> = ({
 
   return (
     <ExpandableCard
+      id="national-team"
       title="National team"
       subtitle={`${totalCaps} caps · ${totalGoals} goals`}
       className="h-full"

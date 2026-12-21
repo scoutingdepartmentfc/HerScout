@@ -44,6 +44,9 @@ interface PlayerHeaderBlockProps {
   customWeights?: boolean;
   /** RATING_SPEC tags: "Above her team", "Clinical finisher" (they never change the score) */
   ratingTags?: { id: string; label: string; detail: string }[];
+  /** "25/26" when the score is last season's */
+  scoreSeason?: string | null;
+  absenceLine?: React.ReactNode;
   matchesCount: number | null;
   minutesCount: number | null;
   goalsCount: number;
@@ -113,6 +116,8 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   scoreBonus = null,
   customWeights = false,
   ratingTags = [],
+  scoreSeason = null,
+  absenceLine = null,
   matchesCount,
   minutesCount,
   goalsCount,
@@ -155,7 +160,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   const hasCustomClub = !(clubColors.primary === "#FFFFFF" && clubColors.secondary === "#0F172A");
   const photoBg = hasCustomClub
     ? `linear-gradient(160deg, ${clubColors.primary}, ${clubColors.secondary})`
-    : "linear-gradient(160deg, #2b4fa8, #8a1d4b)";
+    : "linear-gradient(160deg, #2A2A28, #131312)";
   const lightBg = hasCustomClub && isLightColor(clubColors.primary);
   const ovrColor = lightBg ? "#0A0A14" : "#FFFFFF";
   const posColor = lightBg ? "#3b2f9e" : "#b9b3ff"; // primary position = purple (SPEC §1.6)
@@ -291,6 +296,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
               </>
             ) : null}
           </div>
+          {absenceLine}
           {player.id && (
             <div className="flex flex-wrap items-center gap-x-4">
               <RepresentationLine playerId={player.id} />
@@ -371,6 +377,14 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
             code={primaryBadge.code}
             tooltip={scoreTooltip({ leagueScore: overallScore, worldScore, leagueName: scoreLeagueName || player.leagueName, coef: leagueCoef })}
           />
+          {scoreSeason && (
+            <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text)]" title="Last season's score: under 350 minutes this season">
+              Season {scoreSeason}
+            </div>
+          )}
+          {overallScore == null && !customWeights && (
+            <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">No recent data</div>
+          )}
           {/* RATING_SPEC: reliability dots, Low sample, goal bonus, custom weights */}
           {(reliability || customWeights) && overallScore != null && (
             <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
@@ -390,11 +404,6 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
                 </span>
               )}
               {lowSample && <span title={LOW_SAMPLE_LABEL} className="border border-[var(--rule-strong)] px-1 text-[var(--text)]">Low sample</span>}
-              {minutesCount != null && minutesCount < 350 && (
-                <span className="border border-[var(--rule-strong)] px-1 font-mono text-[10px] text-[var(--text-muted)]" title="Under 350 minutes this season — showing previous full season baseline">
-                  SEASON {player.recentSeason || "25/26"}
-                </span>
-              )}
               {scoreBonus ? <span title="Goal bonus: top 25 % in NP goals and NP xG /90">+{scoreBonus.toFixed(1)} goals</span> : null}
               {customWeights && <span className="bg-[var(--paper)] text-[var(--ink)] px-1">Custom weights</span>}
             </div>

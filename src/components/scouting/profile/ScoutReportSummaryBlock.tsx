@@ -259,19 +259,17 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
         sp.pillars.length;
       return Math.round(avg);
     }
-    if (typeof sp.ratingStars === "number") return Math.round(sp.ratingStars * 20);
-    if (report.rating != null) return Math.round(report.rating * 10);
-    return 75;
+    return null;
   })();
 
   // Stars shown = average of each scout's latest value (SPEC §6.9); fall back to this report's own stars
-  const ownNow = sp.ratingStars ?? (report.rating != null ? Math.round(report.rating) / 2 : null);
+  const ownNow = sp.ratingStars ?? null;
   const ownPot = sp.potentialStars ?? sp.ratingPotentialStars ?? null;
   const starsNow = stars?.now ?? ownNow;
   const starsPot = stars?.potential ?? ownPot;
   const starsHint = stars && stars.scouts > 0 ? `avg of ${stars.scouts} scout${stars.scouts === 1 ? "" : "s"} · ${stars.ratings} rating${stars.ratings === 1 ? "" : "s"}` : "this report";
   const reportNo = reports.length - selectedIdx;
-  const ringColor = scoreColor(scoutScore, 100);
+  const ringColor = scoutScore != null ? scoreColor(scoutScore, 100) : "#5A5A57";
 
   const decisionLabel =
     sp.scoutDecision ||
@@ -284,7 +282,7 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
       : "To Monitor");
 
   // 5 Pillar 10-block bars + scale colour (20b)
-  const pillarRows: { name: string; value: number; score: number }[] = DEFAULT_PILLARS.map((name) => {
+  const pillarRows: { name: string; value: number | null; score: number | null }[] = DEFAULT_PILLARS.map((name) => {
     if (Array.isArray(sp.pillars)) {
       const found = sp.pillars.find((p: any) => p.pillar === name);
       if (found) {
@@ -293,8 +291,7 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
         return { name, value: val, score: sc };
       }
     }
-    const val = Math.max(1, Math.min(10, Math.round(scoutScore / 10)));
-    return { name, value: val, score: scoutScore };
+    return { name, value: null, score: null };
   });
 
   // Pros & Cons lists (2 pros, 1 con for compact card per 20b)
@@ -367,8 +364,8 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
       </div>
 
       {/* Top Score Ring + Decision + Stars (Mono, zero blue) */}
-      <div className="flex gap-4 items-center pb-3 border-b border-[var(--rule)]">
-        <div className="relative w-[72px] h-[72px] shrink-0 flex items-center justify-center">
+      <div className="flex gap-5 items-center pb-4 border-b border-[var(--rule)]">
+        <div className="relative w-[100px] h-[100px] shrink-0 flex items-center justify-center">
           <svg viewBox="0 0 72 72" className="w-full h-full -rotate-90">
             <circle cx="36" cy="36" r="30" fill="none" stroke="#2A2A28" strokeWidth="4.5" />
             <circle
@@ -378,65 +375,64 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
               fill="none"
               stroke={ringColor}
               strokeWidth="4.5"
-              strokeLinecap="round"
-              strokeDasharray={`${(Math.min(100, Math.max(0, scoutScore)) / 100) * 188.5} 188.5`}
+              strokeDasharray={`${(Math.min(100, Math.max(0, scoutScore ?? 0)) / 100) * 188.5} 188.5`}
             />
           </svg>
           <span
-            className="absolute font-score text-[22px] font-bold leading-none tabular-nums"
+            className="absolute font-num text-[34px] font-medium leading-none tabular-nums"
             style={{ color: ringColor }}
           >
-            {scoutScore}
+            {scoutScore ?? "—"}
           </span>
         </div>
 
         <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="font-display text-[24px] font-extrabold uppercase leading-none text-[var(--text)] tracking-tight truncate">
+          <div className="font-display text-[34px] font-extrabold uppercase leading-none text-[var(--text)] truncate">
             {decisionLabel}
           </div>
-          <div className="grid grid-cols-[72px_1fr] items-center gap-y-0.5 text-[10px] font-mono uppercase tracking-[0.08em] text-[var(--text-dim)]" title={starsHint}>
+          <div className="grid grid-cols-[96px_1fr] items-center gap-y-1 text-[10.5px] font-mono uppercase tracking-[0.08em] text-[var(--text-dim)]" title={starsHint}>
             <span>NOW</span>
-            <Stars value={starsNow} tone="now" size={12} />
+            <Stars value={starsNow} tone="now" size={16} />
             <span>POTENTIAL</span>
-            <Stars value={starsPot} tone="potential" size={12} />
+            <Stars value={starsPot} tone="potential" size={16} />
           </div>
         </div>
       </div>
 
       {/* 3-col strip: Role · Club level · Speciality */}
-      <div className="grid grid-cols-3 gap-2 py-2.5 border-b border-[var(--rule)]">
+      <div className="grid grid-cols-3 divide-x divide-[var(--rule)] py-3.5 border-b border-[var(--rule)] [&>div]:px-4 [&>div:first-child]:pl-0">
         <div className="min-w-0">
-          <div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">ROLE</div>
-          <div className="text-[12.5px] font-bold text-[var(--text)] truncate mt-0.5">{sp.role || "—"}</div>
+          <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">ROLE</div>
+          <div className="text-[17px] font-semibold text-[var(--text)] truncate mt-1">{sp.role || "—"}</div>
         </div>
         <div className="min-w-0">
-          <div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">CLUB LEVEL</div>
-          <div className="text-[12.5px] font-bold text-[var(--text)] truncate mt-0.5">{clubLevelStr}</div>
+          <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">CLUB LEVEL</div>
+          <div className="text-[17px] font-semibold text-[var(--text)] truncate mt-1">{clubLevelStr}</div>
         </div>
         <div className="min-w-0">
-          <div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">SPECIALITY</div>
-          <div className="text-[12.5px] font-bold text-[var(--text)] truncate mt-0.5">{sp.specialities?.[0] || "—"}</div>
+          <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">SPECIALITY</div>
+          <div className="text-[17px] font-semibold text-[var(--text)] truncate mt-1">{sp.specialities?.[0] || "—"}</div>
         </div>
       </div>
 
       {/* 5 Pillars with 10-block bars + scale colour number */}
-      <div className="space-y-1.5 py-2.5 border-b border-[var(--rule)]">
+      <div className="space-y-2.5 py-3.5 border-b border-[var(--rule)]">
         {pillarRows.map((pb) => {
-          const c = scoreColor(pb.score, 100);
+          const c = pb.score != null ? scoreColor(pb.score, 100) : "#5A5A57";
           return (
-            <div key={pb.name} className="grid grid-cols-[110px_1fr_28px] items-center gap-2.5 text-[11.5px]">
-              <span className="text-[var(--text-muted)] truncate">{pb.name}</span>
-              <span className="grid grid-cols-10 gap-[2px]">
+            <div key={pb.name} className="grid grid-cols-[130px_1fr_36px] items-center gap-4 text-[15px]">
+              <span className="text-[var(--text)] truncate">{pb.name.charAt(0) + pb.name.slice(1).toLowerCase()}</span>
+              <span className="grid grid-cols-10 gap-[6px]">
                 {Array.from({ length: 10 }).map((_, i) => (
                   <i
                     key={i}
                     className="h-[5px] block"
-                    style={{ backgroundColor: i < pb.value ? c : "#2A2A28" }}
+                    style={{ backgroundColor: pb.value != null && i < pb.value ? c : "#2A2A28" }}
                   />
                 ))}
               </span>
-              <span className="font-score text-[13px] font-bold text-right tabular-nums" style={{ color: c }}>
-                {pb.score}
+              <span className="font-num text-[17px] font-medium text-right tabular-nums" style={{ color: c }}>
+                {pb.score ?? "—"}
               </span>
             </div>
           );
@@ -445,9 +441,9 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
 
       {/* Pros & Cons (2 pros, 1 con) */}
       {(prosList.length > 0 || consList.length > 0) && (
-        <div className="grid grid-cols-2 gap-3 py-2.5 text-[11.5px]">
+        <div className="grid grid-cols-2 gap-5 py-3.5 text-[14.5px] border-b border-[var(--rule)]">
           <div className="min-w-0">
-            <div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[var(--text-dim)] mb-1">PROS</div>
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)] mb-1.5">PROS</div>
             {prosList.length > 0 ? (
               <ul className="space-y-0.5 text-[var(--text)]">
                 {prosList.map((item, idx) => (
@@ -462,12 +458,12 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
             )}
           </div>
           <div className="min-w-0">
-            <div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[var(--text-dim)] mb-1">CONS</div>
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)] mb-1.5">CONS</div>
             {consList.length > 0 ? (
-              <ul className="space-y-0.5 text-[var(--text-muted)]">
+              <ul className="space-y-0.5 text-[var(--text)]">
                 {consList.map((item, idx) => (
                   <li key={idx} className="truncate">
-                    <span className="font-mono text-[#D21F12] mr-1">−</span>
+                    <span className="mr-1">−</span>
                     {item}
                   </li>
                 ))}
@@ -481,17 +477,17 @@ export const ScoutReportSummaryBlock: React.FC<ScoutReportSummaryBlockProps> = (
 
       {/* One-line Opinion Quote */}
       {opinion && (
-        <div className="mt-1 text-[12px] text-[var(--text)] leading-snug border-l-2 border-[var(--paper)] pl-2.5 line-clamp-2">
+        <div className="my-4 text-[17px] text-[var(--text)] leading-snug border-l-2 border-[var(--paper)] pl-4 py-1 line-clamp-3">
           &ldquo;{opinion}&rdquo;
         </div>
       )}
 
       {/* Card Footer */}
-      <div className="mt-auto pt-2.5 border-t border-[var(--rule)] flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.08em]">
+      <div className="mt-auto pt-3 flex items-center justify-between text-[10.5px] font-mono uppercase tracking-[0.08em]">
         <span className="text-[var(--text-dim)]">
           {clipsCount} CLIPS · {matchReports.length} MATCHES OBSERVED
         </span>
-        <span className="bg-[var(--paper)] hover:bg-white text-[var(--ink)] px-2.5 py-1 rounded-[2px] font-bold tracking-[0.06em]">
+        <span className="bg-[var(--paper)] hover:bg-white text-[var(--ink)] px-3.5 py-2.5 rounded-[2px] tracking-[0.06em]">
           OPEN FULL REPORT →
         </span>
       </div>

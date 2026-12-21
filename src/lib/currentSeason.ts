@@ -63,21 +63,55 @@ export function competitionWeighted(rows: any[], key: string): number | null {
   return wSum > 0 ? sum / wSum : null;
 }
 
+/** SPEC_REPORTS §4.1: from these minutes this season, this season's score; under them, last season's. */
+export const MIN_CURRENT_SCORE_MINUTES = 350;
+/** "Last season" ended at most this long before now: an older score is no longer shown as hers. */
+const LAST_SEASON_MAX_DAYS = CURRENT_SEASON_GRACE_DAYS + 365;
+
+type SeasonRow = RatingRowLike & {
+  seasons?: (SeasonInfo & { name?: string | null; start_date?: string | null }) | null;
+};
+
 /**
- * v3.9: the row a player's rating comes from, the same everywhere: the current season's rows (else her latest
- * season), and among them her domestic league (ratingRow). `rated` = her rated rows, with seasons and competitions.
+ * The row a player's rating comes from, the same everywhere (SPEC_REPORTS §4.1):
+ * - 350′ or more this season → this season's row;
+ * - under 350′ → last season's row (`lastSeason: true`, always shown marked), or this season's if she has no other;
+ * - nothing this season nor the last one → null ("No recent data").
+ * Among the rows of that season, her domestic league (ratingRow). `rated` = her rated rows, with seasons and competitions.
  */
-export function seasonRatingRow<T extends RatingRowLike & { seasons?: (SeasonInfo & { name?: string | null; start_date?: string | null }) | null }>(
-  rated: T[]
-): T | null {
-  const current = rated.filter((r) => isCurrentSeason(r.seasons));
-  if (current.length) return ratingRow(current);
+export function pickScoreSeason<T extends SeasonRow>(
+  rated: T[],
+  now: number = Date.now()
+): { row: T | null; lastSeason: boolean } {
+  const current = rated.filter((r) => isCurrentSeason(r.seasons, now));
+  const minutes = current.reduce((n, r) => n + (Number(r.minutes_played) || 0), 0);
+  if (current.length && minutes >= MIN_CURRENT_SCORE_MINUTES) return { row: ratingRow(current), lastSeason: false };
+
+  const isCurrent = new Set(current);
   // Two seasons starting the same day: the one with most minutes, then by name (never the order the rows arrive in)
-  const sorted = [...rated].sort(
-    (a, b) =>
-      String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")) ||
-      (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0) ||
-      String(a.seasons?.name || "").localeCompare(String(b.seasons?.name || ""))
-  );
-  return ratingRow(sorted.filter((r) => r.seasons?.name === sorted[0]?.seasons?.name));
+  const previous = rated
+    .filter((r) => {
+      if (isCurrent.has(r)) return false;
+      const end = r.seasons?.end_date ? new Date(r.seasons.end_date).getTime() : null;
+      return end == null || end >= now - LAST_SEASON_MAX_DAYS * 24 * 3600 * 1000;
+    })
+    .sort(
+      (a, b) =>
+        String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")) ||
+        (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0) ||
+        String(a.seasons?.name || "").localeCompare(String(b.seasons?.name || ""))
+    );
+  const row = ratingRow(previous.filter((r) => r.seasons?.name === previous[0]?.seasons?.name));
+  if (row) return { row, lastSeason: true };
+  return { row: ratingRow(current), lastSeason: false };
+}
+
+export function seasonRatingRow<T extends SeasonRow>(rated: T[]): T | null {
+  return pickScoreSeason(rated).row;
+}
+
+/** "2025/2026" → "25/26"; "2026" stays "2026"; a tournament name keeps its own. */
+export function shortSeason(name?: string | null): string {
+  const m = String(name || "").match(/^(?:20)?(\d{2})\/(?:20)?(\d{2})$/);
+  return m ? `${m[1]}/${m[2]}` : name || "";
 }

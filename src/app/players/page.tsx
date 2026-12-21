@@ -117,6 +117,8 @@ interface PlayerRow extends ValueFields {
   notaFisico?: number | null;
   contractUntil?: string | null;
   recentSeason?: string | null;
+  scoreSeason?: string | null;
+  currentSeasonMinutes?: number | null;
   recentMatches?: number | null;
   recentMinutes?: number | null;
   recentGoals?: number | null;
@@ -484,7 +486,7 @@ const EDITABLE_POSITIONS = [
       if (!isNaN(minR)) list = list.filter((p) => ((minScope === "world" ? p.notaWorld : p.notaGlobal) || 0) >= minR);
     }
     if (currentSeasonOnly) {
-      list = list.filter((p) => (p.recentMinutes || p.minutesPlayed || 0) >= 350);
+      list = list.filter((p) => !p.scoreSeason && (p.notaGlobal || 0) > 0);
     }
 
     const fieldMap: Record<string, keyof PlayerRow> = {
@@ -763,15 +765,15 @@ const EDITABLE_POSITIONS = [
   const getPositionPill = (posName: string) => {
     const badge = getPositionBadge(posName);
 
-    let colorClasses = "bg-slate-800/80 text-slate-300 border-slate-700/60";
+    let colorClasses = "bg-transparent text-[var(--text)] border-[var(--rule-strong)]";
     if (badge.category === "GK") {
-      colorClasses = "bg-amber-950/40 text-amber-300 border-amber-800/50";
+      colorClasses = "bg-transparent text-[var(--text)] border-[var(--rule-strong)]";
     } else if (badge.category === "DEF") {
-      colorClasses = "bg-blue-950/40 text-blue-300 border-blue-800/50";
+      colorClasses = "bg-transparent text-[var(--text)] border-[var(--rule-strong)]";
     } else if (badge.category === "MID") {
-      colorClasses = "bg-emerald-950/40 text-emerald-300 border-emerald-800/50";
+      colorClasses = "bg-transparent text-[var(--text)] border-[var(--rule-strong)]";
     } else if (badge.category === "ATT") {
-      colorClasses = "bg-rose-950/40 text-rose-300 border-rose-800/50";
+      colorClasses = "bg-transparent text-[var(--text)] border-[var(--rule-strong)]";
     }
 
     return (
@@ -963,7 +965,7 @@ const EDITABLE_POSITIONS = [
             type="button"
             aria-pressed={currentSeasonOnly}
             onClick={() => setCurrentSeasonOnly(!currentSeasonOnly)}
-            title="Hide players with fewer than 350 minutes in 26/27"
+            title="Hide players whose score is last season's (under 350 minutes this season)"
             className={`inline-flex h-[34px] items-center gap-2 whitespace-nowrap rounded-full border px-3 text-[13px] text-[var(--text)] cursor-pointer ${currentSeasonOnly ? "border-[var(--paper)]" : "border-[var(--rule-strong)] hover:border-[#5A5A57]"}`}
           >
             <FilterTick on={currentSeasonOnly} />

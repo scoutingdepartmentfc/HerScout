@@ -100,6 +100,7 @@ export function PitchLineup({
     }
   }, [selectedId, ctx.players]);
 
+  const ratingOf = (p: Participant) => drafts[p.id]?.matchRating ?? (p.report ? Number(p.report.match_rating) : null);
   const home = ctx.players.filter((p) => p.side === "home");
   const away = ctx.players.filter((p) => p.side === "away");
   const homeRated = home.filter((p) => ratingOf(p) != null).length;
@@ -114,7 +115,6 @@ export function PitchLineup({
   );
   const tokens = hasLineups ? layoutTeamHorizontal(activePlayers, drafts) : [];
   const subs = activePlayers.filter((p) => !p.starter);
-  const ratingOf = (p: Participant) => drafts[p.id]?.matchRating ?? (p.report ? Number(p.report.match_rating) : null);
 
 const OPTA_FORMATIONS: Record<string, string> = {
   "2": "4-4-2",

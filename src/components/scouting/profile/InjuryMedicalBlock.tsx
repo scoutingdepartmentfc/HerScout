@@ -8,6 +8,8 @@ interface InjuryMedicalBlockProps {
   injuries: InjuryItem[];
   availabilityNote?: number | null;
   seasonLabel?: string;
+  /** confirmed injury (lib/absence), the same as in the header */
+  injured?: boolean;
 }
 
 function classifyShortZone(name: string, index: number): { cx: number; cy: number; key: string } {
@@ -44,11 +46,11 @@ export const InjuryMedicalBlock: React.FC<InjuryMedicalBlockProps> = ({
   injuries,
   availabilityNote,
   seasonLabel,
+  injured = false,
 }) => {
   const [zoneFilter, setZoneFilter] = useState<string | null>(null);
 
   const totalDays = injuries.reduce((acc, i) => acc + (i.days || 0), 0);
-  const ongoing = injuries.some((i) => !i.until_date && new Date(i.from_date).getTime() > Date.now() - 180 * 86400_000);
   const risk = totalDays >= 120 || injuries.length >= 4 ? "high" : totalDays >= 45 || injuries.length >= 2 ? "medium" : "low";
   const availPct = availabilityNote != null ? Math.round(availabilityNote) : Math.max(60, 100 - Math.min(40, Math.round(totalDays / 6)));
 
@@ -84,8 +86,8 @@ export const InjuryMedicalBlock: React.FC<InjuryMedicalBlockProps> = ({
         <div className="grid grid-cols-3 gap-3 pb-2 border-b border-[var(--rule)]">
           <div>
             <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">Status</div>
-            <div className="font-num text-[17px] font-medium text-[var(--text)] mt-0.5">
-              {ongoing ? "Injured" : "Available"}
+            <div className={`font-num text-[17px] font-medium mt-0.5 ${injured ? "text-[#D21F12]" : "text-[var(--text)]"}`}>
+              {injured ? "Injured" : "Available"}
             </div>
           </div>
           <div>

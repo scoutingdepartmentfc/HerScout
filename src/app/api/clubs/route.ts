@@ -307,6 +307,7 @@ export async function GET(req: NextRequest) {
       squadCount: number;
       avgOvr: number | null;
       squadValue: number;
+      isNational?: boolean;
     };
 
     const clubList: ClubEntry[] = [];
@@ -432,6 +433,7 @@ export async function GET(req: NextRequest) {
           squadCount: agg?.count || 0,
           avgOvr: agg && agg.ovrCount > 0 ? Math.round(agg.ovrSum / agg.ovrCount) : null,
           squadValue: agg?.value || 0,
+          isNational: isNationalComp,
         });
       }
     }

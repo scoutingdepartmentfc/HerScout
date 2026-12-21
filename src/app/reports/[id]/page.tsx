@@ -3,11 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useThemeContext } from "@/context/ThemeContext";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
 import { LoadingState, ErrorState, SuccessBanner } from "@/components/ui/StatusStates";
 import { ScoutingReport } from "@/lib/reports";
-import { Shield, CheckCircle2 } from "lucide-react";
 import { SpondaReportEditorModal } from "@/components/scouting/SpondaReportEditorModal";
 import { ReportPrint } from "@/components/scouting/ReportPrint";
 import { ScoutReportDossierView } from "@/components/scouting/ScoutReportDossierView";
@@ -173,64 +170,54 @@ export default function ReportDetailPage() {
 
         {/* Review Workflow Section (Only for Chief Scout / Club Admin) */}
         {isChiefScoutOrAdmin && (
-          <Card className="print:hidden">
-            <CardHeader className="py-3">
-              <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-primary" />
-                <CardTitle className="text-sm">Chief Scout Review &amp; Approval Workflow</CardTitle>
-              </div>
-              <CardDescription>
-                Review this dossier, provide formal feedback, or advance status to Approved.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {report.reviews.length > 0 && (
-                <div className="p-3 rounded-md bg-secondary/30 border border-border/60 space-y-2 mb-3">
-                  <span className="text-[11px] font-semibold text-white block">Previous Reviews:</span>
-                  {report.reviews.map((rev) => (
-                    <div key={rev.id} className="text-xs border-l-2 border-primary pl-2 py-0.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-white">{rev.reviewerName} ({rev.reviewerRole})</span>
-                        <span className="text-[10px] text-muted-foreground">{new Date(rev.timestamp).toLocaleDateString()}</span>
-                      </div>
-                      <p className="text-muted-foreground mt-0.5">{rev.comment}</p>
+          <section className="mt-7 rounded-[3px] border border-[var(--panel-border)] bg-[var(--panel)] px-5 py-6 md:px-7 print:hidden">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+              <h2 className="font-display text-[30px] font-extrabold uppercase leading-none">Chief scout review</h2>
+              <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">Status · {report.status.replace("_", " ")}</span>
+            </div>
+            {report.reviews.length > 0 && (
+              <div className="mb-4">
+                {report.reviews.map((rev) => (
+                  <div key={rev.id} className="border-t border-[var(--rule)] py-3 text-[15px]">
+                    <div className="flex justify-between gap-3 font-mono text-[11px] uppercase text-[var(--text-muted)]">
+                      <span>{rev.reviewerName} · {rev.reviewerRole}</span>
+                      <span>{new Date(rev.timestamp).toLocaleDateString("en-GB")}</span>
                     </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div className="sm:col-span-3">
-                  <textarea
-                    className="w-full h-16 rounded-md border border-input bg-navy-900/80 p-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    placeholder="Provide feedback, revision requests, or sign-off commentary..."
-                    value={reviewComment}
-                    onChange={(e) => setReviewComment(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <select
-                    className="w-full h-9 rounded-md border border-input bg-navy-900/80 px-2 text-xs text-foreground"
-                    value={reviewStatus}
-                    onChange={(e) => setReviewStatus(e.target.value as any)}
-                  >
-                    <option value="approved">Mark as Approved</option>
-                    <option value="in_review">Request Revisions</option>
-                    <option value="archived">Archive Dossier</option>
-                  </select>
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    isLoading={submittingReview}
-                    onClick={handleReviewSubmit}
-                    leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                  >
-                    Submit Review
-                  </Button>
-                </div>
+                    <p className="mt-1">{rev.comment}</p>
+                  </div>
+                ))}
               </div>
-            </CardContent>
-          </Card>
+            )}
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_260px]">
+              <textarea
+                aria-label="Review comment"
+                className="min-h-[72px] w-full rounded-[2px] border border-[var(--rule-strong)] bg-transparent px-3.5 py-3 text-[15.5px] text-[var(--text)] placeholder:text-[var(--text-dim)] focus:border-[var(--text-muted)] focus:outline-none"
+                placeholder="Feedback, revision requests or sign-off"
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+              />
+              <div className="flex flex-col gap-2">
+                <select
+                  aria-label="Review decision"
+                  className="h-9 rounded-[2px] border border-[var(--rule-strong)] bg-[var(--bg)] px-3 font-mono text-[11.5px] uppercase text-[var(--text)]"
+                  value={reviewStatus}
+                  onChange={(e) => setReviewStatus(e.target.value as any)}
+                >
+                  <option value="approved">Approve</option>
+                  <option value="in_review">Request revisions</option>
+                  <option value="archived">Archive</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={submittingReview}
+                  onClick={handleReviewSubmit}
+                  className="h-9 rounded-[2px] bg-[var(--paper)] font-mono text-[11.5px] uppercase tracking-[0.05em] text-[var(--ink)] disabled:opacity-50"
+                >
+                  {submittingReview ? "Saving…" : "Submit review"}
+                </button>
+              </div>
+            </div>
+          </section>
         )}
 
         {/* Edit Modal */}

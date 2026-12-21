@@ -7,7 +7,7 @@ import { NO_CLUB_DATA, preferOptaClub } from "@/lib/playerClub";
 import { fewMinutesLast, hasFewMinutes, isLowSample } from "@/lib/sampleSize";
 import { TeamMatches, fetchPlayedMatches } from "@/lib/teamMatches";
 import { leagueId, playerInLeagues } from "@/lib/leagueId";
-import { isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
+import { isCurrentSeason, pickScoreSeason } from "@/lib/currentSeason";
 import { ratingRow } from "@/lib/internationalCompetitions";
 import { getLeagueSubPriority } from "@/lib/leagueCountry";
 import { fetchSeasonStatsRows, perfilSelect } from "@/lib/seasonStatsRows";
@@ -489,8 +489,9 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
       // the Champions League or national-team games. No rated row this season → her latest rated season.
       const rated = (rows: any[]) => rows.filter((r: any) => Number(r.ovr_league) > 0);
       // Every season in scope = exactly the profile header's row
-      const scoreRow: any =
-        (season === "all" ? null : ratingRow(rated(recentRows))) ?? seasonRatingRow(rated(playerRows));
+      const chosen = season === "all" ? null : ratingRow(rated(recentRows));
+      const picked = chosen ? { row: chosen, lastSeason: false } : pickScoreSeason(rated(playerRows));
+      const scoreRow: any = picked.row;
       const latestNotaGlobal = scoreRow?.ovr_league != null ? Number(scoreRow.ovr_league) : null;
       const latestNotaWorld = scoreRow?.ovr_world != null ? Number(scoreRow.ovr_world) : null;
       const getScopeRating = (k: string) => (scoreRow?.[k] != null && Number.isFinite(Number(scoreRow[k])) ? Number(scoreRow[k]) : null);
@@ -578,6 +579,9 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         isAccumulated: playerRows.length > 1,
         minutesPlayed: totalMins,
         matchesPlayed: totalMatches,
+        // Set only when the score is last season's (under 350′ this one, SPEC_REPORTS §4.1)
+        scoreSeason: picked.lastSeason ? scoreRow?.seasons?.name || null : null,
+        currentSeasonMinutes: currentRows.reduce((n: number, r: any) => n + (Number(r.minutes_played) || 0), 0),
         notaGlobal: latestNotaGlobal,
         notaWorld: latestNotaWorld,
         notaAtaque: getScopeRating("nota_ataque"),

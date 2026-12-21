@@ -313,6 +313,14 @@ class SDClient:
 
 
 
+    # ── Historial de clubes ──────────────────────────────────
+    def historial(self, slug: str, sd_id: int, max_dias: Optional[float] = None) -> Optional[List[Dict[str, Any]]]:
+        """Una fila por temporada, club y competición, de toda su carrera (sin selecciones). None = no se pudo leer."""
+        html = self.get(f"/en/{slug}/leistungsdaten/spieler_{sd_id}_gesamt.html", max_dias)
+        if not html or "Total performance data" not in html:
+            return None
+        return leer_historial(html)
+
     def traspasos(self, slug: str, sd_id: int, max_dias: Optional[float] = None) -> List[Dict[str, Any]]:
         html = self.get(f"/en/{slug}/transfers/spieler_{sd_id}.html", max_dias) or ""
         i = html.find("Transfer history")
@@ -444,6 +452,43 @@ def _dias_entre(desde: Optional[str], hasta: Optional[str]) -> Optional[int]:
         return (date.fromisoformat(hasta) - date.fromisoformat(desde)).days if desde and hasta else None
     except (TypeError, ValueError):
         return None
+
+
+TIPO_COMPETICION = (("national leagues", "league"), ("national trophy", "cup"), ("international cups", "international"))
+
+
+def leer_historial(html: str) -> List[Dict[str, Any]]:
+    """Tablas "Total performance data: …" de leistungsdaten/spieler_X_gesamt.html. Las selecciones llevan enlace a
+    nationalmannschaft_ o van en una tabla con el mismo título que las copas: se descartan por el país como club."""
+    num = lambda v: _int(re.sub(r"[.\s']", "", v)) or 0  # "-" = 0; "1.401" = 1401
+    res = []
+    trozos = re.split(r"<h2[^>]*>\s*Total performance data:\s*", html)[1:]
+    for trozo in trozos:
+        titulo = _texto(trozo[:trozo.find("</h2>")]).lower()
+        tipo = next((t for k, t in TIPO_COMPETICION if k in titulo), None)
+        if not tipo:
+            continue
+        for fila in re.findall(r"<tr class=\"(?:hell|dunkel)[^\"]*\"[^>]*>(.*?)</tr>", trozo[:trozo.find("</table>")], re.S):
+            c = [_texto(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", fila, re.S)]
+            club = re.search(r'verein_(\d+)\.html"[^>]*title="([^"]*)"', fila)
+            comp = re.search(r'wettbewerb_([^."]+)\.html"[^>]*title="([^"]*)"', fila)
+            if len(c) < 14 or not club or not re.match(r"\d{4}", c[0]):
+                continue
+            nombre = unescape(club.group(2))
+            if comp and SELECCION_COMP.search(unescape(comp.group(2))):
+                continue
+            res.append({"season": c[0], "sd_club_id": int(club.group(1)), "club": nombre,
+                        "comp_code": comp.group(1) if comp else None,
+                        "comp": unescape(comp.group(2)) if comp else None, "type": tipo,
+                        "apps": num(c[3]), "goals": num(c[4]), "assists": num(c[6]), "yellows": num(c[7]),
+                        "sub_in": num(c[10]), "sub_out": num(c[11]), "minutes": num(c[13])})
+    return res
+
+
+# Competiciones de selecciones: en Soccerdonna van en la misma clase de tabla que las copas de clubes
+SELECCION_COMP = re.compile(r"freundschaft|friendl|world cup|nations league|qualifiers? (uefa|em|wm)|women.s euro|"
+                            r"european championship|olympi|copa am|gold cup|africa cup of nations|asian cup|algarve|"
+                            r"shebelieves|arnold clark|tournament of nations|u-?\d{2}\b", re.I)
 
 
 def filas_jugadora(p: Dict[str, Any], c: Dict[str, Any], prof: Dict[str, Any], tras: List[Dict[str, Any]],
@@ -615,6 +660,32 @@ class SoccerdonnaSync:
             self._flush()
             logger.info(f"  {self.totales['emparejadas']} jugadoras guardadas ({self.sd.peticiones} peticiones)")
 
+    def run_historial(self, comp_id: Optional[str] = None):
+        """Historial de clubes (SPEC_REPORTS §4.2). Primero quien no lo tiene; se puede parar y seguir otro día."""
+        filas = self.store.select_all("players", "id,name,sd_id,current_team_id,career_history")
+        if comp_id:
+            equipos = {t["id"] for t in self.store.select_all("teams", "id,competition_id") if t.get("competition_id") == comp_id}
+            filas = [p for p in filas if p.get("current_team_id") in equipos]
+        pendientes = [p for p in filas if p.get("sd_id") and (self.refresh_days or p.get("career_history") is None)]
+        pendientes.sort(key=lambda p: p.get("career_history") is not None)
+        if self.limit:
+            pendientes = pendientes[:self.limit]
+        logger.info(f"Historial de clubes: {len(pendientes)} jugadoras pendientes")
+        lote, ok = [], 0
+        for p in pendientes:
+            h = self.sd.historial("player", int(p["sd_id"]))
+            if h is None:
+                continue
+            lote.append({"id": p["id"], "name": p["name"], "career_history": h})
+            ok += 1
+            if len(lote) >= LOTE:
+                self.store.upsert("players", lote)
+                lote = []
+                logger.info(f"  {ok}/{len(pendientes)} guardadas")
+        if lote:
+            self.store.upsert("players", lote)
+        logger.info(f"Historial de clubes completado: {ok}/{len(pendientes)}")
+
     def run(self, comp_id: Optional[str] = None, solo_fichas: bool = False):
         """`solo_fichas`: busca las jugadoras sin ficha de Soccerdonna, sin sincronizar escudos ni logos."""
         comps = competiciones_objetivo(self.store)
@@ -706,12 +777,18 @@ class SoccerdonnaSync:
 def main():
     parser = argparse.ArgumentParser(description="Enriquecer jugadoras con Soccerdonna")
     parser.add_argument("--comp-id", type=str, default=None, help="Solo los equipos de esta competición")
+    parser.add_argument("--historial", action="store_true",
+                        help="Solo el historial de clubes de las jugadoras con ficha (columna players.career_history)")
     parser.add_argument("--limit", type=int, default=None, help="Máximo de jugadoras a procesar (pruebas)")
     parser.add_argument("--refresh-days", type=int, default=None,
                         help="Reprocesar jugadoras actualizadas hace más de N días (por defecto solo las nuevas)")
     parser.add_argument("--refresh-photos", action="store_true", help="Sustituir también fotos ya existentes")
     args = parser.parse_args()
-    SoccerdonnaSync(args.refresh_days, args.limit, args.refresh_photos).run(args.comp_id)
+    sync = SoccerdonnaSync(args.refresh_days, args.limit, args.refresh_photos)
+    if args.historial:
+        sync.run_historial(args.comp_id)
+    else:
+        sync.run(args.comp_id)
     sys.exit(0)
 
 

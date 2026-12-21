@@ -1,3 +1,4 @@
+import { syncSimilarTags } from "@/lib/similarTags";
 import { NextRequest, NextResponse } from "next/server";
 import { ScoutingReport, calculateTransparentOverallRating } from "@/lib/reports";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -220,6 +221,7 @@ export async function PUT(
     }
 
     await recordFullReportStars(db, updated);
+    await syncSimilarTags(db, updated);
     return NextResponse.json({ success: true, report: rowToReport(updated) });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 400 });

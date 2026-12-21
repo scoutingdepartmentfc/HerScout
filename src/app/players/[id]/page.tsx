@@ -16,7 +16,8 @@ import { SimilarPlayersBlock, SimilarPlayerItem } from "@/components/scouting/pr
 import { PositionalRadarBlock } from "@/components/scouting/profile/PositionalRadarBlock";
 import { ScoutReportSummaryBlock } from "@/components/scouting/profile/ScoutReportSummaryBlock";
 import { SeasonStatsBlock, SeasonCompRow } from "@/components/scouting/profile/SeasonStatsBlock";
-import { CareerStatsBlock, CareerSeasonRow } from "@/components/scouting/profile/CareerStatsBlock";
+import { AbsenceLine } from "@/components/scouting/profile/AbsenceLine";
+import { CareerStatsBlock } from "@/components/scouting/profile/CareerStatsBlock";
 import { RatingEvolutionBlock } from "@/components/scouting/profile/RatingEvolutionBlock";
 import { NationalTeamBlock } from "@/components/scouting/profile/NationalTeamBlock";
 import { InjuryMedicalBlock } from "@/components/scouting/profile/InjuryMedicalBlock";
@@ -24,10 +25,10 @@ import { UpcomingMatchesBlock } from "@/components/scouting/profile/UpcomingMatc
 import { StrengthsWeaknessesBlock } from "@/components/scouting/profile/StrengthsWeaknessesBlock";
 import { ScoutingHistoryBlock } from "@/components/scouting/profile/ScoutingHistoryBlock";
 import { FitToScreenCanvas, FitMode } from "@/components/scouting/profile/FitToScreenCanvas";
-import { competitionWeighted, isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
+import { absenceStatus } from "@/lib/absence";
+import { competitionWeighted, isCurrentSeason, pickScoreSeason, seasonRatingRow, shortSeason } from "@/lib/currentSeason";
 import { ratingRow } from "@/lib/internationalCompetitions";
 import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
-import { normalizeClubKey } from "@/lib/clubTiers";
 
 const translatePosition = (pos?: string | null) => {
   if (!pos) return "—";
@@ -378,7 +379,8 @@ export default function PlayerProfilePage() {
     const currentRated = seasonStats.filter((r) => isCurrentSeason(r.seasons) && isRated(r));
     const rated = currentRated.length ? currentRated : rows.filter(isRated);
     // The stored rating of the same row Player Database shows; with another season or competition chosen, that one's
-    const mainRow = seasonRatingRow(seasonStats.filter(isRated));
+    const main = pickScoreSeason(seasonStats.filter(isRated));
+    const mainRow = main.row;
     const isMainView =
       selectedCompetition === "all" &&
       (!selectedSeasonName || selectedSeasonName === "all" || selectedSeasonName === mainRow?.seasons?.name);
@@ -398,8 +400,32 @@ export default function PlayerProfilePage() {
     }
     const avgRating = ratingMin > 0 ? ratingSum / ratingMin : overallScore != null ? overallScore / 10 : null;
 
-    return { matches, minutes, goals, assists, overallScore, worldScore, avgRating, availNote };
+    // "SEASON 25/26" under the score when it is last season's (SPEC_REPORTS §4.1)
+    const scoreSeason = isMainView && main.lastSeason ? shortSeason(mainRow?.seasons?.name) : null;
+    return { matches, minutes, goals, assists, overallScore, worldScore, avgRating, availNote, scoreSeason };
   }, [filteredHeaderRows, seasonStats, selectedCompetition, selectedSeasonName]);
+
+  // This season's minutes, and why she is not playing
+  const current = useMemo(() => {
+    const rows = seasonStats.filter((r) => isCurrentSeason(r.seasons));
+    const now = new Date();
+    const y = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+    // Her league's own name for it ("2026" in calendar-year leagues), else the European one
+    const name = [...rows].sort((a, b) => (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0))
+      .map((r) => r.seasons?.name).find((n) => /^\d{4}(\/\d{4})?$/.test(n || "")) || `${y}/${y + 1}`;
+    return { name, minutes: rows.reduce((n, r) => n + (Number(r.minutes_played) || 0), 0) };
+  }, [seasonStats]);
+  const absence = useMemo(() => {
+    const played = (data?.matchLog || []).find((m: any) => (Number(m.minutes) || 0) > 0);
+    return absenceStatus({
+      absence: data?.absence,
+      injuries: data?.injuries || [],
+      lastPlayed: played?.date || null,
+      currentMinutes: current.minutes,
+      // No data at all is not "no minutes"
+      currentSeason: seasonStats.length ? shortSeason(current.name) : null,
+    });
+  }, [data, current, seasonStats.length]);
 
   // Header OVERALL = the STORED score (player_season_stats.ovr_league / ovr_world), the one Player Database lists, never
   // the one the radar works out live: both must always be the same number. Only "Try for me only" weights use the radar.
@@ -484,63 +510,11 @@ export default function PlayerProfilePage() {
     }));
   }, [seasonScopeRows]);
 
-  // Block 8: Career Stats grouped by (season, team)
-  const careerRows: CareerSeasonRow[] = useMemo(() => {
-    const grouped = new Map<
-      string,
-      CareerSeasonRow & { startDate: string; rtW: number; rtM: number }
-    >();
-    for (const s of seasonStats) {
-      const sName = s.seasons?.name || "Season";
-      const tName = s.teams?.sd_name || s.teams?.name || data?.player?.teamName || "Club";
-      const tId = s.teams?.sd_team_id || s.team_id || data?.player?.teamId || null;
-      const clubKey = normalizeClubKey(tName) || tName.toLowerCase();
-      const k = `${sName}|${clubKey}`;
-      const mins = Number(s.minutes_played) || 0;
-      const prev = grouped.get(k) || {
-        key: k,
-        seasonName: sName,
-        teamId: tId,
-        teamName: s.teams?.name && !s.teams?.sd_name ? s.teams.name : tName,
-        badgeUrl: s.teams?.badge_url || null,
-        apps: 0,
-        goals: 0,
-        assists: 0,
-        rating: null,
-        startDate: String(s.seasons?.start_date || ""),
-        rtW: 0,
-        rtM: 0,
-      };
-      if (!s.teams?.sd_name && s.teams?.name) {
-        prev.teamName = s.teams.name;
-      }
-      if (!prev.badgeUrl && s.teams?.badge_url) {
-        prev.badgeUrl = s.teams.badge_url;
-      }
-      prev.apps += Number(s.matches_played) || 0;
-      prev.goals += Number(s.goals) || 0;
-      prev.assists += Number(s.assists) || 0;
-      if (s.avgMatchRating != null && mins > 0) {
-        prev.rtW += Number(s.avgMatchRating) * mins;
-        prev.rtM += mins;
-      }
-      grouped.set(k, prev);
-    }
-    return Array.from(grouped.values())
-      .map((r) => ({
-        key: r.key,
-        seasonName: r.seasonName,
-        teamId: r.teamId,
-        teamName: r.teamName,
-        badgeUrl: r.badgeUrl,
-        apps: r.apps,
-        goals: r.goals,
-        assists: r.assists,
-        rating: r.rtM > 0 ? r.rtW / r.rtM : null,
-        startDate: r.startDate,
-      }))
-      .sort((a, b) => b.startDate.localeCompare(a.startDate));
-  }, [seasonStats, data?.player?.teamName, data?.player?.teamId]);
+  // Block 8: her club, for the career card
+  const careerTeam = useMemo(
+    () => ({ id: data?.player?.teamId || null, name: data?.player?.teamName || null }),
+    [data?.player?.teamId, data?.player?.teamName]
+  );
 
   if (isLoading) return <LoadingState message="Loading player profile and Supabase metrics..." />;
   if (error || !data?.player) {
@@ -609,7 +583,7 @@ export default function PlayerProfilePage() {
       <StrengthsWeaknessesBlock stats={posData?.stats || []} metricMode={metricMode} loading={posLoading} onRetry={retryPos} />
     );
     const similarBlock = (
-      <SimilarPlayersBlock currentPlayerId={playerId} players={posData?.similarPlayers || []} loading={posLoading} onRetry={retryPos} />
+      <SimilarPlayersBlock currentPlayerId={playerId} players={posData?.similarPlayers || []} loading={posLoading} onRetry={retryPos} onCompare={setComparePlayerId} />
     );
     const upcomingBlock = (
       <UpcomingMatchesBlock
@@ -674,7 +648,15 @@ export default function PlayerProfilePage() {
         globalMetricMode={metricMode}
       />
     );
-    const careerBlock = <CareerStatsBlock rows={careerRows} />;
+    const careerBlock = (
+      <CareerStatsBlock
+        seasonStats={seasonStats}
+        history={data.careerHistory || null}
+        playerName={p.matchName || p.name}
+        currentTeam={careerTeam}
+        nationalTeam={seniorNt ? { name: seniorNt.team_name, caps: intlCaps, goals: intlGoals } : null}
+      />
+    );
     const ratingBlock = <RatingEvolutionBlock matches={data.matchLog || []} selectedCompetition={selectedCompetition} />;
     const ntInjury = (
       <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 flex-1 min-h-0 ${mode === "portrait" ? "min-h-[170px]" : ""} ${mode === "landscape" ? "min-h-[150px]" : ""}`}>
@@ -682,6 +664,7 @@ export default function PlayerProfilePage() {
         <InjuryMedicalBlock
           injuries={data.injuries || []}
           availabilityNote={headerAgg.availNote}
+          injured={!!absence?.injured}
           seasonLabel={seasonDisplayLabel}
         />
       </div>
@@ -715,6 +698,17 @@ export default function PlayerProfilePage() {
           goalsCount={headerAgg.goals}
           assistsCount={headerAgg.assists}
           avgRating={headerAgg.avgRating}
+          scoreSeason={headerAgg.scoreSeason}
+          absenceLine={
+            <AbsenceLine
+              playerId={playerId}
+              status={absence}
+              absence={data.absence || null}
+              minutes={current.minutes}
+              season={shortSeason(current.name)}
+              onSaved={() => setReloadKey((k) => k + 1)}
+            />
+          }
           internationalCaps={intlCaps}
           internationalGoals={intlGoals}
           isInWatchlist={isInWatchlist}
@@ -751,6 +745,7 @@ export default function PlayerProfilePage() {
               selectedCompetition={selectedCompetition}
               onSelectCompetition={setSelectedCompetition}
               seasons={availableSeasons}
+              currentSeason={current}
               selectedSeason={selectedSeasonName}
               onSelectSeason={setSelectedSeasonName}
               metricMode={metricMode}
@@ -799,6 +794,7 @@ export default function PlayerProfilePage() {
                   <InjuryMedicalBlock
                     injuries={data.injuries || []}
                     availabilityNote={headerAgg.availNote}
+          injured={!!absence?.injured}
                     seasonLabel={seasonDisplayLabel}
                   />
                 </div>
@@ -820,6 +816,7 @@ export default function PlayerProfilePage() {
                   <InjuryMedicalBlock
                     injuries={data.injuries || []}
                     availabilityNote={headerAgg.availNote}
+          injured={!!absence?.injured}
                     seasonLabel={seasonDisplayLabel}
                   />
                 </div>
@@ -860,6 +857,7 @@ export default function PlayerProfilePage() {
               <InjuryMedicalBlock
                 injuries={data.injuries || []}
                 availabilityNote={headerAgg.availNote}
+          injured={!!absence?.injured}
                 seasonLabel={seasonDisplayLabel}
               />
             </div>

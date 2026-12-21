@@ -29,6 +29,8 @@ interface SimilarPlayersBlockProps {
   loading?: boolean;
   /** Set when the data could not be loaded: shows the error with a Retry button */
   onRetry?: () => void;
+  /** Clicking a player puts her on the positional radar, next to this one */
+  onCompare?: (playerId: string) => void;
 }
 
 export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
@@ -36,6 +38,7 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
   players,
   loading = false,
   onRetry,
+  onCompare,
 }) => {
   const [scoutSimilar, setScoutSimilar] = useState<SimilarPlayerItem[]>([]);
   const [filter, setFilter] = useState<"all" | "scout" | "data">("all");
@@ -195,6 +198,58 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
     </table>
   );
 
+  // Compact view (mockup 20c): Player · Source · Sim.
+  const renderList = (rows: (SimilarPlayerItem & { dataSimilarity?: number })[]) => (
+    <div>
+      <div className="grid grid-cols-[minmax(0,1fr)_130px_56px] gap-3 pb-2 font-mono text-[10.5px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+        <span>Player</span><span>Source</span><span className="text-right">Sim.</span>
+      </div>
+      {rows.map((sim) => {
+        const byScout = sim.source === "scout";
+        const sim100 = byScout ? sim.dataSimilarity : sim.similarity;
+        return (
+          <div
+            key={sim.id}
+            role="button"
+            tabIndex={0}
+            title={onCompare ? `Compare ${sim.name} on the radar` : undefined}
+            onClick={() => onCompare?.(sim.id)}
+            onKeyDown={(e) => e.key === "Enter" && onCompare?.(sim.id)}
+            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_130px_56px] items-center gap-3 border-t border-[var(--rule)] py-3 hover:bg-white/[0.02]"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="h-10 w-10 shrink-0 overflow-hidden bg-[var(--hi)]">
+                {sim.photoUrl ? <img src={sim.photoUrl} alt="" className="mono-photo h-full w-full object-cover object-top" /> : null}
+              </span>
+              <span className="min-w-0">
+                <span className="flex items-baseline gap-2">
+                  <Link href={`/players/${sim.id}`} onClick={(e) => e.stopPropagation()} className="truncate text-[15px] font-semibold text-[var(--text)] hover:underline">{sim.name}</Link>
+                  <span className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">{sim.position}</span>
+                </span>
+                <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[var(--text-muted)]">
+                  {sim.country && <Bandera country={sim.country} size="xs" />}
+                  <span className="truncate">{sim.teamName || "—"}</span>
+                </span>
+                {sim.reason && <span className="mt-1 block truncate text-[13.5px] text-[var(--text)]" title={sim.reason}>&ldquo;{sim.reason}&rdquo;</span>}
+              </span>
+            </div>
+            <div>
+              {byScout ? (
+                <>
+                  <span className="inline-block border border-[var(--text)] px-1.5 py-[2px] font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text)]">By scout</span>
+                  {sim.scoutName && <div className="mt-1 truncate font-mono text-[10px] uppercase text-[var(--text-muted)]">{sim.scoutName}</div>}
+                </>
+              ) : (
+                <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">Data match</span>
+              )}
+            </div>
+            <span className="text-right font-num text-[16px] tabular-nums text-[var(--text)]">{sim100 != null ? `${sim100}%` : "—"}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+
   const filterBar = (
     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
       {(
@@ -208,9 +263,9 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
           key={k}
           type="button"
           onClick={() => setFilter(k)}
-          className={`rounded-[2px] border px-1.5 py-[1px] font-mono text-[9.5px] whitespace-nowrap transition-colors ${
+          className={`rounded-[2px] border px-3 py-1.5 font-mono text-[10.5px] uppercase whitespace-nowrap transition-colors ${
             filter === k
-              ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-bold"
+              ? "border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]"
               : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-white"
           }`}
         >
@@ -243,8 +298,8 @@ export const SimilarPlayersBlock: React.FC<SimilarPlayersBlockProps> = ({
         </div>
       ) : (
         <div className="space-y-2">
-          {renderTable(combinedRows.slice(0, 5))}
-          <div className="pt-1.5 border-t border-[var(--rule)] font-mono text-[8.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+          {renderList(combinedRows.slice(0, 5))}
+          <div className="pt-2 border-t border-[var(--rule)] font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-dim)]">
             SCOUT-TAGGED FIRST · HOVER A REASON TO READ IT WHOLE · CLICK TO COMPARE ON THE RADAR
           </div>
         </div>

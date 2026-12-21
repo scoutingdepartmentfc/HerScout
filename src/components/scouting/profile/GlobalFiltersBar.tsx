@@ -2,6 +2,7 @@
 
 import React from "react";
 import { ExternalLink } from "lucide-react";
+import { shortSeason } from "@/lib/currentSeason";
 import { ScoreModeSwitch } from "@/components/scouting/ScoreModeSwitch";
 
 export interface FilterCompetition {
@@ -14,6 +15,8 @@ interface GlobalFiltersBarProps {
   selectedCompetition: string; // "all" or competitionId
   onSelectCompetition: (id: string) => void;
   seasons: string[]; // unique season names e.g. ["2025/2026", "2024/2025"]
+  /** this season: without minutes it is still listed, "26/27 · 0'" */
+  currentSeason?: { name: string; minutes: number };
   selectedSeason: string; // season name or "all"
   onSelectSeason: (name: string) => void;
   metricMode: "per90" | "totals";
@@ -27,6 +30,7 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
   selectedCompetition,
   onSelectCompetition,
   seasons,
+  currentSeason,
   selectedSeason,
   onSelectSeason,
   metricMode,
@@ -77,6 +81,11 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
       {/* Season Filter */}
       {seasons.length > 0 && (
         <div className="flex items-center gap-1 flex-wrap">
+          {currentSeason && currentSeason.minutes === 0 && !seasons.includes(currentSeason.name) && (
+            <span className="rounded-[2px] border border-[var(--rule)] px-2.5 py-[3px] font-mono text-[11px] text-[var(--text-dim)]" title="No minutes this season">
+              {shortSeason(currentSeason.name)} · 0&prime;
+            </span>
+          )}
           {seasons.map((s) => (
             <button
               key={s}
@@ -88,7 +97,7 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
                   : "border-[var(--rule-strong)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
               }`}
             >
-              {s}
+              {shortSeason(s)}
             </button>
           ))}
           {seasons.length > 1 && (
@@ -146,7 +155,7 @@ export const GlobalFiltersBar: React.FC<GlobalFiltersBarProps> = ({
             href={sdUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[#e6edf7] hover:text-[#f5b942] font-medium transition-colors"
+            className="inline-flex items-center gap-1 text-[var(--text)] underline underline-offset-2 font-medium transition-colors"
           >
             Soccerdonna <ExternalLink className="w-2.5 h-2.5" />
           </a>

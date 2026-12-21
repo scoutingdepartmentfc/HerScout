@@ -15,6 +15,7 @@ const TAG_STYLES: Record<TagTone, React.CSSProperties> = {
 };
 
 interface ExpandableCardProps {
+  id?: string;
   title: string;
   tag?: string;
   tagTone?: TagTone;
@@ -24,11 +25,16 @@ interface ExpandableCardProps {
   style?: React.CSSProperties;
   onCardClick?: () => void;
   expandedContent?: React.ReactNode;
+  /** header of the expanded modal, when it differs from the card's */
+  expandedTitle?: string;
+  expandedSubtitle?: string;
+  expandedHeaderRight?: React.ReactNode;
   hideExpand?: boolean;
   children: React.ReactNode;
 }
 
 export const ExpandableCard: React.FC<ExpandableCardProps> = ({
+  id,
   title,
   tag,
   tagTone = "green",
@@ -38,6 +44,9 @@ export const ExpandableCard: React.FC<ExpandableCardProps> = ({
   style,
   onCardClick,
   expandedContent,
+  expandedTitle,
+  expandedSubtitle,
+  expandedHeaderRight,
   hideExpand = false,
   children,
 }) => {
@@ -55,6 +64,7 @@ export const ExpandableCard: React.FC<ExpandableCardProps> = ({
   return (
     <>
       <div
+        id={id}
         onClick={onCardClick}
         style={style}
         className={`pn px-4 py-3.5 relative flex flex-col min-h-0 ${className}`}
@@ -102,11 +112,13 @@ export const ExpandableCard: React.FC<ExpandableCardProps> = ({
           onClick={() => setExpanded(false)}
         >
           <div
-            className="s1-card w-full max-w-5xl max-h-[88vh] flex flex-col p-5 shadow-2xl border-[#3b6ff5]/40"
+            className="s1-card w-full max-w-5xl max-h-[88vh] flex flex-col p-5 shadow-2xl border-[var(--rule-strong)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2.5 pb-3 mb-3 border-b border-[#1c2a45] shrink-0">
-              <span className="s1-title text-sm text-[#e6edf7]">{title}</span>
+            <div className="flex items-center gap-2.5 pb-3 mb-3 border-b border-[var(--rule)] shrink-0">
+              <span className={expandedTitle ? "font-display text-[28px] font-bold uppercase leading-none text-[var(--text)]" : "s1-title text-sm text-[var(--text)]"}>
+                {expandedTitle || title}
+              </span>
               {tag && (
                 <span
                   style={TAG_STYLES[tagTone]}
@@ -115,11 +127,14 @@ export const ExpandableCard: React.FC<ExpandableCardProps> = ({
                   {tag}
                 </span>
               )}
-              {subtitle && <span className="text-xs text-[#8796b3]">{subtitle}</span>}
+              {(expandedSubtitle || subtitle) && (
+                <span className="font-mono text-[11px] uppercase text-[var(--text-muted)]">{expandedSubtitle || subtitle}</span>
+              )}
+              {expandedHeaderRight && <div className="ml-auto">{expandedHeaderRight}</div>}
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
-                className="ml-auto w-7 h-7 rounded-md border border-[#1c2a45] bg-[#0b1426] hover:bg-[#1c2a45] text-[#8796b3] hover:text-white flex items-center justify-center"
+                className={`${expandedHeaderRight ? "" : "ml-auto"} w-7 h-7 shrink-0 rounded-[2px] border border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-[var(--text)] flex items-center justify-center`}
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />

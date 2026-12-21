@@ -157,6 +157,7 @@ export async function GET(
       reportsRes,
       watchlistRes,
       assignmentsRes,
+      extrasRes,
     ] = await Promise.all([
       playerPromise,
       statsPromise,
@@ -198,6 +199,8 @@ export async function GET(
         : db.from("watchlist_players").select("id, priority_tier").eq("player_id", playerId).limit(1)
       ),
       db.from("scout_assignments").select("id, match_id, scout_name, mode, status, match_report_id").eq("player_id", playerId),
+      // Apart from the player query: this column arrives with migration 20261221100000
+      db.from("players").select("career_history").eq("id", playerId).maybeSingle(),
     ]);
 
     if (playerRes.error || !playerRes.data) {
@@ -589,6 +592,8 @@ export async function GET(
       transfers: transfers.data || [],
       nationalTeams: nationalTeams.data || [],
       injuries: !injuries.error ? injuries.data || [] : [],
+      careerHistory: extrasRes.error ? null : extrasRes.data?.career_history || null,
+      absence: o.absence || null,
       physical: physical.error ? null : physical.data || null,
       eaRatings: eaRatings.error ? null : eaRatings.data || null,
       metricas: metricasMap,

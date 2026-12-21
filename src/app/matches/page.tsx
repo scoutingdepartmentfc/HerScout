@@ -243,8 +243,8 @@ function MatchdayBar({
 }
 
 const MAIN_TABS: { id: Tab; label: string; icon?: React.ReactNode }[] = [
-  { id: "today", label: "Today's Matches" },
-  { id: "calendar", label: "Calendar", icon: <CalendarIcon className="w-3.5 h-3.5 mr-1.5" /> },
+  { id: "today", label: "Today" },
+  { id: "calendar", label: "Calendar" },
   { id: "upcoming", label: "Upcoming" },
   { id: "results", label: "Results" },
 ];
@@ -788,19 +788,14 @@ export default function MatchesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4 border-b border-[var(--rule)] pb-4">
+      <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4 pb-2">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="page-title">
-              MATCHES &amp; SCOUTING HUB
-            </h1>
-            <span className="border border-[var(--panel-border)] px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              OPTA · VERIFIED
-            </span>
+            <h1 className="font-display text-[40px] font-extrabold uppercase leading-none">Matches</h1>
           </div>
           <div className="flex flex-wrap items-center gap-3 mt-2">
             <p className="page-subtitle">
-              Official Opta fixtures schedule, interactive calendar overview and personal scouting agenda.
+              Fixtures, your scouting agenda and every match report.
             </p>
             {isClient && userTimeZone && (
               <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)] inline-flex items-center gap-1">
@@ -813,19 +808,18 @@ export default function MatchesPage() {
 
         {/* Tab switch and Scouting Agenda */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex border border-[var(--panel-border)]">
+          <div className="inline-flex flex-wrap gap-2">
             {MAIN_TABS.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] inline-flex items-center transition-colors cursor-pointer ${
+                className={`h-[30px] rounded-[2px] border px-3 font-mono text-[11px] uppercase tracking-[0.06em] inline-flex items-center transition-colors cursor-pointer ${
                   tab === t.id
-                    ? "bg-[var(--paper)] text-[var(--ink)] font-bold"
-                    : "bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+                    ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)]"
+                    : "bg-transparent text-[var(--text-muted)] border-[var(--rule-strong)] hover:text-[var(--text)]"
                 }`}
               >
-                {t.icon}
                 {t.label}
               </button>
             ))}
@@ -879,7 +873,7 @@ export default function MatchesPage() {
       {/* Main Layout: Sidebar with Country & League Filters + Content Area */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Sidebar: Leagues grouped by Country */}
-        <aside className="pn lg:col-span-3 xl:col-span-2 p-3.5 space-y-3">
+        <aside className={`pn lg:col-span-3 xl:col-span-2 p-3.5 space-y-3 ${tab === "calendar" ? "hidden" : ""}`}>
           <div className="flex items-center justify-between pb-2.5 border-b border-[var(--rule)]">
             <div className="flex items-center gap-2">
               <Filter className="w-3.5 h-3.5 text-[var(--text-muted)]" />
@@ -982,9 +976,9 @@ export default function MatchesPage() {
         </aside>
 
         {/* Right Content Area: Calendar / Today / Agenda / Fixtures */}
-        <div className="lg:col-span-9 xl:col-span-10 min-w-0 space-y-4">
-          {/* Unified Search (§3): team, player (club + national team), or report */}
-          <div className="pn p-3 space-y-2.5">
+        <div className={`${tab === "calendar" ? "lg:col-span-12" : "lg:col-span-9 xl:col-span-10"} min-w-0 space-y-4`}>
+          {/* Unified Search (§3): team, player (club + national team), or report. The calendar has its own (23a) */}
+          <div className={`pn p-3 space-y-2.5 ${tab === "calendar" ? "hidden" : ""}`}>
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]" />
               <input
@@ -1159,7 +1153,7 @@ export default function MatchesPage() {
           <div className="pn p-4 space-y-4">
             <div className="space-y-2">
               <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
-                SEARCH · TEAM, PLAYER, REPORT
+                FIND A REPORT
               </div>
               <div className="relative">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-dim)]" />
@@ -1335,47 +1329,45 @@ export default function MatchesPage() {
                 </div>
               </div>
             )}
+
+            {/* Leagues by country (23a): click a country to show only its matches */}
+            <div className="space-y-1 pt-2 border-t border-[var(--rule)]">
+              <div className="flex items-center justify-between font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                <span>Leagues · {activeMatchCount} matches</span>
+                {selectedLeagues.size > 0 && (
+                  <button type="button" onClick={clearAllFilters} className="text-[var(--text)] hover:underline">Reset</button>
+                )}
+              </div>
+              {competitionTree.map((grp) => {
+                const on = grp.leagues.some((l) => selectedLeagues.has(l.name));
+                return (
+                  <button
+                    key={grp.country}
+                    type="button"
+                    onClick={() => toggleCountryFilter(grp.leagues)}
+                    title={grp.leagues.map((l) => l.name).join(" · ")}
+                    className={`w-full flex items-center justify-between gap-2 border-b border-[var(--rule)] py-2 text-left text-[14px] ${on ? "text-[var(--text)] font-semibold" : "text-[var(--text)] hover:text-white"}`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Bandera country={grp.country} size="xs" className="shrink-0" />
+                      <span className="truncate">{grp.country}</span>
+                      {on && <span className="font-mono text-[9px] text-[var(--text-muted)]">✓</span>}
+                    </span>
+                    <span className="font-mono text-[10.5px] text-[var(--text-muted)]">{grp.totalMatches}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Right Panel: Month Header + Highlight Chip + Calendar Grid */}
           <div className="space-y-4">
             <div className="pn px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setCalCurrentDate(
-                      new Date(calCurrentDate.getFullYear(), calCurrentDate.getMonth() - 1, 1)
-                    )
-                  }
-                >
-                  <ChevronLeft className="w-4 h-4 mr-1" /> Prev
-                </Button>
-                <h2 className="text-lg font-bold text-white min-w-[170px] text-center font-mono">
-                  {monthName}
-                </h2>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setCalCurrentDate(
-                      new Date(calCurrentDate.getFullYear(), calCurrentDate.getMonth() + 1, 1)
-                    )
-                  }
-                >
-                  Next <ChevronRight className="w-4 h-4 ml-1" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => {
-                    const today = new Date();
-                    setCalCurrentDate(new Date(today.getFullYear(), today.getMonth(), 1));
-                  }}
-                >
-                  Today
-                </Button>
+                <button type="button" aria-label="Previous month" className="h-9 min-w-9 rounded-[2px] border border-[var(--rule-strong)] px-2.5 font-mono text-[11.5px] uppercase text-[var(--text)] hover:border-[var(--text-muted)]" onClick={() => setCalCurrentDate(new Date(calCurrentDate.getFullYear(), calCurrentDate.getMonth() - 1, 1))}>‹</button>
+                <h2 className="min-w-[180px] text-center text-[22px] font-semibold text-white">{monthName}</h2>
+                <button type="button" aria-label="Next month" className="h-9 min-w-9 rounded-[2px] border border-[var(--rule-strong)] px-2.5 font-mono text-[11.5px] uppercase text-[var(--text)] hover:border-[var(--text-muted)]" onClick={() => setCalCurrentDate(new Date(calCurrentDate.getFullYear(), calCurrentDate.getMonth() + 1, 1))}>›</button>
+                <button type="button" className="h-9 min-w-9 rounded-[2px] border border-[var(--rule-strong)] px-2.5 font-mono text-[11.5px] uppercase text-[var(--text)] hover:border-[var(--text-muted)]" onClick={() => { const t = new Date(); setCalCurrentDate(new Date(t.getFullYear(), t.getMonth(), 1)); }}>Today</button>
               </div>
 
               {calHighlight && (

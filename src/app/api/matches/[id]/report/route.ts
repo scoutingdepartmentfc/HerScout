@@ -196,8 +196,10 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   const scoutId = req.nextUrl.searchParams.get("scoutId") || req.headers.get("x-scout-id") || "";
   const playerId = req.nextUrl.searchParams.get("playerId") || "";
 
-  let q = db.from("match_reports").delete().eq("match_id", params.id);
-  if (scoutId) q = q.eq("scout_id", scoutId);
+  // Without a scout this would delete every scout's reports of the match
+  if (!UUID_RE.test(scoutId)) return NextResponse.json({ error: "Select who you are (scout) first" }, { status: 400 });
+
+  let q = db.from("match_reports").delete().eq("match_id", params.id).eq("scout_id", scoutId);
   if (playerId) q = q.eq("player_id", playerId);
 
   const { error } = await q;

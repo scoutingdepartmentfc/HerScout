@@ -1,3 +1,4 @@
+import { syncSimilarTags } from "@/lib/similarTags";
 import { NextRequest, NextResponse } from "next/server";
 import { ScoutingReport, calculateTransparentOverallRating } from "@/lib/reports";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -289,6 +290,7 @@ export async function POST(req: NextRequest) {
     }
 
     await recordFullReportStars(db, data);
+    await syncSimilarTags(db, data);
     const newReport = rowToReport(data);
 
     return NextResponse.json({

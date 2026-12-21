@@ -639,7 +639,7 @@ export default function PlayerProfilePage() {
       />
     );
     const fullOnlyReports = (data.scoutingReports || []).filter(
-      (r: any) => !r.reportType || r.reportType === "full_scouting"
+      (r: any) => (!r.reportType || r.reportType === "full_scouting") && !r.spondaData?.starsOnly
     );
     const reportBlock = (
       <ScoutReportSummaryBlock

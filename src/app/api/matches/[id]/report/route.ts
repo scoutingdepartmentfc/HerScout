@@ -103,10 +103,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     }
     const rating = snapMatchRating(raw);
     const consistencyNote = short(r.consistencyNote, 500);
-    if (publish && !isOptaConsistent(rating, p.optaRating) && !consistencyNote) {
-      problems.push({ playerId: p.id, error: `${p.name}: rating differs from Opta by more than 1.5 — add a note` });
-      continue;
-    }
     const existing = p.report;
     const status = publish || existing?.status === "published" ? "published" : "draft";
     const watchFor = Array.isArray(r.watchFor)
@@ -193,81 +189,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   return NextResponse.json({ reports: saved || [] });
 }
 
-/**
- * Stars set in a match report update that scout's full-report draft for the player,
- * or create one marked "draft — stars only" (SPEC §6.9).
- */
-async function upsertStarsDraft(
-  db: any,
-  a: {
-    orgId: string | null;
-    scoutId: string;
-    scoutName: string;
-    player: Participant;
-    ratingNow: number | null;
-    ratingPotential: number | null;
-    matchId: string;
-    fixture: string;
-    competition: string | null;
-  }
-) {
-  const { data: drafts } = await db
-    .from("scouting_reports")
-    .select("id, sponda_data")
-    .eq("player_id", a.player.id)
-    .eq("scout_id", a.scoutId)
-    .eq("status", "draft")
-    .order("updated_at", { ascending: false })
-    .limit(1);
-  const draft = drafts?.[0];
-  if (draft) {
-    const sd = { ...(draft.sponda_data || {}) };
-    if (a.ratingNow != null) sd.ratingStars = a.ratingNow;
-    if (a.ratingPotential != null) sd.potentialStars = a.ratingPotential;
-    return db
-      .from("scouting_reports")
-      .update({ sponda_data: sd, rating: (sd.ratingStars ?? a.ratingNow ?? 3.5) * 2, updated_at: new Date().toISOString() })
-      .eq("id", draft.id);
-  }
-  let orgId = a.orgId;
-  if (!orgId) {
-    const { data: firstOrg } = await db.from("organizations").select("id").limit(1).maybeSingle();
-    orgId = firstOrg?.id || "00000000-0000-0000-0000-000000000000";
-  }
-  return db.from("scouting_reports").insert({
-    organization_id: orgId,
-    author_id: a.scoutId,
-    scout_id: a.scoutId,
-    player_id: a.player.id,
-    player_name: a.player.name,
-    primary_position: a.player.positionStart || "Unspecified",
-    match_id: a.matchId,
-    match_fixture: a.fixture,
-    competition: a.competition || "",
-    observation_date: new Date().toISOString().slice(0, 10),
-    report_type: "full_scouting",
-    status: "draft",
-    visibility: "club_private",
-    scout_name: a.scoutName,
-    rating: (a.ratingNow ?? 3.5) * 2,
-    recommendation: "monitor_tier_b",
-    tactical_notes: "",
-    strengths: [],
-    weaknesses: [],
-    sponda_data: {
-      starsOnly: true,
-      scoutName: a.scoutName,
-      ratingStars: a.ratingNow ?? undefined,
-      potentialStars: a.ratingPotential ?? undefined,
-    },
-    version_history: [
-      {
-        version: 1,
-        timestamp: new Date().toISOString(),
-        authorName: a.scoutName,
-        summary: "Draft — stars only (from a match report).",
-        changes: "Created from match report stars.",
-      },
-    ],
-  });
+export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+  const db = supabaseAdmin as any;
+  if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
+
+  const scoutId = req.nextUrl.searchParams.get("scoutId") || req.headers.get("x-scout-id") || "";
+  const playerId = req.nextUrl.searchParams.get("playerId") || "";
+
+  let q = db.from("match_reports").delete().eq("match_id", params.id);
+  if (scoutId) q = q.eq("scout_id", scoutId);
+  if (playerId) q = q.eq("player_id", playerId);
+
+  const { error } = await q;
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true });
 }

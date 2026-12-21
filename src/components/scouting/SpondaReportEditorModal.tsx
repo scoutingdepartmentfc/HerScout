@@ -26,7 +26,6 @@ import {
   SPONDA_WEAKNESS_GROUPS,
   SpondaReportData,
   VideoEntry,
-  computeDataPillarsFromMetricas,
   computeScoutScore,
   normalizePositionCode,
 } from "@/lib/spondaReportOptions";
@@ -148,19 +147,17 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   const [showPlayerSwitcher, setShowPlayerSwitcher] = useState(false);
   const [playerSearch, setPlayerSearch] = useState("");
 
-  // AUTO player data (match reports summary + Opta data pillars)
+  // AUTO player data (match reports summary)
   const [autoSummary, setAutoSummary] = useState<{
     matches: number;
     minutes: number;
     avgRating: number | null;
     recentMatches: any[];
-    dataPillars: Record<PillarName, number | null>;
   }>({
     matches: 0,
     minutes: 0,
     avgRating: null,
     recentMatches: [],
-    dataPillars: { Technique: null, "Game Vision": null, "Decision Making": null, Pace: null, Strength: null },
   });
 
   // Tag Library (custom items from Supabase)
@@ -189,14 +186,8 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
     Pace: "",
     Strength: "",
   });
-  const [consistencyNotes, setConsistencyNotes] = useState<Record<PillarName, string>>({
-    Technique: "",
-    "Game Vision": "",
-    "Decision Making": "",
-    Pace: "",
-    Strength: "",
-  });
   const [focusedPillar, setFocusedPillar] = useState<PillarName>("Technique");
+  const [tagCreateToast, setTagCreateToast] = useState<{ label: string; kind: "tag" | "weakness" } | null>(null);
 
   // Step 3: Level & Club Fit
   const [role, setRole] = useState<string>("");
@@ -216,6 +207,15 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   const [clubPicks, setClubPicks] = useState<string[]>([]);
   const [clubPickInput, setClubPickInput] = useState("");
   const [clubFitReason, setClubFitReason] = useState("");
+
+  // Leagues & Clubs catalog for dropdowns + Tier filter
+  const [catalogLeagues, setCatalogLeagues] = useState<{ name: string; country?: string | null; tier?: string | null; isNational?: boolean }[]>([]);
+  const [catalogClubs, setCatalogClubs] = useState<{ id: string; name: string; leagueName?: string | null; leagueTier?: string | null; tier?: string | null; isNational?: boolean }[]>([]);
+  const [leagueTierFilter, setLeagueTierFilter] = useState<string>("ALL");
+  const [leagueSearch, setLeagueSearch] = useState("");
+  const [leagueDropOpen, setLeagueDropOpen] = useState(false);
+  const [clubTierFilter, setClubTierFilter] = useState<string>("ALL");
+  const [clubDropOpen, setClubDropOpen] = useState(false);
 
   // Step 4: Tags, Weaknesses, Specialities & Similar Players
   const [similarPlayers, setSimilarPlayers] = useState<{ playerId: string; name: string; club?: string; position?: string; reason?: string }[]>([]);
@@ -246,17 +246,51 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   const [scoutOpinion, setScoutOpinion] = useState("");
   const [videos, setVideos] = useState<VideoEntry[]>([]);
   const [videoLinkInput, setVideoLinkInput] = useState("");
+  const [videoMetaMap, setVideoMetaMap] = useState<Record<string, { title?: string; thumbnailUrl?: string | null; embedUrl?: string; isDirectVideo?: boolean }>>({});
+  const [previewVideo, setPreviewVideo] = useState<{ url: string; title: string; embedUrl?: string; isDirectVideo?: boolean } | null>(null);
   const [visibility, setVisibility] = useState<string>("club_private");
 
   const canEditScoutingStatus =
     currentUser.role === "sporting_director" || currentUser.role === "chief_scout";
 
-  // Load Tag Library
+  // Fetch thumbnails/metadata for video links in editor
+  useEffect(() => {
+    if (!isOpen || !videos.length) return;
+    for (const v of videos) {
+      if (!v.url || v.url.startsWith("blob:") || videoMetaMap[v.url]) continue;
+      fetch(`/api/video/meta?url=${encodeURIComponent(v.url)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((m) => {
+          if (m) setVideoMetaMap((prev) => ({ ...prev, [v.url]: m }));
+        })
+        .catch(() => {});
+    }
+  }, [isOpen, videos, videoMetaMap]);
+
+  // Load Tag Library + Clubs/Leagues catalog
   useEffect(() => {
     if (!isOpen) return;
     fetch("/api/tag-library", { headers: { "x-user-org-id": currentUser.orgId } })
       .then((r) => (r.ok ? r.json() : { items: [] }))
       .then((j) => setTagLibrary((j.items || []).filter((it: TagLibraryItem) => it.active !== false)))
+      .catch(() => {});
+
+    const g = globalThis as { __herscoutReportClubsCacheV2?: { leagues: any[]; clubs: any[] } };
+    if (g.__herscoutReportClubsCacheV2?.clubs?.length) {
+      setCatalogLeagues(g.__herscoutReportClubsCacheV2.leagues);
+      setCatalogClubs(g.__herscoutReportClubsCacheV2.clubs);
+      return;
+    }
+    fetch("/api/clubs/catalog")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j) return;
+        const leagues = Array.isArray(j.leagues) ? j.leagues : [];
+        const clubs = Array.isArray(j.clubs) ? j.clubs : [];
+        if (clubs.length) g.__herscoutReportClubsCacheV2 = { leagues, clubs };
+        setCatalogLeagues(leagues);
+        setCatalogClubs(clubs);
+      })
       .catch(() => {});
   }, [isOpen, currentUser.orgId]);
 
@@ -304,17 +338,14 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
       if (Array.isArray(sp.pillars)) {
         const pv: any = { Technique: 5, "Game Vision": 5, "Decision Making": 5, Pace: 5, Strength: 5 };
         const pc: any = { Technique: "", "Game Vision": "", "Decision Making": "", Pace: "", Strength: "" };
-        const cn: any = { Technique: "", "Game Vision": "", "Decision Making": "", Pace: "", Strength: "" };
         for (const entry of sp.pillars) {
           if (entry.pillar) {
             pv[entry.pillar] = entry.value ?? 5;
             pc[entry.pillar] = entry.comment || "";
-            cn[entry.pillar] = entry.consistencyNote || "";
           }
         }
         setPillarValues(pv);
         setPillarComments(pc);
-        setConsistencyNotes(cn);
       }
 
       setPositionalProfiles(
@@ -399,7 +430,6 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
           minutes: mins,
           avgRating: avg,
           recentMatches: logs.slice(0, 4),
-          dataPillars: computeDataPillarsFromMetricas(j.metricas),
         });
       })
       .catch(() => {});
@@ -456,36 +486,22 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
     scoutOpinion,
   ]);
 
-  // Computed Scout Score & Data Score
+  // Computed Scout Score
   const pillarEntries: PillarEntry[] = useMemo(() => {
     return SPONDA_PILLARS.map((pillar) => ({
       pillar,
       value: pillarValues[pillar],
       score: PILLAR_BLOCKS_TO_SCORE[pillarValues[pillar]] ?? 62,
-      dataScore: autoSummary.dataPillars[pillar],
       comment: pillarComments[pillar] || undefined,
-      consistencyNote: consistencyNotes[pillar] || undefined,
     }));
-  }, [pillarValues, autoSummary.dataPillars, pillarComments, consistencyNotes]);
+  }, [pillarValues, pillarComments]);
 
   const scoutScore = useMemo(
     () => computeScoutScore(pillarEntries, bestPosition),
     [pillarEntries, bestPosition]
   );
 
-  const dataScore = useMemo(() => {
-    const weights = PILLAR_WEIGHTS_BY_POSITION[bestPosition] || PILLAR_WEIGHTS_BY_POSITION.MF;
-    let sum = 0;
-    let wSum = 0;
-    for (const p of SPONDA_PILLARS) {
-      const ds = autoSummary.dataPillars[p];
-      if (ds != null) {
-        sum += ds * (weights[p] ?? 20);
-        wSum += weights[p] ?? 20;
-      }
-    }
-    return wSum > 0 ? Math.round(sum / wSum) : null;
-  }, [autoSummary.dataPillars, bestPosition]);
+  const dataScore: number | null = null;
 
   // Validation & progress
   const missingItems = useMemo(() => {
@@ -1248,7 +1264,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                       rows={2}
                       value={pillarComments[pillar]}
                       onChange={(e) => setPillarComments((prev) => ({ ...prev, [pillar]: e.target.value }))}
-                      placeholder="Why this score? (optional)"
+                      placeholder="Why this score? What did you see? (optional)"
                       className="w-full px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-[12px] leading-snug focus:outline-none focus:border-[var(--text)] resize-y"
                     />
                   </div>
@@ -1499,61 +1515,263 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
 
               {/* Fits in these leagues + Club picks + Why these? */}
               <div className="space-y-3 pt-2 border-t border-[var(--rule)]">
-                <div className="space-y-1.5">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    FITS IN THESE LEAGUES
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {FIT_LEAGUE_OPTIONS.map((lg) => {
-                      const active = fitsLeagues.includes(lg);
-                      return (
+                <div className="space-y-1.5 relative">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      FITS IN THESE LEAGUES
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="font-mono text-[9px] uppercase text-[var(--text-dim)] mr-1">TIER:</span>
+                      {["ALL", "L1", "L2", "L3", "L4", "L5"].map((t) => (
                         <button
-                          key={lg}
+                          key={t}
                           type="button"
-                          onClick={() =>
-                            setFitsLeagues((prev) => (prev.includes(lg) ? prev.filter((x) => x !== lg) : [...prev, lg]))
-                          }
-                          className={monoChip(active)}
+                          onClick={() => setLeagueTierFilter(t)}
+                          className={`px-1.5 py-0.5 border font-mono text-[9.5px] uppercase transition-colors ${
+                            leagueTierFilter === t
+                              ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                              : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setLeagueDropOpen((o) => !o)}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-xs text-[var(--text)] hover:border-[var(--text-dim)]"
+                    >
+                      <span className={fitsLeagues.length ? "text-[var(--text)]" : "text-[var(--text-dim)]"}>
+                        {fitsLeagues.length ? `${fitsLeagues.length} league${fitsLeagues.length === 1 ? "" : "s"} selected` : "Select leagues..."}
+                      </span>
+                      <span className="font-mono text-[10px] text-[var(--text-muted)]">{leagueDropOpen ? "▲" : "▼"}</span>
+                    </button>
+
+                    {leagueDropOpen && (
+                      <div className="absolute left-0 right-0 z-40 mt-1 border border-[var(--rule-strong)] bg-[#0E0E0E] shadow-2xl">
+                        <div className="p-1.5 border-b border-[var(--rule)] flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={leagueSearch}
+                            onChange={(e) => setLeagueSearch(e.target.value)}
+                            placeholder="Search league or country..."
+                            className="flex-1 px-2 py-1 bg-[#070707] border border-[var(--panel-border)] text-xs text-[var(--text)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--text)]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setLeagueDropOpen(false)}
+                            className="px-2 py-1 font-mono text-[10px] uppercase text-[var(--text-muted)] hover:text-white"
+                          >
+                            Done
+                          </button>
+                        </div>
+                        <div className="max-h-48 overflow-y-auto divide-y divide-[var(--rule)]">
+                          {(catalogLeagues.length
+                            ? catalogLeagues
+                            : FIT_LEAGUE_OPTIONS.map((name) => ({ name, country: null, tier: "L1" }))
+                          )
+                            .filter((lg) => {
+                              if (leagueTierFilter !== "ALL" && lg.tier !== leagueTierFilter) return false;
+                              if (!leagueSearch.trim()) return true;
+                              const q = leagueSearch.toLowerCase();
+                              return lg.name.toLowerCase().includes(q) || (lg.country || "").toLowerCase().includes(q);
+                            })
+                            .map((lg) => {
+                              const active = fitsLeagues.includes(lg.name);
+                              return (
+                                <button
+                                  key={lg.name}
+                                  type="button"
+                                  onClick={() =>
+                                    setFitsLeagues((prev) =>
+                                      prev.includes(lg.name) ? prev.filter((x) => x !== lg.name) : [...prev, lg.name]
+                                    )
+                                  }
+                                  className={`w-full flex items-center justify-between px-2.5 py-1.5 text-left text-xs transition-colors ${
+                                    active ? "bg-white/10 text-white" : "text-[var(--text)] hover:bg-white/5"
+                                  }`}
+                                >
+                                  <span className="truncate">
+                                    {lg.name}
+                                    {lg.country ? <span className="text-[var(--text-dim)]"> · {lg.country}</span> : null}
+                                  </span>
+                                  <span className="flex items-center gap-2 shrink-0 ml-2">
+                                    {lg.tier && (
+                                      <span className="font-mono text-[9.5px] px-1 border border-[var(--rule-strong)] text-[var(--text-muted)]">
+                                        {lg.tier}
+                                      </span>
+                                    )}
+                                    <span className="font-mono text-[11px] w-3 text-center">{active ? "✓" : ""}</span>
+                                  </span>
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {fitsLeagues.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {fitsLeagues.map((lg) => (
+                        <span
+                          key={lg}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 bg-[var(--hi)] border border-[var(--rule-strong)] text-[11px] text-white"
                         >
                           {lg}
-                        </button>
-                      );
-                    })}
-                  </div>
+                          <button
+                            type="button"
+                            onClick={() => setFitsLeagues((prev) => prev.filter((x) => x !== lg))}
+                            className="text-[var(--text-muted)] hover:text-white"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      CLUB PICKS
+                  <div className="space-y-1.5 relative">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                        CLUB PICKS
+                      </div>
+                      <select
+                        value={clubTierFilter}
+                        onChange={(e) => setClubTierFilter(e.target.value)}
+                        className="px-1.5 py-0.5 bg-[#0C0C0C] border border-[var(--panel-border)] font-mono text-[9.5px] uppercase text-[var(--text)] focus:outline-none"
+                        title="Filter clubs by Tier"
+                      >
+                        <option value="ALL">Tier: All</option>
+                        <optgroup label="Club Tier">
+                          {["T1", "T2", "T3", "T4", "T5", "T6", "T7"].map((t) => (
+                            <option key={t} value={t}>{t}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="League Level">
+                          {["L1", "L2", "L3", "L4", "L5"].map((l) => (
+                            <option key={l} value={l}>{l}</option>
+                          ))}
+                        </optgroup>
+                      </select>
                     </div>
                     <div className="flex gap-1.5">
                       <input
                         type="text"
                         value={clubPickInput}
-                        onChange={(e) => setClubPickInput(e.target.value)}
+                        onFocus={() => setClubDropOpen(true)}
+                        onChange={(e) => {
+                          setClubPickInput(e.target.value);
+                          setClubDropOpen(true);
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && clubPickInput.trim()) {
                             e.preventDefault();
                             setClubPicks((prev) => Array.from(new Set([...prev, clubPickInput.trim()])));
                             setClubPickInput("");
+                            setClubDropOpen(false);
                           }
                         }}
-                        placeholder="Add club name + Enter..."
+                        placeholder="Select or type club..."
                         className="flex-1 px-2.5 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-xs focus:outline-none focus:border-[var(--text)]"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setClubDropOpen((o) => !o)}
+                        className="px-2 py-1.5 border border-[var(--panel-border)] font-mono text-[10px] text-[var(--text-muted)] hover:text-white"
+                        title="Toggle club list"
+                      >
+                        {clubDropOpen ? "▲" : "▼"}
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
                           if (!clubPickInput.trim()) return;
                           setClubPicks((prev) => Array.from(new Set([...prev, clubPickInput.trim()])));
                           setClubPickInput("");
+                          setClubDropOpen(false);
                         }}
                         className="px-2.5 py-1.5 border border-[var(--panel-border)] font-mono text-[10px] uppercase text-[var(--text)] hover:border-white"
                       >
                         + Add
                       </button>
                     </div>
+
+                    {clubDropOpen && (
+                      <div className="absolute left-0 right-0 bottom-full mb-1 z-50 border border-[var(--rule-strong)] bg-[#0E0E0E] shadow-2xl">
+                        <div className="flex items-center justify-between px-2.5 py-1 border-b border-[var(--rule)] bg-[#141414]">
+                          <span className="font-mono text-[9.5px] uppercase text-[var(--text-muted)]">
+                            {catalogClubs.length ? "Select clubs" : "Loading clubs..."}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setClubDropOpen(false)}
+                            className="font-mono text-[9.5px] uppercase text-[var(--text-muted)] hover:text-white"
+                          >
+                            Done
+                          </button>
+                        </div>
+                        <div className="max-h-52 overflow-y-auto divide-y divide-[var(--rule)]">
+                          {(() => {
+                            const list = catalogClubs
+                              .filter((c) => {
+                                if (clubTierFilter !== "ALL") {
+                                  if (clubTierFilter.startsWith("T") && c.tier !== clubTierFilter) return false;
+                                  if (clubTierFilter.startsWith("L") && c.leagueTier !== clubTierFilter) return false;
+                                }
+                                if (!clubPickInput.trim()) return true;
+                                const q = clubPickInput.toLowerCase();
+                                return c.name.toLowerCase().includes(q) || (c.leagueName || "").toLowerCase().includes(q);
+                              })
+                              .slice(0, 60);
+                            if (list.length === 0) {
+                              return (
+                                <div className="px-2.5 py-3 text-center text-xs text-[var(--text-dim)]">
+                                  {catalogClubs.length ? "No clubs match this filter" : "Loading clubs..."}
+                                </div>
+                              );
+                            }
+                            return list.map((c) => {
+                              const active = clubPicks.includes(c.name);
+                              return (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setClubPicks((prev) =>
+                                      prev.includes(c.name) ? prev.filter((x) => x !== c.name) : [...prev, c.name]
+                                    );
+                                  }}
+                                  className={`w-full flex items-center justify-between px-2.5 py-1.5 text-left text-xs transition-colors ${
+                                    active ? "bg-white/10 text-white" : "text-[var(--text)] hover:bg-white/5"
+                                  }`}
+                                >
+                                  <span className="truncate">
+                                    {c.name}
+                                    {c.leagueName ? <span className="text-[var(--text-dim)]"> · {c.leagueName}</span> : null}
+                                  </span>
+                                  <span className="flex items-center gap-1.5 shrink-0 ml-2">
+                                    {(c.tier || c.leagueTier) && (
+                                      <span className="font-mono text-[9.5px] px-1 border border-[var(--rule-strong)] text-[var(--text-muted)]">
+                                        {c.tier || c.leagueTier}
+                                      </span>
+                                    )}
+                                    <span className="font-mono text-[11px] w-3 text-center">{active ? "✓" : ""}</span>
+                                  </span>
+                                </button>
+                              );
+                            });
+                          })()}
+                        </div>
+                      </div>
+                    )}
+
                     {clubPicks.length > 0 && (
                       <div className="flex flex-wrap gap-1 pt-1">
                         {clubPicks.map((cp) => (
@@ -1644,20 +1862,75 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                     !visibleTagCategories.some((c) =>
                       c.tags.some((t) => t.toLowerCase() === tagSearch.trim().toLowerCase())
                     ) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const lbl = tagSearch.trim();
-                          handleAddToLibrary("tag", activeTagCat, lbl);
-                          setTagLevels((prev) => ({ ...prev, [lbl]: 1 }));
-                          setTagSearch("");
-                        }}
-                        className="px-3 py-2 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.08em]"
-                      >
-                        + Create &ldquo;{tagSearch.trim()}&rdquo;
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5 w-full pt-1">
+                        <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                          + Create &ldquo;{tagSearch.trim()}&rdquo; in:
+                        </span>
+                        {visibleTagCategories.map((c) => (
+                          <button
+                            key={c.category}
+                            type="button"
+                            onClick={() => {
+                              const lbl = tagSearch.trim();
+                              handleAddToLibrary("tag", c.category, lbl);
+                              setTagLevels((prev) => ({ ...prev, [lbl]: 1 }));
+                              setTagCreateToast({ label: lbl, kind: "tag" });
+                              setTimeout(() => setTagCreateToast(null), 4000);
+                              setTagSearch("");
+                            }}
+                            className={`px-2 py-1 border font-mono text-[9.5px] uppercase cursor-pointer ${
+                              activeTagCat === c.category
+                                ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                                : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                            }`}
+                          >
+                            {c.category}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const lbl = tagSearch.trim();
+                            handleAddToLibrary("weakness", "Weaknesses", lbl);
+                            setWeaknessLevels((prev) => ({ ...prev, [lbl]: 1 }));
+                            setTagCreateToast({ label: lbl, kind: "weakness" });
+                            setTimeout(() => setTagCreateToast(null), 4000);
+                            setTagSearch("");
+                          }}
+                          className="px-2 py-1 border border-[#D21F12]/50 font-mono text-[9.5px] uppercase text-[#D21F12] hover:bg-[#D21F12]/10 cursor-pointer"
+                        >
+                          Weakness
+                        </button>
+                      </div>
                     )}
                 </div>
+                {tagCreateToast && (
+                  <div className="flex items-center justify-between border border-[var(--rule-strong)] bg-[#0C0C0C] px-3 py-1.5 font-mono text-[10px] uppercase text-[var(--text)]">
+                    <span>✓ &ldquo;{tagCreateToast.label}&rdquo; SAVED TO LIBRARY · AVAILABLE IN ALL REPORTS</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (tagCreateToast.kind === "tag") {
+                          setTagLevels((prev) => {
+                            const n = { ...prev };
+                            delete n[tagCreateToast.label];
+                            return n;
+                          });
+                        } else {
+                          setWeaknessLevels((prev) => {
+                            const n = { ...prev };
+                            delete n[tagCreateToast.label];
+                            return n;
+                          });
+                        }
+                        setTagCreateToast(null);
+                      }}
+                      className="underline text-[var(--text-muted)] hover:text-[var(--text)] ml-3 cursor-pointer"
+                    >
+                      UNDO
+                    </button>
+                  </div>
+                )}
                 {tagSearch.trim().length >= 2 && (() => {
                   const q = tagSearch.trim().toLowerCase();
                   const near = visibleTagCategories
@@ -2340,36 +2613,117 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                   />
                 </label>
 
-                {/* Video List */}
+                {/* Video List with Thumbnail Previews */}
                 {videos.length > 0 && (
                   <div className="divide-y divide-[var(--rule)] border-t border-[var(--rule)]">
-                    {videos.map((v, idx) => (
-                      <div key={idx} className="py-2.5 flex items-center justify-between gap-2">
-                        <span className="truncate text-[12px] text-[var(--text)]">{v.title}</span>
-                        <div className="flex items-center gap-2 shrink-0">
+                    {videos.map((v, idx) => {
+                      const meta = videoMetaMap[v.url];
+                      const isDirect = v.kind === "file" || v.url.startsWith("blob:") || meta?.isDirectVideo;
+                      const displayTitle = meta?.title && v.title === v.url ? meta.title : v.title;
+                      return (
+                        <div key={idx} className="py-2.5 flex items-center justify-between gap-3">
                           <button
                             type="button"
                             onClick={() =>
-                              setVideos((prev) => prev.map((item, i) => ({ ...item, isMain: i === idx })))
+                              setPreviewVideo({
+                                url: v.url,
+                                title: displayTitle,
+                                embedUrl: meta?.embedUrl || v.url,
+                                isDirectVideo: isDirect,
+                              })
                             }
-                            className={`px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] transition-colors ${
-                              v.isMain
-                                ? "border border-[var(--text)] text-[var(--text)] font-bold"
-                                : "text-[var(--text-dim)] hover:text-[var(--text)]"
-                            }`}
+                            className="group flex items-center gap-3 min-w-0 flex-1 text-left"
+                            title="Preview video"
                           >
-                            {v.isMain ? "MAIN" : "SET MAIN"}
+                            <div className="relative w-24 h-14 shrink-0 rounded-[2px] border border-[var(--rule-strong)] bg-[#0A0A0A] overflow-hidden flex items-center justify-center">
+                              {meta?.thumbnailUrl ? (
+                                <img
+                                  src={meta.thumbnailUrl}
+                                  alt={displayTitle}
+                                  className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
+                                />
+                              ) : isDirect ? (
+                                <video
+                                  src={`${v.url}#t=1`}
+                                  muted
+                                  playsInline
+                                  preload="metadata"
+                                  className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity pointer-events-none"
+                                />
+                              ) : (
+                                <span className="font-mono text-[9px] uppercase text-[var(--text-dim)]">VIDEO</span>
+                              )}
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/10 transition-colors">
+                                <span className="w-6 h-6 rounded-full bg-[var(--paper)] text-[var(--ink)] flex items-center justify-center text-[10px] font-bold shadow">
+                                  ▶
+                                </span>
+                              </span>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-[12px] font-medium text-[var(--text)] group-hover:underline">
+                                {displayTitle}
+                              </div>
+                              <div className="truncate font-mono text-[10px] text-[var(--text-dim)]">
+                                {v.kind === "file" ? "Local file" : v.url}
+                              </div>
+                            </div>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setVideos((prev) => prev.filter((_, i) => i !== idx))}
-                            className="text-[var(--text-dim)] hover:text-[#D21F12]"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVideos((prev) => prev.map((item, i) => ({ ...item, isMain: i === idx })))
+                              }
+                              className={`px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] transition-colors ${
+                                v.isMain
+                                  ? "border border-[var(--text)] text-[var(--text)] font-bold"
+                                  : "text-[var(--text-dim)] hover:text-[var(--text)]"
+                              }`}
+                            >
+                              {v.isMain ? "MAIN" : "SET MAIN"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setVideos((prev) => prev.filter((_, i) => i !== idx))}
+                              className="text-[var(--text-dim)] hover:text-[#D21F12]"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Inline Video Preview Player */}
+                {previewVideo && (
+                  <div className="border border-[var(--rule-strong)] bg-[#070707] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                        {previewVideo.title}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewVideo(null)}
+                        className="font-mono text-[10px] uppercase text-[var(--text-muted)] hover:text-white"
+                      >
+                        Close ×
+                      </button>
+                    </div>
+                    <div className="aspect-video w-full bg-black overflow-hidden">
+                      {previewVideo.isDirectVideo ? (
+                        <video src={previewVideo.url} controls autoPlay className="w-full h-full" />
+                      ) : (
+                        <iframe
+                          src={previewVideo.embedUrl || previewVideo.url}
+                          title={previewVideo.title}
+                          className="w-full h-full border-0"
+                          allow="autoplay; encrypted-media; picture-in-picture"
+                          allowFullScreen
+                        />
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

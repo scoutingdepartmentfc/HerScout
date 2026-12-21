@@ -665,7 +665,9 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
                   {sp.role ? `${sp.role}${sp.tierNow ? ` at ${sp.tierNow}` : ""}` : "—"}
                 </span>
                 <span className="font-semibold text-[var(--text)]">
-                  {sp.roleIn2Yrs || sp.role ? `${sp.roleIn2Yrs || sp.role}${sp.tierPotential ? ` at ${sp.tierPotential}` : ""}` : "—"}
+                  {sp.roleIn2Yrs || (sp as any).rolePotential || sp.role
+                    ? `${sp.roleIn2Yrs || (sp as any).rolePotential || sp.role}${sp.tierPotential ? ` at ${sp.tierPotential}` : ""}`
+                    : "—"}
                 </span>
               </div>
               <div className="grid grid-cols-[100px_1fr_1fr] items-center py-2">
@@ -1102,47 +1104,53 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
               <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
                 FITS IN THESE LEAGUES
               </div>
-              {Array.isArray(sp.fitLeagues) && sp.fitLeagues.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {sp.fitLeagues.map((lg) => (
-                    <span
-                      key={lg}
-                      className="border border-[var(--rule-strong)] bg-[#0C0C0C] px-3 py-1.5 text-[13px] font-semibold text-[var(--text)]"
-                    >
-                      {lg}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-[12px] text-[var(--text-dim)]">No specific leagues selected</div>
-              )}
+              {(() => {
+                const leagues = sp.fitLeagues || (sp as any).fitsLeagues || [];
+                return Array.isArray(leagues) && leagues.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {leagues.map((lg: string) => (
+                      <span
+                        key={lg}
+                        className="border border-[var(--rule-strong)] bg-[#0C0C0C] px-3 py-1.5 text-[13px] font-semibold text-[var(--text)]"
+                      >
+                        {lg}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[12px] text-[var(--text-dim)]">No specific leagues selected</div>
+                );
+              })()}
             </div>
 
-            {Array.isArray(sp.fitClubs) && sp.fitClubs.length > 0 && (
-              <div className="space-y-2">
-                <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
-                  SCOUT&apos;S CLUB PICKS · OPTIONAL
+            {(() => {
+              const clubs = sp.fitClubs || (sp as any).clubPicks || [];
+              return Array.isArray(clubs) && clubs.length > 0 ? (
+                <div className="space-y-2">
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                    SCOUT&apos;S CLUB PICKS · OPTIONAL
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {clubs.map((c: any) => (
+                      <div
+                        key={c.id || c.name}
+                        className="border border-[var(--rule-strong)] bg-[#0C0C0C] p-2.5 flex flex-col items-center text-center gap-1.5"
+                      >
+                        <EscudoEquipo teamId={c.id} badgeUrl={c.badgeUrl} name={c.name} size={28} />
+                        <div className="text-[12px] font-bold text-[var(--text)] truncate w-full">{c.name}</div>
+                        {c.league && (
+                          <div className="font-mono text-[9px] uppercase text-[var(--text-dim)] truncate w-full">{c.league}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {sp.fitClubs.map((c) => (
-                    <div
-                      key={c.id || c.name}
-                      className="border border-[var(--rule-strong)] bg-[#0C0C0C] p-2.5 flex flex-col items-center text-center gap-1.5"
-                    >
-                      <EscudoEquipo teamId={c.id} badgeUrl={c.badgeUrl} name={c.name} size={28} />
-                      <div className="text-[12px] font-bold text-[var(--text)] truncate w-full">{c.name}</div>
-                      {c.league && (
-                        <div className="font-mono text-[9px] uppercase text-[var(--text-dim)] truncate w-full">{c.league}</div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+              ) : null;
+            })()}
 
-            {sp.fitWhy && (
+            {(sp.fitWhy || (sp as any).clubFitReason) && (
               <div className="border-l-2 border-[var(--rule-strong)] pl-3 text-[13px] text-[var(--text-muted)] italic">
-                &ldquo;{sp.fitWhy}&rdquo;
+                &ldquo;{sp.fitWhy || (sp as any).clubFitReason}&rdquo;
               </div>
             )}
           </div>

@@ -185,6 +185,7 @@ function PlayersDirectoryContent() {
   const [maxValue, setMaxValue] = useState<string>("");
   const [includeEst, setIncludeEst] = useState(true);
   const [bargainsOnly, setBargainsOnly] = useState(false);
+  const [currentSeasonOnly, setCurrentSeasonOnly] = useState(false);
   const [minMinutes, setMinMinutes] = useState<string>("");
   const [maxMinutes, setMaxMinutes] = useState<string>("");
   const [minGoals, setMinGoals] = useState<string>("");
@@ -481,6 +482,9 @@ const EDITABLE_POSITIONS = [
     if (minRatingFilter !== "all") {
       const minR = Number(minRatingFilter);
       if (!isNaN(minR)) list = list.filter((p) => ((minScope === "world" ? p.notaWorld : p.notaGlobal) || 0) >= minR);
+    }
+    if (currentSeasonOnly) {
+      list = list.filter((p) => (p.minutesPlayed || 0) >= 350);
     }
 
     const fieldMap: Record<string, keyof PlayerRow> = {
@@ -954,6 +958,16 @@ const EDITABLE_POSITIONS = [
           >
             <FilterTick on={bargainsOnly} />
             Bargains only
+          </button>
+          <button
+            type="button"
+            aria-pressed={currentSeasonOnly}
+            onClick={() => setCurrentSeasonOnly(!currentSeasonOnly)}
+            title="Hide players with fewer than 350 minutes in 26/27"
+            className={`inline-flex h-[34px] items-center gap-2 whitespace-nowrap rounded-full border px-3 text-[13px] text-[var(--text)] cursor-pointer ${currentSeasonOnly ? "border-[var(--paper)]" : "border-[var(--rule-strong)] hover:border-[#5A5A57]"}`}
+          >
+            <FilterTick on={currentSeasonOnly} />
+            Current season only
           </button>
           <FilterPill
             label="Min."

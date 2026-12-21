@@ -484,7 +484,7 @@ const EDITABLE_POSITIONS = [
       if (!isNaN(minR)) list = list.filter((p) => ((minScope === "world" ? p.notaWorld : p.notaGlobal) || 0) >= minR);
     }
     if (currentSeasonOnly) {
-      list = list.filter((p) => (p.minutesPlayed || 0) >= 350);
+      list = list.filter((p) => (p.recentMinutes || p.minutesPlayed || 0) >= 350);
     }
 
     const fieldMap: Record<string, keyof PlayerRow> = {

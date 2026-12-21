@@ -42,6 +42,7 @@ export interface PlayerListItem extends ValueFields {
   recentSeason?: string | null;
   recentMatches?: number | null;
   recentMinutes?: number | null;
+  minutesPlayed?: number | null;
   recentGoals?: number | null;
   trend?: "up" | "neutral" | "down" | null;
   last5Ratings?: number[];
@@ -313,9 +314,10 @@ export function PlayerListRow<P extends PlayerListItem>({
       {(scoreMode === "both" ? (["league", "world"] as const) : ([scoreMode] as const)).map((m) => {
         const v = m === "world" ? player.notaWorld : player.notaGlobal;
         const other = m === "world" ? player.notaGlobal : player.notaWorld;
-        const isLastSeason = (player.minutesPlayed ?? 0) < 350;
+        const mins = player.minutesPlayed ?? player.recentMinutes ?? 0;
+        const isLastSeason = mins < 350;
         const tip = isLastSeason
-          ? `Last season's score · ${(player.minutesPlayed ?? 0) === 0 ? "no minutes in 26/27" : `only ${player.minutesPlayed}' in 26/27`}`
+          ? `Last season's score · ${mins === 0 ? "no minutes in 26/27" : `only ${mins}' in 26/27`}`
           : scoreTooltip({
               leagueScore: player.notaGlobal,
               worldScore: player.notaWorld,

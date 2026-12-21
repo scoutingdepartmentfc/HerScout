@@ -27,7 +27,6 @@ import { ScoutingReport } from "@/lib/reports";
 import { PlayerHeaderBlock } from "./profile/PlayerHeaderBlock";
 import {
   ClubTierId,
-  computeDataPillarsFromMetricas,
   computeScoutScore,
   normalizePositionCode,
   PILLAR_BLOCKS_TO_SCORE,
@@ -38,6 +37,7 @@ import {
   SPONDA_PILLARS,
   SPONDA_POSITIONS,
   SPONDA_SCOUTING_STATUS,
+  SPONDA_SPECIALITY_DESCRIPTIONS,
   SPONDA_TEC_TAC_TAGS,
 } from "@/lib/spondaReportOptions";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
@@ -225,29 +225,6 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
   }, [sp.pillars]);
 
   const scoutScore = sp.scoutScore ?? computeScoutScore(pillars, bestPosCode);
-
-  // Data pillars for Consistency
-  const mainSeasonRow = seasonStats.find((r) => r.radar_data?.metricas) || seasonStats[0];
-  const dataPillars = useMemo(
-    () => computeDataPillarsFromMetricas(mainSeasonRow?.radar_data?.metricas),
-    [mainSeasonRow]
-  );
-  const computedDataScore = useMemo(() => {
-    const valid = Object.entries(dataPillars).filter(([, v]) => v != null) as [PillarName, number][];
-    if (!valid.length) return sp.dataScore ?? notaGlobalAvg ?? null;
-    let wSum = 0;
-    let vSum = 0;
-    for (const [k, v] of valid) {
-      const w = weights[k] || 20;
-      wSum += w;
-      vSum += v * w;
-    }
-    return Math.round(vSum / (wSum || 1));
-  }, [dataPillars, weights, sp.dataScore, notaGlobalAvg]);
-
-  const dataDelta = computedDataScore != null ? scoutScore - computedDataScore : null;
-  const consistencyLabel =
-    dataDelta == null ? "No data" : Math.abs(dataDelta) <= 8 ? "High" : Math.abs(dataDelta) <= 16 ? "Medium" : "Divergent";
 
   // Scout decision styling
   const decisionRaw = sp.scoutDecision || (report.recommendation === "sign_tier_a" ? "To Sign" : report.recommendation === "pass" ? "To Decline" : "To Monitor");
@@ -683,9 +660,13 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
                 </span>
               </div>
               <div className="grid grid-cols-[100px_1fr_1fr] items-center py-2">
-                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Role</span>
-                <span className="font-semibold text-[var(--text)]">{sp.role || "—"}</span>
-                <span className="font-semibold text-[var(--text)]">{(sp as any).rolePotential || sp.role || "—"}</span>
+                <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Role in squad</span>
+                <span className="font-semibold text-[var(--text)]">
+                  {sp.role ? `${sp.role}${sp.tierNow ? ` at ${sp.tierNow}` : ""}` : "—"}
+                </span>
+                <span className="font-semibold text-[var(--text)]">
+                  {sp.roleIn2Yrs || sp.role ? `${sp.roleIn2Yrs || sp.role}${sp.tierPotential ? ` at ${sp.tierPotential}` : ""}` : "—"}
+                </span>
               </div>
               <div className="grid grid-cols-[100px_1fr_1fr] items-center py-2">
                 <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Reputation</span>
@@ -832,47 +813,45 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
         </div>
 
         <div className="flex flex-col gap-3.5">
-          {/* Profile & Specialities */}
-          <div className="pn p-4 space-y-2.5">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-white">Profile &amp; Specialities</div>
-            <div className="grid grid-cols-1 sm:grid-cols-[96px_1fr_1fr] gap-3 items-center">
-              {/* Vertical Campograma with Semicircles */}
-              <div
-                className="relative w-[92px] h-[128px] mx-auto rounded-[6px] border border-white/20 overflow-hidden shrink-0"
-                style={{ background: "repeating-linear-gradient(180deg, #14532d 0 14px, #166534 14px 28px)" }}
-              >
+          {/* Profile & Specialities (Mono pitch + large Speciality card per 20a) */}
+          <div className="pn p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="s1-title">Profile &amp; Tags</span>
+              <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                1 = BEST · 2 = SECONDARY
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-[120px_1fr_1.4fr] gap-5 items-center">
+              {/* Vertical Mono Pitch */}
+              <div className="relative w-[104px] h-[142px] mx-auto border border-[var(--rule-strong)] bg-[#0C0C0C] overflow-hidden shrink-0">
                 <svg viewBox="0 0 92 128" className="absolute inset-0 w-full h-full pointer-events-none" fill="none">
-                  <line x1="0" y1="64" x2="92" y2="64" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-                  <circle cx="46" cy="64" r="12" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
-                  <circle cx="46" cy="64" r="1.2" fill="rgba(255,255,255,0.35)" />
-                  {/* Top penalty box + semicircle */}
-                  <rect x="20" y="0" width="52" height="19" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
-                  <rect x="33" y="0" width="26" height="7" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
-                  <path d="M 37.5 19 A 10 10 0 0 0 54.5 19" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
-                  {/* Bottom penalty box + semicircle */}
-                  <rect x="20" y="109" width="52" height="19" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
-                  <rect x="33" y="121" width="26" height="7" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
-                  <path d="M 37.5 109 A 10 10 0 0 1 54.5 109" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
+                  <line x1="0" y1="64" x2="92" y2="64" stroke="rgba(255,255,255,0.2)" strokeWidth="1" />
+                  <circle cx="46" cy="64" r="12" stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
+                  <circle cx="46" cy="64" r="1.2" fill="rgba(255,255,255,0.25)" />
+                  <rect x="20" y="0" width="52" height="19" stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
+                  <rect x="33" y="0" width="26" height="7" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
+                  <rect x="20" y="109" width="52" height="19" stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
+                  <rect x="33" y="121" width="26" height="7" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
                 </svg>
 
                 {secondaryPositions.slice(0, 2).map((s, idx) => {
                   const sc = getVerticalCoords(s);
-                return (
+                  return (
                     <div
                       key={`${s}-${idx}`}
                       style={{ left: `${sc.x}%`, top: `${sc.y}%` }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#55B862] border border-white text-[8px] font-black text-[#0A0A14] flex items-center justify-center"
+                      className="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#0C0C0C] border border-[var(--paper)] text-[9px] font-bold text-[var(--text)] flex items-center justify-center"
                     >
-                      {idx + 2}
+                      2
                     </div>
                   );
                 })}
                 {(() => {
                   const pc = getVerticalCoords(bestPosCode);
-                return (
+                  return (
                     <div
                       style={{ left: `${pc.x}%`, top: `${pc.y}%` }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#7166F2] border-2 border-white text-[9px] font-black text-white flex items-center justify-center shadow"
+                      className="absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[var(--paper)] text-[var(--ink)] text-[10px] font-black flex items-center justify-center shadow"
                     >
                       1
                     </div>
@@ -880,47 +859,46 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
                 })()}
               </div>
 
-              {/* Role & Pos details */}
-              <div className="space-y-1.5 text-[10.5px]">
-                <div className="flex justify-between gap-2">
-                  <span className="text-[#8796b3] uppercase text-[9px]">Best Pos.</span>
-                  <span className="font-bold text-white text-right truncate">{bestPosCode} · {bestPosLabel}</span>
+              {/* Position / Profile / Type (20-22px) */}
+              <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">BEST POSITION</div>
+                  <div className="text-[19px] font-bold text-[var(--text)] leading-tight mt-0.5">{bestPosCode}</div>
+                  <div className="text-[12px] text-[var(--text-muted)]">{bestPosLabel}</div>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[#8796b3] uppercase text-[9px]">Secondary</span>
-                  <span className="font-semibold text-[#c8d3e6] text-right truncate">
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">SECONDARY</div>
+                  <div className="text-[19px] font-bold text-[var(--text)] leading-tight mt-0.5">
                     {secondaryPositions.length ? secondaryPositions.map((s) => normalizePositionCode(s)).join(", ") : "—"}
-                  </span>
+                  </div>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[#8796b3] uppercase text-[9px]">Pos. Profile</span>
-                  <span className="rounded-[2px] bg-transparent border border-[var(--rule-strong)] px-1.5 py-[1px] font-mono text-[10.5px] text-[var(--text)]">
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">POSITIONAL PROFILE</div>
+                  <div className="text-[17px] font-semibold text-[var(--text)] leading-tight mt-0.5">
                     {sp.positionalProfiles?.[0] || sp.positionalProfile || "—"}
-                  </span>
+                  </div>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[#8796b3] uppercase text-[9px]">Type</span>
-                  <span className="rounded-[2px] bg-transparent border border-[var(--rule-strong)] px-1.5 py-[1px] font-mono text-[10.5px] text-[var(--text)]">
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">TYPE OF PLAYER</div>
+                  <div className="text-[17px] font-semibold text-[var(--text)] leading-tight mt-0.5">
                     {sp.typeOfPlayer || "—"}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[#8796b3] uppercase text-[9px]">Role</span>
-                  <span className="rounded-[2px] bg-transparent border border-[var(--rule-strong)] px-1.5 py-[1px] font-mono text-[10.5px] text-[var(--text)]">
-                    {sp.role || "—"}
-                  </span>
+                  </div>
                 </div>
               </div>
 
-              {/* Specialities */}
-              <div className="space-y-1.5">
+              {/* Large Speciality Card(s) */}
+              <div className="space-y-2">
+                <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">SPECIALITY</div>
                 {(sp.specialities && sp.specialities.length > 0 ? sp.specialities.slice(0, 3) : ["No specialities"]).map((spec, idx) => (
-                  <div key={spec} className="flex items-center gap-2.5 rounded-[2px] border border-[var(--rule-strong)] bg-transparent px-2.5 py-2">
-                    <div className="w-9 h-9 rounded-full bg-[var(--hi)] border border-[var(--rule-strong)] flex items-center justify-center text-white shrink-0">
-                      {idx === 0 ? <Target className="w-4 h-4" /> : idx === 1 ? <Zap className="w-4 h-4" /> : <Shield className="w-4 h-4" />}
+                  <div key={spec} className="flex items-center gap-4 border border-[var(--rule-strong)] bg-[#0C0C0C] px-4 py-3.5">
+                    <div className="w-14 h-14 rounded-full border border-[var(--rule-strong)] flex items-center justify-center text-[var(--text)] shrink-0">
+                      {idx === 0 ? <Target className="w-7 h-7 stroke-[1.5]" /> : idx === 1 ? <Zap className="w-7 h-7 stroke-[1.5]" /> : <Shield className="w-7 h-7 stroke-[1.5]" />}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[11px] font-bold uppercase text-white truncate">{spec}</div>
+                      <div className="font-display text-[20px] font-extrabold uppercase text-[var(--text)] leading-tight truncate">{spec}</div>
+                      <div className="text-[12.5px] text-[var(--text-muted)] leading-snug mt-0.5">
+                        {SPONDA_SPECIALITY_DESCRIPTIONS[spec] || "Key tactical speciality noted by the scout."}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -928,72 +906,87 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
             </div>
           </div>
 
-          {/* TEC-TAC Profile */}
-          <div className="pn p-4 flex-1 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-white">Tec-Tac Profile</span>
-              <span className="text-[9.5px] text-[#8796b3]">signature traits on top · bars = weight</span>
-            </div>
-
-            {/* Signature traits (level 3 = paper chips) */}
+          {/* TEC-TAC Profile (Mono 4-column tags + Signature traits) */}
+          <div className="pn p-5 flex-1 flex flex-col justify-between gap-4">
             {signatureTags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                {signatureTags.map((item) => (
-                  <span
-                    key={item.tag}
-                    className="rounded-[2px] bg-[var(--paper)] text-[var(--ink)] px-3 py-1.5 font-mono text-[11.5px] font-bold uppercase tracking-[0.04em]"
-                  >
-                    ★ {item.tag}
-                  </span>
-                ))}
+              <div className="space-y-2">
+                <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                  SIGNATURE TRAITS
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {signatureTags.map((item) => (
+                    <span
+                      key={item.tag}
+                      className="rounded-[2px] bg-[var(--paper)] text-[var(--ink)] px-3.5 py-1.5 font-mono text-[12px] font-bold uppercase tracking-[0.04em]"
+                    >
+                      ★ {item.tag}
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
 
-            {/* 4 columns by category */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+            {/* 4 columns by category (17px, Mono) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-1">
               {SPONDA_TEC_TAC_TAGS.filter((g) => !g.gkOnly).map((group) => {
-                const items = group.tags.filter((t) => selectedTags.includes(t)).slice(0, 5);
-              return (
-                  <div key={group.category} className="space-y-1.5">
-                    <div className="text-[9px] font-bold uppercase tracking-wider text-[#8796b3] border-b border-[#1c2a45] pb-1 truncate">
+                const items = group.tags.filter((t) => selectedTags.includes(t));
+                return (
+                  <div key={group.category} className="space-y-2">
+                    <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)] border-b border-[var(--rule)] pb-1.5 truncate">
                       {group.category}
                     </div>
                     {items.length > 0 ? (
                       items.map((tag) => {
                         const lvl = tagLevels[tag] || 2;
-                        const lvlColor = lvl >= 3 ? "var(--s-90)" : lvl === 2 ? "var(--s-80)" : "var(--s-72)";
-                      return (
-                          <div key={tag} className="flex items-center justify-between gap-1 text-[11px]">
-                            <span className="text-[var(--text)] truncate" title={tag}>{tag}</span>
-                            <LevelBars level={lvl} activeColor={lvlColor} />
+                        return (
+                          <div key={tag} className="flex items-center justify-between gap-2 text-[15px]">
+                            <span
+                              className={`truncate ${
+                                lvl >= 3
+                                  ? "font-bold text-[var(--text)]"
+                                  : lvl === 2
+                                  ? "text-[var(--text)]"
+                                  : "text-[var(--text-muted)]"
+                              }`}
+                              title={tag}
+                            >
+                              {lvl >= 3 ? `★ ${tag}` : tag}
+                            </span>
+                            {lvl >= 3 ? (
+                              <span className="border border-[var(--rule-strong)] px-1.5 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.08em] text-[var(--text)] shrink-0">
+                                SIGNATURE
+                              </span>
+                            ) : (
+                              <LevelBars level={lvl} activeColor="var(--paper)" />
+                            )}
                           </div>
                         );
                       })
                     ) : (
-                      <div className="text-[9.5px] text-[#5a6884]">—</div>
+                      <div className="text-[12px] text-[var(--text-dim)]">—</div>
                     )}
                   </div>
                 );
               })}
             </div>
 
-            {/* Weaknesses bottom bar (Mono: monochrome chip + #D21F12 level bars) */}
-            <div className="rounded-[4px] border border-[var(--rule-strong)] bg-[var(--panel)] px-2.5 py-1.5 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--text-muted)]">
-                <span className="con-s">−</span> Weaknesses
+            {/* Weaknesses bottom bar */}
+            <div className="border border-[var(--rule-strong)] bg-[#0C0C0C] px-3.5 py-2 flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                WEAKNESSES
               </span>
               {weaknessList.length > 0 ? (
                 weaknessList.map((w) => (
                   <span
                     key={w}
-                    className="inline-flex items-center gap-1.5 rounded-[2px] bg-transparent border border-[var(--rule-strong)] px-2 py-0.5 text-[11px] text-[var(--text)]"
+                    className="inline-flex items-center gap-1.5 border border-[var(--rule-strong)] px-2.5 py-0.5 text-[12px] text-[var(--text)]"
                   >
-                    <span className="con-s">−</span> {w}
+                    <span className="text-[#D21F12] font-bold">−</span> {w}
                     <LevelBars level={weaknessLevels[w] || 2} activeColor="#D21F12" />
                   </span>
                 ))
               ) : (
-                <span className="text-[11px] text-[var(--text-muted)]">None noted</span>
+                <span className="text-[12px] text-[var(--text-dim)]">None noted</span>
               )}
             </div>
           </div>
@@ -1050,42 +1043,108 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
           <div className="h-px flex-1 bg-[var(--rule)]" />
         </div>
 
-        <div className="pn p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-white">Suitable For · Club Tier</span>
-            <span className="rounded-[2px] bg-transparent border border-[var(--rule-strong)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]">
-              Now &amp; In 2 Years
-            </span>
-          </div>
-          <div className="space-y-1">
-            {SPONDA_CLUB_TIERS.map((tier) => {
-              const isNow = sp.tierNow === tier.id;
-              const isPot = sp.tierPotential === tier.id;
-              const isAlso = sp.tierAlso?.includes(tier.id as ClubTierId);
-              const active = isNow || isPot || isAlso;
-            return (
-                <div key={tier.id} className="grid grid-cols-[135px_1fr] items-center gap-2 text-[10.5px]">
-                  <div className={`truncate ${active ? "font-bold text-white" : "text-[var(--text-muted)]"}`}>
-                    <span className="font-mono text-[var(--text-muted)] mr-1">{tier.id}</span>
-                    {tier.name.toUpperCase()}
-                  </div>
+        <div className="pn p-5 grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-6">
+          {/* Left: Tier ladder T1-T7 with NOW and IN 2 YRS columns (20a) */}
+          <div className="space-y-2">
+            <div className="grid grid-cols-[44px_130px_1fr_48px_56px] items-center gap-2 pb-1.5 border-b border-[var(--rule)] font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+              <span>TIER</span>
+              <span>LEVEL</span>
+              <span>EXAMPLES</span>
+              <span className="text-center">NOW</span>
+              <span className="text-center">IN 2 YRS</span>
+            </div>
+            <div className="divide-y divide-[var(--rule)]">
+              {SPONDA_CLUB_TIERS.map((tier) => {
+                const isNow = sp.tierNow === tier.id;
+                const isPot = sp.tierPotential === tier.id;
+                const isAlso = sp.tierAlso?.includes(tier.id as ClubTierId);
+                return (
                   <div
-                    className={`rounded-[2px] px-2.5 py-[4px] truncate border text-[11px] ${
-                      isNow
-                        ? "bg-[var(--paper)] border-[var(--paper)] text-[var(--ink)] font-semibold"
-                        : isPot
-                          ? "bg-transparent border-dashed border-[var(--text)] text-[var(--text)] font-semibold"
-                          : isAlso
-                            ? "bg-[#232321] border-[#2E2E2C] text-[var(--text)]"
-                            : "bg-transparent border-[var(--rule)] text-[var(--text-dim)]"
+                    key={tier.id}
+                    className={`grid grid-cols-[44px_130px_1fr_48px_56px] items-center gap-2 py-2 ${
+                      isNow || isPot ? "bg-white/[0.03]" : ""
                     }`}
                   >
-                    {isNow && isPot ? "★ NOW + IN 2 YRS · " : isNow ? "NOW · " : isPot ? "IN 2 YRS · " : ""}
-                    {tier.examples}
+                    <span className={`font-mono text-[12px] font-bold ${isNow || isPot ? "text-[var(--text)]" : "text-[var(--text-dim)]"}`}>
+                      {tier.id}
+                    </span>
+                    <span className={`text-[13px] truncate ${isNow || isPot ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
+                      {tier.name}
+                    </span>
+                    <span className="text-[11.5px] text-[var(--text-dim)] truncate">{tier.examples}</span>
+                    <div className="flex justify-center">
+                      <span
+                        className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
+                          isNow
+                            ? "bg-[var(--paper)] border-[var(--paper)]"
+                            : isAlso
+                            ? "bg-[var(--text-dim)] border-[var(--text-dim)]"
+                            : "border-[var(--panel-border)]"
+                        }`}
+                      />
+                    </div>
+                    <div className="flex justify-center">
+                      <span
+                        className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
+                          isPot ? "bg-[var(--paper)] border-[var(--paper)]" : "border-[var(--panel-border)]"
+                        }`}
+                      />
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right: Fits in these leagues + Club picks + Why */}
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                FITS IN THESE LEAGUES
+              </div>
+              {Array.isArray(sp.fitLeagues) && sp.fitLeagues.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {sp.fitLeagues.map((lg) => (
+                    <span
+                      key={lg}
+                      className="border border-[var(--rule-strong)] bg-[#0C0C0C] px-3 py-1.5 text-[13px] font-semibold text-[var(--text)]"
+                    >
+                      {lg}
+                    </span>
+                  ))}
                 </div>
-              );
-            })}
+              ) : (
+                <div className="text-[12px] text-[var(--text-dim)]">No specific leagues selected</div>
+              )}
+            </div>
+
+            {Array.isArray(sp.fitClubs) && sp.fitClubs.length > 0 && (
+              <div className="space-y-2">
+                <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                  SCOUT&apos;S CLUB PICKS · OPTIONAL
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {sp.fitClubs.map((c) => (
+                    <div
+                      key={c.id || c.name}
+                      className="border border-[var(--rule-strong)] bg-[#0C0C0C] p-2.5 flex flex-col items-center text-center gap-1.5"
+                    >
+                      <EscudoEquipo teamId={c.id} badgeUrl={c.badgeUrl} name={c.name} size={28} />
+                      <div className="text-[12px] font-bold text-[var(--text)] truncate w-full">{c.name}</div>
+                      {c.league && (
+                        <div className="font-mono text-[9px] uppercase text-[var(--text-dim)] truncate w-full">{c.league}</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {sp.fitWhy && (
+              <div className="border-l-2 border-[var(--rule-strong)] pl-3 text-[13px] text-[var(--text-muted)] italic">
+                &ldquo;{sp.fitWhy}&rdquo;
+              </div>
+            )}
           </div>
         </div>
 

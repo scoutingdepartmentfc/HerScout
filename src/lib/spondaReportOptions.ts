@@ -309,6 +309,37 @@ export const SPONDA_SPECIALITIES: { group: string; items: string[] }[] = [
   },
 ];
 
+export const SPONDA_SPECIALITY_DESCRIPTIONS: Record<string, string> = {
+  Bomber: "Relentless penalty-box striker who attacks every loose ball and scores from half-chances.",
+  "Final Pass": "Unlocks compact blocks with disguised through-balls and weighted passes in the final third.",
+  Crosser: "Delivers early, whipped, and cut-back crosses with accuracy from wide zones.",
+  Shooter: "Generates clean shots from distance and half-spaces with both power and placement.",
+  "Set Piece": "Dead-ball specialist who creates direct danger from corners and free-kicks.",
+  Metronome: "Dictates tempo under pressure, always available and rarely misplaces a progressive pass.",
+  Dribbler: "Beats markers 1v1 from standing starts or at pace to break defensive structure.",
+  "Game Changer": "Decisive in tight moments; creates or finishes match-winning actions out of nothing.",
+  "Arrival Finisher": "Times late runs from midfield into the box to finish cut-backs and second balls.",
+  "Cross Finisher": "Attacks aerial deliveries with timing, separation, and clean heading technique.",
+  "Aerial Balls": "Commands the six-yard box and claims high crosses through traffic decisively.",
+  Acrobatic: "Explosive reflex shot-stopper capable of reaching top-corner strikes.",
+  "Field Player": "Sweeper-keeper comfortable receiving back-passes and initiating build-up under press.",
+  "Penalty Stopper": "Reads takers' cues well and covers low corners decisively from the spot.",
+  "1v1 Wall": "Closes angles rapidly and holds nerve in breakaway duels.",
+  "The Wall": "Dominant 1v1 stopper who rarely gets beaten in channels or box duels.",
+  Tackling: "Clean, well-timed ground interventions without committing unnecessary fouls.",
+  "Defensive Playmaker": "Steps out from the back line to break the first press with vertical passing.",
+  "Old School Defense": "No-nonsense, physical defender who prioritizes clearances, duels, and box protection.",
+  Positional: "Reads space and keeps the team's shape; always in the right place to receive or cover.",
+  Regista: "Deep-lying organizer who orchestrates build-up and switches play from behind the ball.",
+  "The 10": "Operates between lines, linking midfield to attack with vision and final-third creativity.",
+  Multipositional: "Adapts seamlessly across multiple tactical roles without drop in execution.",
+  Flash: "Explosive acceleration over the first 10–15 metres that separates her from defenders.",
+  Engine: "Covers huge ground box-to-box for 90 minutes with relentless high-speed repeats.",
+  "90' Guarantee": "Sustains intensity, focus, and physical output from minute 1 to stoppage time.",
+  "Aerial Leader": "Wins defensive and offensive headers consistently, dominating set-piece duels.",
+  Electric: "Sharp, agile, and high-tempo in tight spaces with rapid change of direction.",
+};
+
 export const SPONDA_CLUB_TIERS: { id: ClubTierId; name: string; examples: string }[] = [
   { id: "T1", name: "Elite", examples: "Barça, Lyon, Chelsea, Arsenal" },
   { id: "T2", name: "European top", examples: "Wolfsburg, Bayern, PSG, Man City" },

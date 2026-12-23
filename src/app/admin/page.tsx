@@ -12,6 +12,7 @@ import { TagLibraryManager } from "@/components/admin/TagLibraryManager";
 import { SoccerdonnaLeagues } from "@/components/admin/SoccerdonnaLeagues";
 import { WyscoutManualImport } from "@/components/admin/WyscoutManualImport";
 import { BargainSettingsCard } from "@/components/admin/BargainSettingsCard";
+import { DataChecksCard } from "@/components/admin/DataChecksCard";
 import { RatingWeightsManager } from "@/components/admin/RatingWeightsManager";
 import { UsersManager } from "@/components/admin/UsersManager";
 
@@ -68,6 +69,9 @@ export default function AdminPage() {
       <div id="rating-weights">
         <RatingWeightsManager canEditOfficial />
       </div>
+
+      {/* Data checks behind the scores (SPEC_SCORING_V2 §3.2, mockup 28b) */}
+      <DataChecksCard />
 
       {/* Thresholds of the BARGAIN tag (SPEC_AGENCIES_VALUE §2.4) */}
       <BargainSettingsCard />

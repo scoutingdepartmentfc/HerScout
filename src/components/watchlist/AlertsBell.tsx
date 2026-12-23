@@ -4,7 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Bell } from "lucide-react";
 import { useScopedFetch } from "@/lib/useScopedFetch";
+import { useThemeContext } from "@/context/ThemeContext";
 import { relTime } from "./bits";
+
+const CHECKS_SEEN = "sponda.dataChecks.seen";
 
 interface BellData {
   unread: number;
@@ -31,7 +34,23 @@ export function AlertsBell({ pillClass }: { pillClass: string }) {
     return () => clearInterval(t);
   }, [load, orgId, scoutId]);
 
-  const unread = data?.unread || 0;
+  // Admins: data checks that started failing in the last update (SPEC_SCORING_V2 §3.2)
+  const { isPlatformAdmin } = useThemeContext();
+  const [checks, setChecks] = useState<{ newFailures: number; at: string | null; seen: boolean } | null>(null);
+  useEffect(() => {
+    if (!isPlatformAdmin) return setChecks(null);
+    fetch("/api/admin/data-checks?summary=1", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => setChecks(j?.newFailures ? { ...j, seen: localStorage.getItem(CHECKS_SEEN) === j.at } : null))
+      .catch(() => {});
+  }, [isPlatformAdmin]);
+  const seeChecks = () => {
+    if (checks?.at) localStorage.setItem(CHECKS_SEEN, checks.at);
+    setChecks((c) => c && { ...c, seen: true });
+    setOpen(false);
+  };
+
+  const unread = (data?.unread || 0) + (checks && !checks.seen ? 1 : 0);
 
   return (
     <div className="relative">
@@ -71,6 +90,15 @@ export function AlertsBell({ pillClass }: { pillClass: string }) {
               )}
             </div>
             <div className="max-h-[60vh] overflow-y-auto">
+              {checks && (
+                <Link href="/admin/data-checks" onClick={seeChecks} className={`block border-b border-[var(--rule)] px-3 py-2 hover:bg-[var(--hi)] ${checks.seen ? "opacity-60" : ""}`}>
+                  <div className="flex items-center gap-2 text-[12.5px] text-[var(--text)]">
+                    {!checks.seen && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--alert)]" />}
+                    Data checks: {checks.newFailures} new {checks.newFailures === 1 ? "failure" : "failures"}
+                  </div>
+                  <div className="text-[11.5px] text-[var(--text-muted)]">Those metrics are out of the scores · {relTime(checks.at!)}</div>
+                </Link>
+              )}
               {!!data?.agenda?.length && (
                 <div className="border-b border-[var(--rule)] px-3 py-2">
                   <div className="pb-1 font-mono text-[10.5px] uppercase tracking-[0.05em] text-[var(--text-dim)]">Your agenda · assigned matches</div>
@@ -131,7 +159,7 @@ export function AlertsBell({ pillClass }: { pillClass: string }) {
                   </div>
                 </Link>
               ))}
-              {!data?.alerts.length && !data?.nextMatches.length && !data?.notifications?.length && !data?.agenda?.length && (
+              {!data?.alerts.length && !data?.nextMatches.length && !data?.notifications?.length && !data?.agenda?.length && !checks && (
                 <p className="p-4 text-center text-[11.5px] text-[var(--text-muted)]">No notifications yet.</p>
               )}
             </div>

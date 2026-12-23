@@ -24,8 +24,13 @@ export interface CheckResult {
   current: boolean;
 }
 
-/** Mean of a league's goalkeepers, per 90 (spec §3.2). */
-export const GP_RANGE: [number, number] = [-0.1, 0.1];
+/**
+ * Mean of a league's goalkeepers, per 90. The spec said ±0.10, but one xGOT model for every league leaves real gaps of
+ * ±0.10–0.22 (NWSL keepers save more than the average, both seasons), and with 10–20 keepers chance alone gives as much.
+ * A broken source is much further away: −0.55 Liga F and −0.71 Première Ligue with the old field.
+ * The gap moves no score: League compares inside the league and World centres each league first (deviation.ts).
+ */
+export const GP_RANGE: [number, number] = [-0.25, 0.25];
 
 /**
  * Plausible range of a league's median, per provider. Set from the real medians of the 78 league-seasons stored on

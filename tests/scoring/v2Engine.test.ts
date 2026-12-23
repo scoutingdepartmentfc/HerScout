@@ -98,7 +98,7 @@ const gk = (vals: (number | null)[], key = "rt_goals_prevented_p90"): LeagueValu
   comp: "l", season: "s", provider: "opta", scope: "GK", current: true, values: new Map([[key, vals]]),
 });
 
-test("§3.2 goals prevented: excluded outside −0.10…+0.10, back when it passes", () => {
+test("§3.2 goals prevented: excluded outside the margin, back when it passes", () => {
   const bad = runLeagueChecks([gk([-0.7, -0.8, -0.6, -0.9])]);
   assert.equal(bad.results[0].pass, false);
   assert.equal(bad.excluded.get("l|s|GK")!.get("rt_goals_prevented_p90"), "check");

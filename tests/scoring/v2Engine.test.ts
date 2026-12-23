@@ -1,3 +1,4 @@
+import { FILES } from "../../src/lib/scoringV2/store.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { computeV2, type EngineComp, type EngineInput } from "../../src/lib/scoringV2/engine.ts";
@@ -128,4 +129,10 @@ test("the index keeps every score as computed", () => {
     const s = unpackScore(JSON.parse(JSON.stringify(f)).rows[r.id])!;
     assert.deepEqual([s.league, s.world, s.rank, s.few, s.low, s.incomplete], [r.league, r.world, r.rank, r.few, r.low, r.incomplete]);
   }
+});
+
+test("file names only use characters Supabase Storage accepts", () => {
+  const names = [FILES.pool("r", "2026|Mediapuntas"), FILES.league("r", "wyscout-esp", "2025/2026 é"), FILES.league("r", "a", "b")];
+  for (const n of names) assert.match(n, /^[\w./-]+$/);
+  assert.notEqual(FILES.league("r", "a", "b"), FILES.league("r", "a", "c"));
 });

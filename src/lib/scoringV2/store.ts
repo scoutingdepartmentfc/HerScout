@@ -2,6 +2,9 @@
 import type { RowOut } from "./engine.ts";
 
 const DIR = "scoring-v2";
+/** Supabase Storage refuses names with ~, | or accents ("Invalid key"). */
+const safe = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]/g, "_");
+
 export const FILES = {
   /** { on, displayMin } — Administration › Data checks */
   settings: `${DIR}/settings.json`,
@@ -12,9 +15,9 @@ export const FILES = {
   index: (run: string) => `${DIR}/runs/${run}/index.json.gz`,
   world: (run: string) => `${DIR}/runs/${run}/world.json.gz`,
   /** World players of a position group: key = `${season start year}|${group}` */
-  pool: (run: string, key: string) => `${DIR}/runs/${run}/pools/${key.replace("|", "~")}.json.gz`,
+  pool: (run: string, key: string) => `${DIR}/runs/${run}/pools/${safe(key)}.json.gz`,
   checks: (run: string) => `${DIR}/runs/${run}/checks.json.gz`,
-  league: (run: string, comp: string, season: string) => `${DIR}/runs/${run}/leagues/${comp}~${season}.json.gz`,
+  league: (run: string, comp: string, season: string) => `${DIR}/runs/${run}/leagues/${safe(`${comp}__${season}`)}.json.gz`,
 };
 
 export interface RunMeta {

@@ -11,7 +11,7 @@ import { RATING_KEYS, providerOf } from "../ratingCatalogue.ts";
 import { weightedAverage, type ExcludedReason } from "./missing.ts";
 import { adjust, hasValue, inputsOf, isProduction, leagueMean, type Inputs, type MetricInput, type V2Row } from "./inputs.ts";
 import { applyCoef, spreadOf, toCommonScale, type Spread } from "./deviation.ts";
-import { EARLY_MATCHES, onScale, referenceMinimum, scaleOf, type Scale } from "./scale.ts";
+import { EARLY_MATCHES, finalScore, onScale, referenceMinimum, scaleOf, type Scale } from "./scale.ts";
 import { exclusionKey, runLeagueChecks, type CheckResult, type LeagueValues, type Scope } from "./checks.ts";
 import { seasonBucket } from "./headerRow.ts";
 
@@ -122,6 +122,8 @@ export interface GroupOut {
   strip: number[];
   /** Metric scores (order of RATING_KEYS) of the players that set the scale: other weights can be tried on them */
   setters: (number | null)[][];
+  /** The same of her own league when the scale comes from elsewhere (they only decide who is the best) */
+  own?: (number | null)[][];
 }
 
 export interface WorldGroupOut {
@@ -310,6 +312,7 @@ export function computeV2(input: EngineInput): EngineOut {
       dists[k] = asc(own.filter((x) => hasValue(x.inputs[k])).map((x) => adjust(x.row, k, x.inputs[k] as { value: number }, d.mean)));
     }
     const base = { metrics, cfg };
+    const vectorIn = (x: Prepared) => { const { one } = leagueScores(x, base); return RATING_KEYS.map((k) => one(k)); };
     const cOf = (list: Prepared[]) => {
       const all = list.map((x) => ({ x, s: leagueScores(x, base) })).filter((y) => y.s.c != null);
       // Someone scored on half the metrics must not set the scale, unless the whole league is like that
@@ -320,8 +323,8 @@ export function computeV2(input: EngineInput): EngineOut {
     const mine = src.source === "own" ? setters : cOf(own);
     g = {
       key, comp: p.row.competition_id, season: p.row.season_id, position: cfg.id, grupo: cfg.grupo, n: setters.length, refMin: refMin.get(league)!,
-      scale: scaleOf(setters.map((y) => y.s.c!)), metrics, source: src.source, sourceLabel: src.label, widened: src.widened,
-      setters: src.ref.map((x) => { const { one } = leagueScores(x, base); return RATING_KEYS.map((k) => one(k)); }),
+      scale: scaleOf(setters.map((y) => y.s.c!), mine.map((y) => y.s.c!)), metrics, source: src.source, sourceLabel: src.label, widened: src.widened,
+      setters: src.ref.map(vectorIn), own: src.source === "own" ? [] : own.map(vectorIn),
       strip: asc(mine.map((y) => y.s.c!)), cs: asc(mine.map((y) => y.s.c!)), ids: new Set(mine.map((y) => y.x.row.player_id)), dists, cfg,
     };
     groups.set(key, g);
@@ -420,8 +423,8 @@ export function computeV2(input: EngineInput): EngineOut {
     const few = p.minutes < displayMin;
     const inside = g.ids.has(p.row.player_id);
     const insideW = w.ids.has(p.row.player_id);
-    const league = few || L.c == null || !g.scale ? null : onScale(L.c, g.scale);
-    const world = few || W.c == null || !w.scale ? null : onScale(W.c, w.scale);
+    const league = few || L.c == null || !g.scale ? null : finalScore(L.c, g.scale);
+    const world = few || W.c == null || !w.scale ? null : finalScore(W.c, w.scale);
     const metricOut = (key: string, weight: number, invert?: boolean): MetricOut => {
       const input = p.inputs[key];
       const ok = hasValue(input);

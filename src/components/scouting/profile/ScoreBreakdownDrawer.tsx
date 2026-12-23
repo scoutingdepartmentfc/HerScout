@@ -5,6 +5,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { ModalPortal } from "./ModalPortal";
 import { scoreColor } from "@/lib/scorePalette";
+import type { Scale } from "@/lib/scoringV2/scale";
 import { shortSeason } from "@/lib/currentSeason";
 import { EXCLUDED_TEXT } from "@/lib/scoringV2/missing";
 import { topShare, type BreakdownMetric, type ScoreBreakdown } from "@/lib/scoringV2/breakdown";
@@ -12,6 +13,14 @@ import { topShare, type BreakdownMetric, type ScoreBreakdown } from "@/lib/scori
 const n1 = (v: number) => v.toFixed(1);
 const pctText = (v: number) => `${Number.isInteger(Math.round(v * 10) / 10) ? Math.round(v) : n1(v)}%`;
 const valueText = (v: number | null, isPct: boolean) => (v == null ? "—" : isPct ? `${Math.round(v)}%` : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+
+/** The final step with her numbers: P5 → 0, P95 → 90, the best of the group → 100. */
+function formula(c: number, s: Scale): string {
+  if (s.T == null) return `100 × (${n1(c)} − ${n1(s.L)}) / (${n1(s.H)} − ${n1(s.L)})`;
+  if (c >= s.T - 1e-9) return "best of the group";
+  if (c > s.H) return `90 + 10 × (${n1(c)} − ${n1(s.H)}) / (${n1(s.T)} − ${n1(s.H)})`;
+  return `90 × (${n1(c)} − ${n1(s.L)}) / (${n1(s.H)} − ${n1(s.L)})`;
+}
 
 /** "Raw 40 % · adjusted 52 %" only when the small-sample adjustment moves the value on screen. */
 const adjustedText = (m: BreakdownMetric) => {
@@ -63,7 +72,7 @@ export function ScoreBreakdownDrawer({ playerName, b, onClose }: { playerName: s
   const noScore = b.few || b.score == null;
 
   // Strip: from the lowest to the highest average, hers included, with some air on both sides
-  const marks = [...b.strip, ...(b.c == null ? [] : [b.c]), ...(scale ? [scale.L, scale.H] : [])];
+  const marks = [...b.strip, ...(b.c == null ? [] : [b.c]), ...(scale ? [scale.L, scale.H, ...(scale.T != null ? [scale.T] : [])] : [])];
   const lo = Math.min(...marks);
   const hi = Math.max(...marks);
   const x = (v: number) => (hi - lo < 1e-9 ? 50 : 4 + (92 * (v - lo)) / (hi - lo));
@@ -202,7 +211,7 @@ export function ScoreBreakdownDrawer({ playerName, b, onClose }: { playerName: s
                   {scale && (
                     <div className="mt-3">
                       <div className="relative h-[46px] border border-[var(--rule-strong)]">
-                        {[scale.L, scale.H].map((v) => (
+                        {[scale.L, scale.H, ...(scale.T != null ? [scale.T] : [])].map((v) => (
                           <div key={v} className="absolute top-0 bottom-0 border-l border-dashed border-[#5A5A57]" style={{ left: `${x(v)}%` }} />
                         ))}
                         {b.strip.map((v, i) => (
@@ -218,7 +227,8 @@ export function ScoreBreakdownDrawer({ playerName, b, onClose }: { playerName: s
                       </div>
                       <div className="flex justify-between font-mono text-[10px] text-[var(--text-muted)] mt-1.5">
                         <span>P5 · {n1(scale.L)} → 0</span>
-                        <span>P95 · {n1(scale.H)} → 100</span>
+                        <span>P95 · {n1(scale.H)} → {scale.T != null ? 90 : 100}</span>
+                        {scale.T != null && <span>Best · {n1(scale.T)} → 100</span>}
                       </div>
                     </div>
                   )}
@@ -232,16 +242,16 @@ export function ScoreBreakdownDrawer({ playerName, b, onClose }: { playerName: s
                   ) : (
                     <>
                       <span className="text-[var(--text-muted)]">
-                        = 100 × ({n1(b.c)} − {n1(scale.L)}) / ({n1(scale.H)} − {n1(scale.L)}) ={" "}
+                        = {formula(b.c, scale)} ={" "}
                       </span>
                       <Score v={b.score} />{" "}
                       <span className="font-mono text-[11px] uppercase text-[var(--text-muted)]">
                         · rank #{b.rank ?? "—"} / {b.total}
                         {b.low ? " · low sample" : ""}
                       </span>
-                      {(b.c > scale.H || b.c < scale.L) && (
+                      {b.c < scale.L && (
                         <div className="text-[12px] text-[var(--text-muted)] mt-1">
-                          {b.c > scale.H ? "Over the P95 of her group: the score stops at 100." : "Under the P5 of her group: the score stops at 0."}
+                          Under the P5 of her group: the score stops at 0.
                         </div>
                       )}
                     </>
@@ -273,7 +283,7 @@ export function ScoreBreakdownDrawer({ playerName, b, onClose }: { playerName: s
                   {top != null && <span className="font-mono text-[11px] uppercase text-[var(--text-muted)]">· top {top} %</span>}
                   {b.world.score != null && b.world.scale && b.world.c != null && (
                     <div className="text-[12px] text-[var(--text-muted)] mt-1">
-                      100 × ({n1(b.world.c)} − {n1(b.world.scale.L)}) / ({n1(b.world.scale.H)} − {n1(b.world.scale.L)})
+                      {formula(b.world.c, b.world.scale)}
                     </div>
                   )}
                 </Step>

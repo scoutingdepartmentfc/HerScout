@@ -120,7 +120,7 @@ export async function v2Profile(x: ProfileInput) {
 
   // Test weights: C, P5 and P95 again. Official weights: as stored
   const custom = x.customWeights
-    ? { league: rescore(vectorOf(me, (m) => m.score), group.setters, cfg), world: rescore(vectorOf(me, (m) => m.worldScore), pool.map((p) => p.scores), cfg) }
+    ? { league: rescore(vectorOf(me, (m) => m.score), group.setters, cfg, group.own), world: rescore(vectorOf(me, (m) => m.worldScore), pool.map((p) => p.scores), cfg) }
     : null;
   const score = me.few ? null : custom ? custom.league.score : me.league;
   const worldScore = me.few ? null : custom ? custom.world.score : me.world;
@@ -233,7 +233,7 @@ export async function v2Profile(x: ProfileInput) {
     })),
     bonus: custom ? custom.league.bonus : me.bonus,
     c: custom ? custom.league.c : me.c, score,
-    rank: me.few ? null : custom ? custom.league.rank : me.rank, total: custom ? custom.league.n + (inScale ? 0 : 1) : me.total,
+    rank: me.few ? null : custom ? custom.league.rank : me.rank, total: custom ? custom.league.strip.length + (inScale ? 0 : 1) : me.total,
     scale: custom ? custom.league.scale : group.scale, strip: custom ? custom.league.strip : group.strip, n: custom ? custom.league.n : group.n,
     refMin: group.refMin, sourceLabel: group.sourceLabel, widened: group.widened,
     world: {

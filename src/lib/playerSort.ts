@@ -17,7 +17,7 @@ const VALUE: Record<PlayerListSortKey, (p: PlayerListItem) => number | null | un
   recent_goals: (p) => p.recentGoals,
 };
 
-/** Same League score (many 100s with the P5–P95 scale): the World score decides, and the other way round. */
+/** Same League score (every league and position has its own 100): the World score decides, and the other way round. */
 export function scoreTie(a: { notaGlobal?: number | null; notaWorld?: number | null }, b: typeof a, key: string, order: string): number {
   if (key !== "nota_global" && key !== "nota_world") return 0;
   const other = (p: typeof a) => (key === "nota_world" ? p.notaGlobal : p.notaWorld) ?? -1;

@@ -2,15 +2,24 @@ import { FILES } from "../../src/lib/scoringV2/store.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { computeV2, type EngineComp, type EngineInput } from "../../src/lib/scoringV2/engine.ts";
-import { onScale, referenceMinimum, scaleOf } from "../../src/lib/scoringV2/scale.ts";
+import { finalScore, onScale, referenceMinimum, scaleOf } from "../../src/lib/scoringV2/scale.ts";
 import { GP_RANGE, runLeagueChecks, type LeagueValues } from "../../src/lib/scoringV2/checks.ts";
 import { packIndex, unpackScore } from "../../src/lib/scoringV2/store.ts";
 import { positionalConfigFor } from "../../src/lib/positionalStatsConfig.ts";
 import type { V2Row } from "../../src/lib/scoringV2/inputs.ts";
 
-test("§1 final scale: P5 → 0, P95 → 100, clamped", () => {
+test("final score: P5 → 0, P95 → 90, only the best → 100", () => {
   const s = scaleOf(Array.from({ length: 101 }, (_, i) => i))!;
-  assert.deepEqual(s, { L: 5, H: 95 });
+  assert.deepEqual([2, 5, 50, 95, 97.5, 99.9, 100, 120].map((c) => finalScore(c, s)), [0, 0, 45, 90, 95, 99, 100, 100]);
+  // The best of this season counts even when the scale is last season's
+  assert.equal(finalScore(100, scaleOf(Array.from({ length: 101 }, (_, i) => i), [130])!), 91);
+  // A run stored before the rule: P95 → 100
+  assert.equal(finalScore(69.6, { L: 31, H: 77 }), 84);
+});
+
+test("§1 metric scale: P5 → 0, P95 → 100, clamped", () => {
+  const s = scaleOf(Array.from({ length: 101 }, (_, i) => i))!;
+  assert.deepEqual(s, { L: 5, H: 95, T: 100 });
   assert.equal(onScale(95, s), 100);
   assert.equal(onScale(99, s), 100);
   assert.equal(onScale(2, s), 0);
@@ -73,7 +82,7 @@ test("§2 World: no ceiling for a weak league, no gift for how a provider counts
   const top = out.get("wyscout-weak-30")!;
   const same = out.get("strong-30")!;
   assert.equal(top.league, 100);
-  assert.ok(top.world! > 78, String(top.world)); // League × 0.78 would have capped her
+  assert.ok(top.world! > 0.78 * 90, String(top.world)); // over 0.78 × the level of the best 5 % (90): the coefficient is no ceiling
   assert.ok(out.get("wyscout-weak-20")!.world! < out.get("strong-20")!.world!);
   assert.equal(same.world, 100);
   // ×4 dribbles of the provider: same deviation, so only the coefficient tells them apart

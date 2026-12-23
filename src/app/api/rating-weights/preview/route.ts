@@ -161,15 +161,15 @@ async function previewV2(
     .filter((r) => !r.few && file.groups[r.group]?.position === x.position)
     .map((r) => {
       const v = vector(r);
-      const setters = file.groups[r.group].setters;
-      return entry(r, rescore(v, setters, cfgNow), rescore(v, setters, cfgNew));
+      const { setters, own } = file.groups[r.group];
+      return entry(r, rescore(v, setters, cfgNow, own), rescore(v, setters, cfgNew, own));
     });
   // The sample player is scored with this position's template even if she usually plays elsewhere
   let me = x.playerId ? scored.find((y) => y.r.player === x.playerId) : undefined;
   if (!me && x.playerId) {
     const r = all.find((y) => y.player === x.playerId && !y.few);
-    const setters = r ? (scored[0] ? file.groups[scored[0].r.group].setters : file.groups[r.group].setters) : [];
-    if (r) me = entry(r, rescore(vector(r), setters, cfgNow), rescore(vector(r), setters, cfgNew));
+    const g = r ? file.groups[(scored[0]?.r ?? r).group] : null;
+    if (r && g) me = entry(r, rescore(vector(r), g.setters, cfgNow, g.own), rescore(vector(r), g.setters, cfgNew, g.own));
   }
   const order = (k: "now" | "next") => scored.filter((y) => y[k] != null).sort((a, b) => (k === "now" ? b.cNow - a.cNow : b.cNext - a.cNext)).map((y) => y.r.id);
   const nowRank = order("now");

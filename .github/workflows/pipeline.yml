@@ -290,6 +290,18 @@ jobs:
         continue-on-error: true
         run: node --no-warnings scripts/recompute_scores.mjs
 
+      # Scoring v2 (SPEC_SCORING_V2): datos por partido de Opta que faltan (solo tras descargar) y notas nuevas. Van a
+      # Storage (app-cache/scoring-v2), aparte de las actuales: nadie las ve hasta encenderlas en Administration.
+      - name: Scoring v2 · datos por partido
+        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' && needs.plan.outputs.pasos != 'puntuar' }}
+        continue-on-error: true
+        run: timeout 60m python -m pipeline.extras_v2
+
+      - name: Scoring v2 · notas y comprobaciones
+        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' }}
+        continue-on-error: true
+        run: node --no-warnings scripts/recompute_scores_v2.mjs
+
       # Valor estimado y valor por rendimiento (SPEC_AGENCIES_VALUE §2): dependen de las notas y de Soccerdonna
       - name: Valor de mercado estimado
         if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' }}

@@ -45,7 +45,8 @@ export type PlayersWire = { compact?: CompactRows; players?: any[]; evaluatedPer
 // v9: RATING_SPEC weighted scores; also drops lists cached while the database was overloaded (incomplete)
 // v10: Low sample by minutes per team match, fewMinutes for the order
 // v11: estimated values, performance value and Bargain; level and provider of each league
-const PLAYERS_CACHE_KEY = "players_data_v11_";
+// v12: scoring v2 labels (minutes, rank and origin of the score)
+const PLAYERS_CACHE_KEY = "players_data_v12_";
 const PLAYERS_VERSION_KEY = "herscout:players-version";
 export const memoryPlayersCache = new Map<string, { v: string; data: PlayersResponse<any> }>();
 

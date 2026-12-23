@@ -28,6 +28,8 @@ import { useScoreMode } from "@/context/ScoreModeContext";
 import { scoreTooltip } from "@/lib/worldScoring";
 import { LOW_SAMPLE_LABEL } from "@/lib/sampleSize";
 import { RepresentationLine } from "@/components/agencies/RepresentationLine";
+import { ScoreBreakdownDrawer } from "./ScoreBreakdownDrawer";
+import type { ScoreBreakdown } from "@/lib/scoringV2/breakdown";
 import { ValueLine } from "@/components/value/ValueLine";
 
 interface PlayerHeaderBlockProps {
@@ -46,6 +48,9 @@ interface PlayerHeaderBlockProps {
   ratingTags?: { id: string; label: string; detail: string }[];
   /** "25/26" when the score is last season's */
   scoreSeason?: string | null;
+  /** Scoring v2: labels of the stored score, and its breakdown (the score opens it) */
+  scoreV2?: { few: boolean; low: boolean; incomplete: boolean; rank: number | null; total: number; minutes: number; from: string | null } | null;
+  breakdown?: ScoreBreakdown | null;
   absenceLine?: React.ReactNode;
   matchesCount: number | null;
   minutesCount: number | null;
@@ -117,6 +122,8 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   customWeights = false,
   ratingTags = [],
   scoreSeason = null,
+  scoreV2 = null,
+  breakdown = null,
   absenceLine = null,
   matchesCount,
   minutesCount,
@@ -173,6 +180,9 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
   const contractShort = player.contractUntil
     ? new Date(player.contractUntil).toLocaleDateString("en-GB", { month: "2-digit", year: "numeric" })
     : "—";
+
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const excludedByCheck = (breakdown?.metrics || []).filter((m) => m.excluded === "check" || m.excluded === "not_available");
 
   const tagChips = (
     <div className="flex flex-wrap gap-1">
@@ -375,14 +385,46 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
             league={overallScore}
             world={worldScore}
             code={primaryBadge.code}
-            tooltip={scoreTooltip({ leagueScore: overallScore, worldScore, leagueName: scoreLeagueName || player.leagueName, coef: leagueCoef })}
+            onOpen={breakdown ? () => setBreakdownOpen(true) : undefined}
+            grey={!!scoreV2 && (scoreV2.incomplete || !!breakdown?.recalculating)}
+            tooltip={(breakdown ? "How this score is built · " : "") + scoreTooltip({ leagueScore: overallScore, worldScore, leagueName: scoreLeagueName || player.leagueName, coef: leagueCoef })}
           />
-          {scoreSeason && (
+          {breakdown && breakdownOpen && (
+            <ScoreBreakdownDrawer playerName={player.matchName || player.name} b={breakdown} onClose={() => setBreakdownOpen(false)} />
+          )}
+          {scoreV2 && (
+            <div className="flex flex-col items-center gap-1 font-mono text-[10px] uppercase tracking-[0.05em] text-[var(--text-muted)] text-center">
+              {breakdown?.recalculating && <span>Recalculating…</span>}
+              {scoreV2.few ? (
+                <span title={`${scoreV2.minutes}′ played`}>Not enough minutes</span>
+              ) : (
+                scoreV2.rank != null && !customWeights && (
+                  <span>
+                    #{scoreV2.rank} / {scoreV2.total}
+                    {scoreV2.low ? " · low sample" : ""}
+                  </span>
+                )
+              )}
+              {scoreV2.incomplete && <span className="border border-[var(--rule-strong)] px-1">Incomplete data</span>}
+              {excludedByCheck.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setBreakdownOpen(true)}
+                  title={excludedByCheck.map((m) => `${m.label}: ${m.reason}`).join(" · ")}
+                  className="border border-[var(--alert)] text-[var(--alert)] px-1 uppercase"
+                >
+                  {excludedByCheck.length} metric{excludedByCheck.length > 1 ? "s" : ""} excluded · data check
+                </button>
+              )}
+              {scoreV2.from && <span className="normal-case tracking-normal max-w-[190px] text-[var(--text)]">Score from {scoreV2.from}</span>}
+            </div>
+          )}
+          {scoreSeason && !scoreV2 && (
             <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text)]" title="Last season's score: under 350 minutes this season">
               Season {scoreSeason}
             </div>
           )}
-          {overallScore == null && !customWeights && (
+          {overallScore == null && !customWeights && !scoreV2 && (
             <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">No recent data</div>
           )}
           {/* RATING_SPEC: reliability dots, Low sample, goal bonus, custom weights */}
@@ -403,7 +445,7 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
                   {"○".repeat(3 - reliability)}
                 </span>
               )}
-              {lowSample && <span title={LOW_SAMPLE_LABEL} className="border border-[var(--rule-strong)] px-1 text-[var(--text)]">Low sample</span>}
+              {lowSample && <span title={scoreV2 ? "Under the minimum of her group: she is scored but does not set the scale" : LOW_SAMPLE_LABEL} className="border border-[var(--rule-strong)] px-1 text-[var(--text)]">Low sample{scoreV2 ? ` · ${scoreV2.minutes}′` : ""}</span>}
               {scoreBonus ? <span title="Goal bonus: top 25 % in NP goals and NP xG /90">+{scoreBonus.toFixed(1)} goals</span> : null}
               {customWeights && <span className="bg-[var(--paper)] text-[var(--ink)] px-1">Custom weights</span>}
             </div>
@@ -443,11 +485,17 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
 };
 
 /** Profile hero score: one big number (League or World) with the other below, or both side by side. */
-function OverallScore({ league, world, code, tooltip }: { league: number | null; world: number | null; code: string; tooltip: string }) {
+function OverallScore({ league, world, code, tooltip, onOpen, grey = false }: { league: number | null; world: number | null; code: string; tooltip: string; onOpen?: () => void; grey?: boolean }) {
   const { scoreMode, setScoreMode } = useScoreMode();
   const big = (v: number | null, label: string) => (
     <div className="flex flex-col items-center px-1">
-      <div className="font-num font-black text-[56px] leading-none chrome-text tabular-nums">{v != null ? Math.round(v) : "—"}</div>
+      {onOpen ? (
+        <button type="button" onClick={onOpen} aria-label={`How the ${label} score is built`} className={`font-num font-black text-[56px] leading-none tabular-nums cursor-pointer ${grey ? "text-[var(--text-dim)]" : "chrome-text"}`}>
+          {v != null ? Math.round(v) : "—"}
+        </button>
+      ) : (
+        <div className="font-num font-black text-[56px] leading-none chrome-text tabular-nums">{v != null ? Math.round(v) : "—"}</div>
+      )}
       <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] mt-1">
         {label} · {code}
       </div>

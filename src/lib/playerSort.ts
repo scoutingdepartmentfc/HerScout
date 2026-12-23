@@ -17,6 +17,13 @@ const VALUE: Record<PlayerListSortKey, (p: PlayerListItem) => number | null | un
   recent_goals: (p) => p.recentGoals,
 };
 
+/** Same League score (many 100s with the P5–P95 scale): the World score decides, and the other way round. */
+export function scoreTie(a: { notaGlobal?: number | null; notaWorld?: number | null }, b: typeof a, key: string, order: string): number {
+  if (key !== "nota_global" && key !== "nota_world") return 0;
+  const other = (p: typeof a) => (key === "nota_world" ? p.notaGlobal : p.notaWorld) ?? -1;
+  return order === "asc" ? other(a) - other(b) : other(b) - other(a);
+}
+
 /** Same order as Player Database: no data last; by score, players with few minutes after the rest. */
 export function sortPlayers<P extends PlayerListItem>(list: P[], key: PlayerListSortKey, order: "asc" | "desc"): P[] {
   const of = VALUE[key];
@@ -28,6 +35,7 @@ export function sortPlayers<P extends PlayerListItem>(list: P[], key: PlayerList
     const x = of(a);
     const y = of(b);
     if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+    if (x === y) return scoreTie(a, b, key, order);
     return order === "asc" ? x - y : y - x;
   });
 }

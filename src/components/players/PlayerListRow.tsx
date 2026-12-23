@@ -43,6 +43,13 @@ export interface PlayerListItem extends ValueFields {
   recentSeason?: string | null;
   /** season of the score, only when it is last season's */
   scoreSeason?: string | null;
+  /** Scoring v2: minutes behind the score, why there is none, and "Damallsvenskan 2026 · BK Häcken" when it is not current */
+  scoreMinutes?: number | null;
+  scoreNoMinutes?: boolean;
+  scoreIncomplete?: boolean;
+  scoreRank?: number | null;
+  scoreTotal?: number | null;
+  scoreFrom?: string | null;
   currentSeasonMinutes?: number | null;
   recentMatches?: number | null;
   recentMinutes?: number | null;
@@ -320,7 +327,12 @@ export function PlayerListRow<P extends PlayerListItem>({
         const other = m === "world" ? player.notaGlobal : player.notaWorld;
         const mins = player.currentSeasonMinutes ?? 0;
         const isLastSeason = !!player.scoreSeason;
-        const tip = isLastSeason
+        const v2 = player.scoreNoMinutes !== undefined;
+        const tip = v2 && player.scoreNoMinutes
+          ? "Not enough minutes"
+          : v2 && isLastSeason
+          ? `Score from ${player.scoreFrom}`
+          : isLastSeason
           ? `Last season's score · ${mins === 0 ? "no minutes" : `only ${mins}'`} this season`
           : scoreTooltip({
               leagueScore: player.notaGlobal,
@@ -330,10 +342,10 @@ export function PlayerListRow<P extends PlayerListItem>({
             });
         return (
           <TableCell key={m} className="text-center">
-            <div className="inline-flex flex-col items-center" title={[player.lowSample && LOW_SAMPLE_LABEL, player.fewMinutes && FEW_MINUTES_LABEL, tip].filter(Boolean).join(" · ")}>
+            <div className="inline-flex flex-col items-center" title={[v2 ? player.scoreRank != null && m === "league" && `#${player.scoreRank} / ${player.scoreTotal}${player.lowSample ? " · low sample" : ""}` : player.lowSample && LOW_SAMPLE_LABEL, v2 && player.scoreIncomplete && "Incomplete data", player.fewMinutes && FEW_MINUTES_LABEL, tip].filter(Boolean).join(" · ")}>
               <span
                 className={`font-num text-[20px] font-medium leading-none tabular-nums ${isLastSeason && v != null ? "opacity-55" : ""}`}
-                style={{ color: v != null ? scoreColor(Math.round(v), 100) : "#5A5A57" }}
+                style={{ color: v != null && !player.scoreIncomplete ? scoreColor(Math.round(v), 100) : "#5A5A57" }}
               >
                 {v != null ? Math.round(v) : "—"}
               </span>
@@ -347,7 +359,7 @@ export function PlayerListRow<P extends PlayerListItem>({
                 </span>
               ) : null}
               {player.lowSample && v != null && !isLastSeason && (
-                <span className="mt-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]">Low sample</span>
+                <span className="mt-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]">Low sample{v2 && player.scoreMinutes ? ` · ${player.scoreMinutes}′` : ""}</span>
               )}
             </div>
           </TableCell>

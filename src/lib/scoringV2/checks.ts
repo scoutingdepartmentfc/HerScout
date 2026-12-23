@@ -124,10 +124,10 @@ export function runLeagueChecks(leagues: LeagueValues[]): { results: CheckResult
       }
       const range = RATIO_RANGES[l.scope][key]?.[l.provider];
       if (!range) continue;
-      const med = median(have)!;
+      const med = Math.round(median(have)!); // as shown
       const pass = med >= range[0] && med <= range[1];
       if (!pass) exclude(l, key, "check");
-      results.push({ ...base, kind: "ratio", metric: key, label: label(key), pos, pass, result: `Median ${Math.round(med)} %`,
+      results.push({ ...base, kind: "ratio", metric: key, label: label(key), pos, pass, result: `Median ${med} %`,
         rule: `Median ${range[0]}–${range[1]} %`, action: pass ? "OK" : "Excluded" });
     }
   }

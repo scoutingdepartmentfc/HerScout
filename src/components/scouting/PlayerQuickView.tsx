@@ -168,7 +168,8 @@ export function PlayerQuickView({
                     league_logo_url: data.leagueLogoUrl,
                     country: data.country,
                     demarcacion: data.position,
-                    score_general: s?.rating != null ? Math.round(s.rating) : null,
+                    score_general: null,
+                    score100: s?.rating ?? null,
                   }}
                 />
               </div>

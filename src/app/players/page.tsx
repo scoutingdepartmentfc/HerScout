@@ -1,5 +1,6 @@
 "use client";
 
+import { scoreTie } from "@/lib/playerSort";
 import React, { useEffect, useState, useMemo, useDeferredValue, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -556,6 +557,7 @@ const EDITABLE_POSITIONS = [
         const va = a[field] as number | null | undefined;
         const vb = b[field] as number | null | undefined;
         if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;
+        if (va === vb) return scoreTie(a, b, sortBy, sortOrder);
         return sortOrder === "asc" ? va - vb : vb - va;
       });
     }

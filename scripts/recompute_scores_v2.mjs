@@ -21,7 +21,7 @@ import { isDomesticRow } from "../src/lib/internationalCompetitions.ts";
 import { isCurrentSeason } from "../src/lib/currentSeason.ts";
 import { aggregateExtras, extrasKey } from "../src/lib/scoringV2/extras.ts";
 import { computeV2 } from "../src/lib/scoringV2/engine.ts";
-import { pickHeaderRow, DEFAULT_DISPLAY_MIN } from "../src/lib/scoringV2/headerRow.ts";
+import { clubIdsOf, pickHeaderRow, DEFAULT_DISPLAY_MIN } from "../src/lib/scoringV2/headerRow.ts";
 import { FILES, packIndex } from "../src/lib/scoringV2/store.ts";
 
 if (existsSync(".env.local")) {
@@ -87,10 +87,11 @@ async function storageFile(path) {
 }
 const json = (buf) => (buf ? JSON.parse(buf.toString("utf8")) : null);
 
-const [comps, seasons, players, raw, fixtures, weightRows, settings, matchFile, previous] = await Promise.all([
+const [comps, seasons, teams, players, raw, fixtures, weightRows, settings, matchFile, previous] = await Promise.all([
   table("competitions", "*"),
   table("seasons", "*"),
-  table("players", "id,name,match_name,primary_position,grupo_demarcacion,current_team_id"),
+  table("teams", "id,name,sd_team_id"),
+  table("players", "id,name,match_name,primary_position,grupo_demarcacion,current_team_id,fm_team_name"),
   table("player_season_stats", "id,player_id,competition_id,season_id,team_id,grupo_demarcacion,minutes_played,matches_played,aerials_p90,aerials_pct,metricas:radar_data->metricas", 200, "", 4),
   table("matches", "id,competition_id,season_id,home_team_id,away_team_id", 1000, "&has_stats=eq.true"),
   table("rating_weights", "id,version,weights,is_current", 1000, "&org_id=is.null&is_current=eq.true").catch(() => []),
@@ -149,11 +150,12 @@ for (const r of rows) {
   const full = { ...r, competitions: compById.get(r.competition_id), seasons: seasonById.get(r.season_id) };
   rowsByPlayer.has(r.player_id) ? rowsByPlayer.get(r.player_id).push(full) : rowsByPlayer.set(r.player_id, [full]);
 }
+const clubIds = clubIdsOf(teams);
 const header = {};
 let onlyNational = 0;
 let notClub = 0;
 for (const [id, list] of rowsByPlayer) {
-  const pick = pickHeaderRow(list, playerById.get(id)?.current_team_id, displayMin);
+  const pick = pickHeaderRow(list, clubIds(playerById.get(id)), displayMin);
   if (!pick) {
     onlyNational++;
     continue;

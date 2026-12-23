@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CAMPOS, aggregateExtras, extrasKey, zeroRun, type MatchFacts } from "../../src/lib/scoringV2/extras.ts";
 import { adjust, inputsOf, leagueMean, type V2Row } from "../../src/lib/scoringV2/inputs.ts";
 import { applyCoef, spreadOf, toCommonScale } from "../../src/lib/scoringV2/deviation.ts";
-import { pickHeaderRow, seasonBucket } from "../../src/lib/scoringV2/headerRow.ts";
+import { clubIdsOf, pickHeaderRow, seasonBucket } from "../../src/lib/scoringV2/headerRow.ts";
 
 const jug = (id: string, team: string, mins: number, o: { sub?: number; gk?: number; gc?: number; og?: number; n?: Partial<Record<(typeof CAMPOS)[number], number>> } = {}) => [
   id, team, mins, o.sub ?? 0, o.gk ?? 0, o.gc ?? 0, o.og ?? 0, ...CAMPOS.map((c) => o.n?.[c] ?? 0),
@@ -93,4 +93,20 @@ test("World groups: seasons starting the same year together", () => {
   assert.equal(seasonBucket("2026"), "2026");
   assert.equal(seasonBucket("2026/2027"), "2026");
   assert.equal(seasonBucket("2025/2026"), "2025");
+});
+
+test("current club: linked ids and first team count, another club does not", () => {
+  const ids = clubIdsOf([
+    { id: "rm", name: "Real Madrid", sd_team_id: "sd-1" },
+    { id: "sd-1", name: "Real Madrid CF" },
+    { id: "rm2", name: "Real Madrid II", sd_team_id: "sd-2" },
+    { id: "atm", name: "Atlético" },
+  ]);
+  const own = ids({ current_team_id: "rm2", fm_team_name: "Real Madrid" });
+  assert.ok(own.has("rm") && own.has("sd-1") && !own.has("atm"));
+  assert.ok(ids({ current_team_id: "sd-1" }).has("rm"));
+  assert.equal(ids(undefined).size, 0);
+  const cz = clubIdsOf([{ id: "sd-cz1", name: "Cruzeiro" }, { id: "sd-cz2", name: "Palmeiras" }, { id: "x", name: "Milan" }]);
+  assert.deepEqual([...cz({ fm_team_name: "Cruzeiro Belo Horizonte" })], ["sd-cz1"]);
+  assert.equal(cz({ fm_team_name: "Inter Milan" }).size, 0);
 });

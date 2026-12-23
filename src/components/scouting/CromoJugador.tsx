@@ -20,6 +20,8 @@ export interface CromoPlayerProps {
     league_logo_url?: string | null;
     country?: string | null;
     demarcacion?: string | null;
+    /** League score 0–100 as stored (a 7 is a 7, not 70) */
+    score100?: number | null;
     score_general?: number | null;
     demarcacionesSecundarias?: string[];
     trend?: TrendEvolution;
@@ -92,7 +94,9 @@ export const CromoJugador: React.FC<CromoPlayerProps> = ({
 
   const rawScore = j.score_general != null ? Number(j.score_general) : null;
   // If score is already on 0-100 scale (e.g. 61, 85), use it directly. If on 0-10 scale (e.g. 7.5), scale to 100.
-  const ovr = rawScore != null
+  const ovr = j.score100 !== undefined
+    ? j.score100 == null ? "—" : Math.round(Number(j.score100))
+    : rawScore != null
     ? (rawScore > 10 ? Math.min(99, Math.max(1, Math.round(rawScore))) : Math.min(99, Math.max(1, Math.round(rawScore * 10))))
     : 75;
 

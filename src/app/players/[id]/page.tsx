@@ -25,6 +25,7 @@ import { UpcomingMatchesBlock } from "@/components/scouting/profile/UpcomingMatc
 import { StrengthsWeaknessesBlock } from "@/components/scouting/profile/StrengthsWeaknessesBlock";
 import { ScoutingHistoryBlock } from "@/components/scouting/profile/ScoutingHistoryBlock";
 import { FitToScreenCanvas, FitMode } from "@/components/scouting/profile/FitToScreenCanvas";
+import type { ScoreBreakdown } from "@/lib/scoringV2/breakdown";
 import { absenceStatus } from "@/lib/absence";
 import { competitionWeighted, isCurrentSeason, isRated as hasScore, pickScoreSeason, seasonRatingRow, shortSeason } from "@/lib/currentSeason";
 import { ratingRow } from "@/lib/internationalCompetitions";
@@ -71,7 +72,8 @@ interface PositionalApiResponse {
   poolLabel?: string | null;
   stats?: PositionalStatItem[];
   similarPlayers?: SimilarPlayerItem[];
-  comparePlayer?: { id: string; name: string; percentiles: (number | null)[] } | null;
+  comparePlayer?: { id: string; name: string; percentiles: (number | null)[]; worldPercentiles?: (number | null)[] } | null;
+  breakdown?: ScoreBreakdown;
   compareCandidates?: { id: string; name: string; teamName: string }[];
 }
 
@@ -109,7 +111,7 @@ export default function PlayerProfilePage() {
       ...posRaw,
       stats: ordered,
       comparePlayer: posRaw.comparePlayer
-        ? { ...posRaw.comparePlayer, percentiles: idx.map((i) => posRaw.comparePlayer!.percentiles[i] ?? null) }
+        ? { ...posRaw.comparePlayer, percentiles: idx.map((i) => posRaw.comparePlayer!.percentiles[i] ?? null), worldPercentiles: posRaw.comparePlayer.worldPercentiles && idx.map((i) => posRaw.comparePlayer!.worldPercentiles![i] ?? null) }
         : posRaw.comparePlayer,
     };
   }, [posRaw, metricOrder]);
@@ -303,7 +305,7 @@ export default function PlayerProfilePage() {
     if (comparePlayerId) qs.set("comparePlayerId", comparePlayerId);
     if (customWeights) qs.set("tw", "1"); // "Try for me only" weights (RATING_SPEC)
     if (weightsVersion) qs.set("wv", String(weightsVersion));
-    qs.set("rv", "2"); // bump when the response changes (2: Low sample rule), never an old CDN copy
+    qs.set("rv", "3"); // bump when the response changes (2: Low sample rule, 3: scoring v2), never an old CDN copy
     if (scoresStamp) qs.set("sv", scoresStamp); // new stored scores → new URL, never an old CDN copy
 
     const url = `/api/players/${playerId}/radar?${qs.toString()}`;
@@ -402,7 +404,15 @@ export default function PlayerProfilePage() {
 
     // "SEASON 25/26" under the score when it is last season's (SPEC_REPORTS §4.1)
     const scoreSeason = isMainView && main.lastSeason ? shortSeason(mainRow?.seasons?.name) : null;
-    return { matches, minutes, goals, assists, overallScore, worldScore, avgRating, availNote, scoreSeason };
+    // Scoring v2: labels of the stored score; another season or club than her current one is always named
+    const v = scoreRow?.v2;
+    const scoreV2 = v
+      ? {
+          few: !!v.few, low: !!v.low, incomplete: !!v.incomplete, rank: v.rank as number | null, total: v.total as number, minutes: Number(scoreRow.minutes_played) || 0,
+          from: v.current ? null : [[scoreRow.competitions?.name, scoreRow.seasons?.name].filter(Boolean).join(" "), scoreRow.teams?.name].filter(Boolean).join(" · "),
+        }
+      : null;
+    return { matches, minutes, goals, assists, overallScore, worldScore, avgRating, availNote, scoreSeason, scoreV2 };
   }, [filteredHeaderRows, seasonStats, selectedCompetition, selectedSeasonName]);
 
   // This season's minutes, and why she is not playing
@@ -599,7 +609,7 @@ export default function PlayerProfilePage() {
         shortCode={posData?.template?.shortCode || p.primaryPosition || "POS"}
         leagueName={posData?.competition?.name || p.leagueName || null}
         stats={radarStats}
-        comparePlayer={posData?.comparePlayer || null}
+        comparePlayer={posData?.comparePlayer ? { ...posData.comparePlayer, percentiles: (scoreMode === "world" && posData.comparePlayer.worldPercentiles) || posData.comparePlayer.percentiles } : null}
         compareCandidates={posData?.compareCandidates || []}
         selectedCompareId={comparePlayerId}
         onSelectCompareId={setComparePlayerId}
@@ -699,6 +709,8 @@ export default function PlayerProfilePage() {
           assistsCount={headerAgg.assists}
           avgRating={headerAgg.avgRating}
           scoreSeason={headerAgg.scoreSeason}
+          scoreV2={headerAgg.scoreV2}
+          breakdown={posLoading ? null : posData?.breakdown ?? null}
           absenceLine={
             <AbsenceLine
               playerId={playerId}

@@ -669,7 +669,9 @@ function BuilderContent() {
     for (const g of GROUPS) {
       const sortKey = scopes[g.id].sortBy || metricSort;
       const list = allPlayers.filter((p) => passes(p, scopes.all, g.id, true) && passes(p, scopes[g.id], g.id, false));
-      list.sort((a, b) => (getVal(b, sortKey) ?? -Infinity) - (getVal(a, sortKey) ?? -Infinity));
+      // Same League score: the World score decides
+      const tie = (p: any) => (sortKey === "nota_global" ? (scoreMode === "world" ? p.notaGlobal : p.notaWorld) ?? -1 : 0);
+      list.sort((a, b) => (getVal(b, sortKey) ?? -1e9) - (getVal(a, sortKey) ?? -1e9) || tie(b) - tie(a));
       out[g.id] = list;
     }
     return out;
@@ -685,7 +687,7 @@ function BuilderContent() {
   const roles = useMemo(() => FORMATIONS[formation].flat(), [formation]);
   const playersById = useMemo(() => new Map(allPlayers.map((p) => [p.id, p])), [allPlayers]);
   const allByRating = useMemo(
-    () => [...allPlayers].sort((a, b) => (b.notaGlobal ?? -Infinity) - (a.notaGlobal ?? -Infinity)),
+    () => [...allPlayers].sort((a, b) => (b.notaGlobal ?? -1) - (a.notaGlobal ?? -1) || (b.notaWorld ?? -1) - (a.notaWorld ?? -1)),
     [allPlayers]
   );
 

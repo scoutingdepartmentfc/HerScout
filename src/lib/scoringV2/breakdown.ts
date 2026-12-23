@@ -16,6 +16,8 @@ export interface BreakdownMetric {
   worldScore: number | null;
   points: number | null;
   excluded: ExcludedReason | null;
+  /** Why, in words: "failed the Liga F data check (Median 25 %)" */
+  reason: string | null;
   parts: { xgot: number; goals: number } | null;
 }
 
@@ -54,5 +56,5 @@ export interface ScoreBreakdown {
   at: string;
 }
 
-/** Position names of the drawer: the header code ("ST") already names it elsewhere. */
+/** "Top 6 %" from a rank. */
 export const topShare = (rank: number | null, total: number) => (rank == null || total < 1 ? null : Math.max(1, Math.ceil((100 * rank) / total)));

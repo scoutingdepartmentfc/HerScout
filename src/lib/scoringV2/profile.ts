@@ -3,7 +3,7 @@
  * the same numbers Player Database lists, never worked out again (§5.4). Same shape as the v1 answer of
  * /api/players/[id]/radar, so no block of the profile changes.
  */
-import { exactPercentile, percentileLinear } from "@/lib/positionalScoring";
+import { exactPercentile, minMaxScore, percentileLinear } from "@/lib/positionalScoring";
 import type { PositionalConfig } from "@/lib/positionalStatsConfig";
 import { getPositionBadge } from "@/lib/positions";
 import { RATING_KEYS, providerOf } from "@/lib/ratingCatalogue";
@@ -13,7 +13,7 @@ import { rescore } from "./rescore";
 import { onScale } from "./scale";
 import { effectiveWeight } from "./missing";
 import type { ScoreBreakdown } from "./breakdown";
-import { leagueFile, poolFile, worldFile, type V2Scores } from "./server";
+import { checksFile, leagueFile, poolFile, worldFile, type V2Scores } from "./server";
 
 const MIN_SIMILAR_MINUTES = 600;
 const FALLBACK_SIMILAR_MINUTES = 300;
@@ -92,10 +92,11 @@ export async function v2Profile(x: ProfileInput) {
   const { db, v2, mine, cfg, coefOf } = x;
   const run = v2.meta.run;
   const bucket = seasonBucket(mine.seasons?.name || mine.season_id);
-  const [league, worldGroups, pool0] = await Promise.all([
+  const [league, worldGroups, pool0, checks] = await Promise.all([
     leagueFile(run, mine.competition_id, mine.season_id),
     worldFile(run),
     poolFile(run, `${bucket}|${cfg.grupo}`),
+    checksFile(run),
   ]);
   const me = league?.rows[mine.id];
   if (!league || !me) return null;
@@ -103,6 +104,14 @@ export async function v2Profile(x: ProfileInput) {
   const group = league.groups[me.group];
   const world = worldGroups?.[me.worldGroup];
   const byKey = new Map([...me.metrics, ...me.others].map((m) => [m.key, m]));
+
+  const reasonOf = (m: MetricOut): string | null => {
+    if (!m.excluded) return null;
+    if (m.excluded === "no_data") return m.key.endsWith("_pct") ? "no attempts recorded" : "no data";
+    if (m.excluded === "zero_run") return "5 or more matches in a row at 0, treated as missing";
+    const fail = checks?.checks.find((c) => !c.pass && c.metric === m.key && c.comp === mine.competition_id && c.season === mine.season_id && (c.pos === "GK") === (cfg.shortCode === "GK"));
+    return `failed the ${mine.competitions?.name || "league"} data check${fail ? ` (${fail.result})` : ""}`;
+  };
 
   // Everyone with a score in her league and position group, over the display minimum
   const samePosition = new Set(Object.values(league.groups).filter((g) => g.grupo === group.grupo || (group.widened && g.widened === group.widened)).map((g) => g.key));
@@ -157,15 +166,17 @@ export async function v2Profile(x: ProfileInput) {
     const otherLeagues = Array.from(poolByComp.entries())
       .map(([comp, list]) => ({ comp, list, vals: list.map((p) => p.common[idx[k]]).filter((v): v is number => v != null).sort((a, b) => a - b) }))
       .filter((l) => l.vals.length >= LEAGUE_MIN_PLAYERS)
-      .map(({ comp, vals }) => ({
+      .map(({ comp, vals, list }) => ({
         compId: comp, name: x.compName(comp), coef: coefOf(comp), isOwn: comp === mine.competition_id, count: vals.length,
         p5: percentileLinear(vals, 5), p95: percentileLinear(vals, 95), values: vals,
+        // The same players with the league coefficient, exactly as World reads them
+        adjusted: list.map((p) => p.world[idx[k]]).filter((v): v is number => v != null).sort((a, b) => a - b),
       }))
       .sort((a, b) => (a.isOwn === b.isOwn ? b.coef - a.coef : a.isOwn ? -1 : 1))
       .slice(0, 14);
     return {
       ...st,
-      value: m.raw, adjustedValue: m.adj, worldValue: m.world, commonValue: m.common, parts: m.parts ?? null, excluded: m.excluded ?? null,
+      value: m.raw, adjustedValue: m.adj, worldValue: m.world, commonValue: m.common, parts: m.parts ?? null, excluded: m.excluded ?? null, excludedReason: reasonOf(m),
       playerMinutes: minutes, belowPoolMin: me.low || me.few,
       leagueRank: at >= 0 ? at + 1 : null, leagueTotal: distribution.length,
       overallRank: null as number | null, worldRank: m.world == null ? null : 1 + worldVals.filter((v) => (st.invert ? v < m.world! : v > m.world!)).length,
@@ -194,8 +205,11 @@ export async function v2Profile(x: ProfileInput) {
   const comparePlayer = other
     ? {
         id: other.player, name: names.get(other.row)?.name || "Player",
-        // Same league: her League scores. Another league: only World scores can be compared
-        percentiles: idx.map((i) => (otherRow ? vectorOf(otherRow, (m) => m.score)[i] : other.scores[i])),
+        // Same league: her League scores. Another league: what she would score in this one, on the common scale
+        percentiles: otherRow ? idx.map((i) => vectorOf(otherRow, (m) => m.score)[i]) : idx.map((i, k) => {
+          const own = (poolByComp.get(mine.competition_id) || []).map((p) => p.common[i]).filter((v): v is number => v != null).sort((a, b) => a - b);
+          return other.common[i] == null || own.length < LEAGUE_MIN_PLAYERS ? null : minMaxScore(own, other.common[i]!, cfg.metrics[k].invert);
+        }),
         worldPercentiles: idx.map((i) => other.scores[i]),
       }
     : null;
@@ -215,7 +229,7 @@ export async function v2Profile(x: ProfileInput) {
     metrics: lines.map(({ m, v, weight }) => ({
       key: m.key, label: m.label, isPct: !!m.isPct, weight, raw: v.raw, adj: v.adj, score: v.score, world: v.world, worldScore: v.worldScore,
       effective: v.score == null ? null : effectiveWeight(weight, used), points: v.score == null ? null : (v.score * weight) / used,
-      excluded: v.excluded ?? null, parts: v.parts ?? null,
+      excluded: v.excluded ?? null, reason: reasonOf(v), parts: v.parts ?? null,
     })),
     bonus: custom ? custom.league.bonus : me.bonus,
     c: custom ? custom.league.c : me.c, score,

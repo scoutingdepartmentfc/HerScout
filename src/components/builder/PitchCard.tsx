@@ -53,7 +53,7 @@ interface PitchCardProps {
 
 /** Nota en 0-100 (acepta 0-10). */
 const to100 = (v?: number | null) =>
-  v == null || !Number.isFinite(Number(v)) ? null : Math.min(99, Math.max(1, Math.round(Number(v) > 10 ? Number(v) : Number(v) * 10)));
+  v == null || !Number.isFinite(Number(v)) ? null : Math.min(100, Math.max(0, Math.round(Number(v))));
 
 function formatCardName(raw: string): string {
   const clean = raw.trim().replace(/\s+/g, " ");
@@ -95,7 +95,7 @@ export const PitchCard: React.FC<PitchCardProps> = ({
   const isLight = Boolean(opts.lightMode);
   // v3.9 §1C compact score: one number (League or World), "95 / 79" in Both
   const { scoreMode } = useScoreMode();
-  const lge = to100(player.notaGlobal ?? player.score_general);
+  const lge = to100(player.notaGlobal ?? (player.score_general != null ? Number(player.score_general) * 10 : null));
   const wld = to100(player.notaWorld);
   const ovr = scoreMode === "world" ? wld : lge;
   const ovrText = scoreMode === "both" ? formatCompactScore(lge, wld, "both") : ovr ?? "—";
@@ -202,7 +202,7 @@ export const PitchCard: React.FC<PitchCardProps> = ({
                     isLight ? "border-[#D6D3CA] bg-[#E7E5DF]" : "border-[var(--rule)] bg-[#101010]"
                   }`}
                 >
-                  <div className="font-num text-[17px] font-bold tabular-nums leading-none tracking-tight" style={{ color: ovrColor }}>
+                  <div className={`font-num font-bold tabular-nums leading-none tracking-tight text-center ${String(ovrText).length > 7 ? "text-[13px]" : "text-[17px]"}`} style={{ color: ovrColor }}>
                     {ovrText}
                   </div>
                   {opts.showRole && (

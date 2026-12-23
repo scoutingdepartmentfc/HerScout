@@ -30,7 +30,8 @@ export interface MetricInput {
   /** Goals prevented: its two halves, per 90 */
   parts?: { xgot: number; goals: number };
 }
-export type Inputs = Record<string, MetricInput | { missing: ExcludedReason }>;
+/** `was`: what the league check took out, only to show it next to "Excluded" */
+export type Inputs = Record<string, MetricInput | { missing: ExcludedReason; was?: MetricInput }>;
 
 const num = (v: unknown): number | null => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const minutesOf = (r: ScoreRow) => Number(r.minutes_played) || 0;

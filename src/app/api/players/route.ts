@@ -7,6 +7,7 @@ import { NO_CLUB_DATA, preferOptaClub } from "@/lib/playerClub";
 import { fewMinutesLast, hasFewMinutes, isLowSample } from "@/lib/sampleSize";
 import { TeamMatches, fetchPlayedMatches } from "@/lib/teamMatches";
 import { leagueId, playerInLeagues } from "@/lib/leagueId";
+import { scoreTie } from "@/lib/playerSort";
 import { isCurrentSeason, isRated, pickScoreSeason } from "@/lib/currentSeason";
 import { scoresTag, v2Scores, withV2 } from "@/lib/scoringV2/server";
 import { isDomesticRow, ratingRow } from "@/lib/internationalCompetitions";
@@ -993,6 +994,7 @@ export async function GET(req: NextRequest) {
       const valA = a[field];
       const valB = b[field];
       if (valA == null || valB == null) return valA == null ? (valB == null ? 0 : 1) : -1;
+      if (valA === valB) return scoreTie(a, b, sortBy, order);
       return order === "asc" ? valA - valB : valB - valA;
     });
 

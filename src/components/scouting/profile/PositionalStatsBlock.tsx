@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { ExpandableCard } from "./ExpandableCard";
 import { LoadFailed } from "./LoadFailed";
 import { LEAGUE_AVG_COLOR, SCORE_BANDS, scoreColor } from "@/lib/scorePalette";
+import { percentileLinear } from "@/lib/positionalScoring";
 import { useScoreMode } from "@/context/ScoreModeContext";
 
 export interface OtherLeagueStat {
@@ -18,6 +19,8 @@ export interface OtherLeagueStat {
   p5: number | null;
   p95: number | null;
   values: number[];
+  /** Scoring v2: the same values with the league coefficient, as World reads them */
+  adjusted?: number[];
 }
 
 export interface PositionalStatItem {
@@ -43,6 +46,12 @@ export interface PositionalStatItem {
   worldRank?: number | null;
   worldTotal?: number | null;
   worldValue?: number | null;
+  /** Scoring v2: her value on the scale every league shares, before the coefficient */
+  commonValue?: number | null;
+  excluded?: string | null;
+  excludedReason?: string | null;
+  /** Goals prevented /90 = xGOT faced − goals conceded */
+  parts?: { xgot: number; goals: number } | null;
   /** RATING_SPEC: weight of the metric in the rating of the position (the 8 add up to 100) */
   weight?: number;
   distribution: {
@@ -191,7 +200,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                   <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
                     {st.weight != null ? <span title="Weight in the rating">{st.weight}% · </span> : null}
                     {medVal != null ? `Med ${avgText} · ` : ""}
-                    {rankNum != null ? `#${rankNum}` : "NO DATA"}
+                    {st.excluded && st.excluded !== "no_data" ? <span title={st.excludedReason || undefined}>EXCLUDED</span> : rankNum != null ? `#${rankNum}` : "NO DATA"}
                   </span>
                 )}
               </div>
@@ -367,6 +376,27 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
               </button>
             </div>
 
+            {selectedMetric.excludedReason && (
+              <p className="mb-3 text-[12px] text-[var(--text-muted)] shrink-0">
+                <span className="font-mono text-[10.5px] uppercase text-[var(--alert)]">Excluded</span> · {selectedMetric.excludedReason}. It does not count in her score.
+              </p>
+            )}
+            {selectedMetric.parts && (
+              <div className="mb-3 shrink-0 border border-[var(--rule-strong)] text-[13px]">
+                {(
+                  [
+                    ["xGOT faced /90", selectedMetric.parts.xgot],
+                    ["Goals conceded /90", selectedMetric.parts.goals],
+                  ] as const
+                ).map(([lbl, v]) => (
+                  <div key={lbl} className="flex justify-between px-3 py-1.5 border-b last:border-0 border-[var(--rule)]">
+                    <span className="text-[var(--text-muted)]">{lbl}</span>
+                    <span className="font-num tabular-nums">{v.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* Drawer Tab Switcher (§2.6) */}
             <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
               <div className="inline-flex border border-[var(--rule-strong)]">
@@ -394,7 +424,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                 <div className="inline-flex border border-[var(--rule-strong)]">
                   {(
                     [
-                      ["raw", "Raw value"],
+                      ["raw", selectedMetric.commonValue !== undefined ? "Common scale" : "Raw value"],
                       ["adjusted", "Adjusted by league level"],
                     ] as const
                   ).map(([k, lbl]) => (
@@ -418,7 +448,11 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
             {drawerTab === "others" ? (
               <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
                 <p className="font-mono text-[10px] text-[var(--text-muted)] pb-1">
-                  {otherMode === "raw"
+                  {selectedMetric.commonValue !== undefined
+                    ? otherMode === "raw"
+                      ? "Every league on the same scale (Opta and Wyscout count things differently), before the league level."
+                      : "The same values with the league-level coefficient, exactly as the World score reads them."
+                    : otherMode === "raw"
                     ? "Her raw value compared against each league's ≥ 450′ group. Raw values are not equally hard in every league."
                     : "Value adjusted by league-level coefficient (World scale logic) before comparing across leagues."}
                 </p>
@@ -427,10 +461,13 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                     No other leagues with ≥ 8 players in this position group.
                   </div>
                 ) : (
-                  (selectedMetric.otherLeagues || []).map((lg) => {
+                  (selectedMetric.otherLeagues || []).map((league) => {
+                    const v2 = selectedMetric.commonValue !== undefined;
+                    const lg = v2 && otherMode === "adjusted" && league.adjusted ? { ...league, values: league.adjusted, p5: percentileLinear(league.adjusted, 5), p95: percentileLinear(league.adjusted, 95) } : league;
                     const myRaw = selectedMetric.value;
-                    const myAdj =
-                      myRaw == null
+                    const myAdj = v2
+                      ? (otherMode === "adjusted" ? selectedMetric.worldValue : selectedMetric.commonValue) ?? null
+                      : myRaw == null
                         ? null
                         : otherMode === "adjusted"
                           ? selectedMetric.isPct
@@ -501,7 +538,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
 
                         <div className="w-[95px] shrink-0 text-right font-mono">
                           <div className="text-[11px] font-bold text-white">
-                            #{wouldRank} / {lg.count}
+                            #{wouldRank} / {Math.max(wouldRank, lg.count)}
                           </div>
                           <div className="text-[11px] font-bold" style={{ color: scoreColor(sc ?? 0, 100) }}>
                             Score {sc ?? "—"}
@@ -638,6 +675,7 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
             </div>
             <div className="pt-2 font-mono text-[9.5px] text-[var(--text-dim)] shrink-0">
               Score 0 = level of the worst 5 % · 100 = level of the best 5 % · players below {minMinutes}′ are scored but not counted
+              {selectedMetric.commonValue !== undefined ? " · in order of the value adjusted by sample size" : ""}
             </div>
             </>
             )}

@@ -11,6 +11,7 @@
  * Env: SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY (.env.local is read if present).
  */
 import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { LINE_OF_GROUP, DEFAULT_BARGAIN, bargainRatio, roundValue, valueModel } from "../src/lib/marketValue.ts";
 import { leagueLevelResolver } from "../src/lib/leagueLevels.ts";
@@ -75,6 +76,8 @@ console.log(`Leídas ${players.length} jugadoras y ${stats.length} temporadas en
 
 // Scoring v2 switched on (app-cache/scoring-v2): the same stored scores the web shows. Not readable → stop, never mix
 async function stored(path, optional = false) {
+  // Preview against a local run (scripts/recompute_scores_v2.mjs --out): only with --dry
+  if (dry && process.env.SCORING_V2_DIR) return path === FILES.settings ? Buffer.from('{"on":true}') : readFileSync(join(process.env.SCORING_V2_DIR, path));
   for (let attempt = 1; ; attempt++) {
     const res = await fetch(`${URL_}/storage/v1/object/app-cache/${path}`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } }).catch(() => null);
     if (res?.ok) return Buffer.from(await res.arrayBuffer());

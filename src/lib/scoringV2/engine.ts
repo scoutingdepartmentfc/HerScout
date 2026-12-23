@@ -9,7 +9,7 @@
 import { addRatingMetrics, addTeamShare, broaderGroups, goalBonus, median, percentileLinear, rankOf, MIN_POOL_PLAYERS, BONUS_KEYS, type ScoreConfig } from "../positionalScoring.ts";
 import { RATING_KEYS, providerOf } from "../ratingCatalogue.ts";
 import { weightedAverage, type ExcludedReason } from "./missing.ts";
-import { adjust, hasValue, inputsOf, isProduction, leagueMean, type Inputs, type V2Row } from "./inputs.ts";
+import { adjust, hasValue, inputsOf, isProduction, leagueMean, type Inputs, type MetricInput, type V2Row } from "./inputs.ts";
 import { applyCoef, spreadOf, toCommonScale, type Spread } from "./deviation.ts";
 import { EARLY_MATCHES, onScale, referenceMinimum, scaleOf, type Scale } from "./scale.ts";
 import { exclusionKey, runLeagueChecks, type CheckResult, type LeagueValues, type Scope } from "./checks.ts";
@@ -210,7 +210,10 @@ export function computeV2(input: EngineInput): EngineOut {
   const { results: checks, excluded } = runLeagueChecks(leagueValues);
   for (const p of prepared) {
     const ex = excluded.get(exclusionKey(p.row.competition_id, p.row.season_id, scopeOf(p.row.grupo_demarcacion)));
-    if (ex) for (const [key, why] of Array.from(ex.entries())) p.inputs[key] = { missing: why };
+    if (ex) for (const [key, why] of Array.from(ex.entries())) {
+      const now = p.inputs[key];
+      p.inputs[key] = { missing: why, ...(hasValue(now) && why === "check" ? { was: now } : {}) };
+    }
   }
 
   // ── Reference players of a position in a league ──
@@ -422,14 +425,15 @@ export function computeV2(input: EngineInput): EngineOut {
     const metricOut = (key: string, weight: number, invert?: boolean): MetricOut => {
       const input = p.inputs[key];
       const ok = hasValue(input);
+      const shown = ok ? input : (input as { was?: MetricInput } | undefined)?.was;
       const score = L.one(key, invert);
       const wv = W.one(key, invert);
       const adj = ok ? adjust(p.row, key, input, g.metrics[key]?.mean ?? null) : null;
       return {
-        key, weight, raw: ok ? input.value : null, adj, score,
+        key, weight, raw: shown?.value ?? null, adj, score,
         common: ok ? commonValue(p, p.bucket, g.cfg.grupo, key) : null, world: wv.v, worldScore: wv.score,
         rank: adj == null ? null : rankOf(g.dists[key] || [], adj + (invert ? -1e-9 : 1e-9), invert),
-        ...(ok && input.parts ? { parts: input.parts } : {}),
+        ...(shown?.parts ? { parts: shown.parts } : {}),
         // Missing for her, or her league has it but the group that sets the scale does not
         ...(!ok ? { excluded: (input as { missing: ExcludedReason } | undefined)?.missing ?? ("no_data" as const) } : score == null ? { excluded: "not_available" as const } : {}),
       };

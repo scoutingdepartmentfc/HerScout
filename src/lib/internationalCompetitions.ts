@@ -42,6 +42,9 @@ export function isDomesticRow(r: RatingRowLike): boolean {
   return !NON_DOMESTIC_NAME.test(c?.name || "");
 }
 
+/** Domestic cup (it only gives a score when she has no league). */
+export const isCupRow = (r: RatingRowLike) => CUP_NAME.test(r.competitions?.name || "");
+
 /**
  * The season row a player's rating comes from, everywhere (profile, Player Database, club squad, Lab, 11 Builder,
  * reports): her domestic league (most minutes if she played two); without a league her domestic cup; else the

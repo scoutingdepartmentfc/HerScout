@@ -11,11 +11,12 @@
  * Env: SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY (.env.local is read if present).
  */
 import { readFileSync, existsSync } from "node:fs";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { LINE_OF_GROUP, DEFAULT_BARGAIN, bargainRatio, roundValue, valueModel } from "../src/lib/marketValue.ts";
 import { leagueLevelResolver } from "../src/lib/leagueLevels.ts";
-import { isCurrentSeason, seasonRatingRow } from "../src/lib/currentSeason.ts";
+import { isCurrentSeason, isRated, seasonRatingRow } from "../src/lib/currentSeason.ts";
 import { TeamMatches } from "../src/lib/teamMatches.ts";
+import { FILES, unpackScore } from "../src/lib/scoringV2/store.ts";
 
 if (existsSync(".env.local")) {
   for (const line of readFileSync(".env.local", "utf8").split("\n")) {
@@ -72,6 +73,30 @@ const caps = await byRange("player_national_teams", "player_id,team_name,caps", 
 const matches = await byId("matches", "id,competition_id,season_id,home_team_id,away_team_id", "&has_stats=eq.true");
 console.log(`Leídas ${players.length} jugadoras y ${stats.length} temporadas en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
+// Scoring v2 switched on (app-cache/scoring-v2): the same stored scores the web shows. Not readable → stop, never mix
+async function stored(path, optional = false) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${URL_}/storage/v1/object/app-cache/${path}`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } }).catch(() => null);
+    if (res?.ok) return Buffer.from(await res.arrayBuffer());
+    if (optional && res && (res.status === 404 || res.status === 400)) return null;
+    if (attempt >= 4) throw new Error(`${path}: HTTP ${res?.status ?? "?"}`);
+    await new Promise((r) => setTimeout(r, 2000 * attempt));
+  }
+}
+const settings = await stored(FILES.settings, true);
+if (settings && JSON.parse(settings.toString("utf8")).on === true) {
+  const { run } = JSON.parse((await stored(FILES.current)).toString("utf8"));
+  const index = JSON.parse(gunzipSync(await stored(FILES.index(run))).toString("utf8"));
+  for (const r of stats) {
+    const s = unpackScore(index.rows[r.id]);
+    const h = index.header[r.player_id];
+    r.ovr_league = s?.league ?? null;
+    r.ovr_world = s?.world ?? null;
+    r.v2 = { header: h?.[0] === r.id, current: h?.[0] === r.id && h[1] === 1 };
+  }
+  console.log(`Notas v2 (${run})`);
+}
+
 const compById = new Map(comps.map((c) => [c.id, c]));
 const seasonById = new Map(seasons.map((s) => [s.id, s]));
 const teamById = new Map(teams.map((t) => [t.id, t]));
@@ -96,7 +121,7 @@ const realValues = new Map();
 
 const rowOf = new Map();
 const input = players.map((p) => {
-  const row = seasonRatingRow((rowsBy.get(p.id) || []).filter((r) => Number(r.ovr_league) > 0));
+  const row = seasonRatingRow((rowsBy.get(p.id) || []).filter((r) => isRated(r)));
   rowOf.set(p.id, row);
   const games = teamMatches.of(row);
   const t = teamById.get(p.current_team_id);

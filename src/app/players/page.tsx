@@ -483,10 +483,10 @@ const EDITABLE_POSITIONS = [
 
     if (minRatingFilter !== "all") {
       const minR = Number(minRatingFilter);
-      if (!isNaN(minR)) list = list.filter((p) => ((minScope === "world" ? p.notaWorld : p.notaGlobal) || 0) >= minR);
+      if (!isNaN(minR)) list = list.filter((p) => ((minScope === "world" ? p.notaWorld : p.notaGlobal) ?? -1) >= minR);
     }
     if (currentSeasonOnly) {
-      list = list.filter((p) => !p.scoreSeason && (p.notaGlobal || 0) > 0);
+      list = list.filter((p) => !p.scoreSeason && p.notaGlobal != null);
     }
 
     const fieldMap: Record<string, keyof PlayerRow> = {

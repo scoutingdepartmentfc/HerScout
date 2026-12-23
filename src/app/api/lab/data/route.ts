@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { labBase } from "@/lib/labServer";
+import { labCommonScale } from "@/lib/scoringV2/labScale";
+import { v2Scores } from "@/lib/scoringV2/server";
 import { LAB_WARM_KEYS, labDataset } from "@/lib/labDataset";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +33,8 @@ export async function GET(req: NextRequest) {
     const base = await labBase(db);
     const ds = await labDataset(db, base, keys);
     const { comps, teamTier } = base;
+    // Scoring v2 §3.7: never raw values of two providers on one axis
+    const values = (await v2Scores()) ? labCommonScale(ds, keys) : ds.values;
 
     const compIds: string[] = [];
     const compIdx = new Map<string, number>();
@@ -43,7 +47,7 @@ export async function GET(req: NextRequest) {
         compIds.push(competitionId);
         compIdx.set(competitionId, ci);
       }
-      rows.push([playerId, ci, minutes, grupo, (teamId && teamTier.get(teamId)) || null, ...keys.map((k) => ds.values[k]?.[i] ?? null)]);
+      rows.push([playerId, ci, minutes, grupo, (teamId && teamTier.get(teamId)) || null, ...keys.map((k) => values[k]?.[i] ?? null)]);
     });
 
     // The metrics of the role presets, read in the background so the next click does not wait

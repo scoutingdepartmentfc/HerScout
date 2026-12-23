@@ -7,8 +7,9 @@ import { NO_CLUB_DATA, preferOptaClub } from "@/lib/playerClub";
 import { fewMinutesLast, hasFewMinutes, isLowSample } from "@/lib/sampleSize";
 import { TeamMatches, fetchPlayedMatches } from "@/lib/teamMatches";
 import { leagueId, playerInLeagues } from "@/lib/leagueId";
-import { isCurrentSeason, pickScoreSeason } from "@/lib/currentSeason";
-import { ratingRow } from "@/lib/internationalCompetitions";
+import { isCurrentSeason, isRated, pickScoreSeason } from "@/lib/currentSeason";
+import { scoresTag, v2Scores, withV2 } from "@/lib/scoringV2/server";
+import { isDomesticRow, ratingRow } from "@/lib/internationalCompetitions";
 import { getLeagueSubPriority } from "@/lib/leagueCountry";
 import { fetchSeasonStatsRows, perfilSelect } from "@/lib/seasonStatsRows";
 import { playersInvalidatedAt, readPlayersSnapshot, writePlayersSnapshot } from "@/lib/playersSnapshot";
@@ -106,6 +107,8 @@ async function fetchRecentTeams(db: any, playerIds: string[]) {
 const NO_STORE = { "Cache-Control": "no-store", "Vercel-CDN-Cache-Control": "no-store" };
 
 type ProcessedSeason = {
+  /** Which scores it was built with (scoresTag); copies of before v2 have none */
+  scoring?: string;
   list: any[];
   /** Built while some players could not be read (database overloaded): served, never cached */
   incomplete?: boolean;
@@ -311,6 +314,8 @@ async function loadBaseData(db: any): Promise<BaseData> {
       fetchPlayedMatches(db),
       loadPlayerValues(true),
     ]);
+    const v2 = await v2Scores();
+    withV2(rows, v2);
     const teamMatches = new TeamMatches(playedMatches, rows);
     const { trendByPlayer, last5ByPlayer } = trendsRes;
     const levelOf = leagueLevelResolver((compLevelsRes as any)?.data || [], (sdLRes as any)?.data || []);
@@ -487,7 +492,7 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
 
       // OVR (v3.9): her domestic league's row of the current season (same as the profile), not an average with
       // the Champions League or national-team games. No rated row this season → her latest rated season.
-      const rated = (rows: any[]) => rows.filter((r: any) => Number(r.ovr_league) > 0);
+      const rated = (rows: any[]) => rows.filter((r: any) => isRated(r));
       // Every season in scope = exactly the profile header's row
       const chosen = season === "all" ? null : ratingRow(rated(recentRows));
       const picked = chosen ? { row: chosen, lastSeason: false } : pickScoreSeason(rated(playerRows));
@@ -502,7 +507,7 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
       const teamName = p.fm_team_name || linkedSdClub?.name || p.teams?.name || NO_CLUB_DATA;
       const hasClub = !!(p.fm_team_name || linkedSdClub || p.teams);
       const sdLeagueFromOpta = !p.current_league_name && latestRow.competition_id ? sdLeagueByOptaCompId.get(latestRow.competition_id) || null : null;
-      const leagueName = p.current_league_name || sdLeagueFromOpta?.name || latestRow.competitions?.name || null;
+      const leagueName = p.current_league_name || sdLeagueFromOpta?.name || (latestRow.v2 ? (scoreRow?.competitions?.name ?? playerRows.find((r: any) => isDomesticRow(r))?.competitions?.name) : latestRow.competitions?.name) || null;
       const isCurrentSeasonPlayer = season !== "all" || currentRows.length > 0 || Boolean(p.current_league_name);
       const sdLevel = p.sd_league_code ? leagueLevelByCode.get(p.sd_league_code) || null : null;
       const subPrio = leagueName ? getLeagueSubPriority(leagueName) : 4;
@@ -592,7 +597,13 @@ function processSeason(base: BaseData, season: string): ProcessedSeason {
         notaFisico,
         hasRatings: true,
         // the rating's own row decides (97′ in her league = low sample, whatever she played elsewhere)
-        lowSample: !!scoreRow && isLowSample(scoreRow.minutes_played, teamMatches.of(scoreRow), scoreRow.matches_played),
+        // Scoring v2: under the league's reference minimum · under the display minimum (no score) · 30 % of the weight missing
+        ...(scoreRow?.v2
+          ? { scoreMinutes: Number(scoreRow.minutes_played) || 0, scoreNoMinutes: scoreRow.v2.few, scoreIncomplete: scoreRow.v2.incomplete,
+              scoreRank: scoreRow.v2.rank, scoreTotal: scoreRow.v2.total,
+              scoreFrom: picked.lastSeason ? [`${scoreRow.competitions?.name || ""} ${scoreRow.seasons?.name || ""}`.trim(), scoreRow.teams?.name].filter(Boolean).join(" · ") : null }
+          : {}),
+        lowSample: scoreRow?.v2 ? scoreRow.v2.low : !!scoreRow && isLowSample(scoreRow.minutes_played, teamMatches.of(scoreRow), scoreRow.matches_played),
         // order by rating: under 450′ or 3 matches after the rest, whether or not she has the tag
         fewMinutes: scoreRow ? hasFewMinutes(scoreRow.minutes_played, scoreRow.matches_played) : hasFewMinutes(totalMins, totalMatches),
       });
@@ -780,14 +791,15 @@ const LIST_CACHE = { "Vercel-CDN-Cache-Control": "max-age=60", "Cache-Control": 
 async function getProcessed(db: any, season: string): Promise<ProcessedSeason> {
   await syncInvalidation();
   const resetAt = cacheResetStore.__herscoutPlayersCacheResetAt ?? 0;
+  const tag = await scoresTag();
   const hit = processedCache.get(season);
-  if (hit && hit.timestamp >= resetAt && Date.now() - hit.timestamp < CACHE_TTL_MS) return hit.value;
+  if (hit && (hit.value.scoring ?? "v1") === tag && hit.timestamp >= resetAt && Date.now() - hit.timestamp < CACHE_TTL_MS) return hit.value;
   const pending = processedInflight.get(season);
   if (pending) return pending;
 
   const job = (async () => {
     const snap = await readPlayersSnapshot<ProcessedSeason>(season);
-    if (snap && snap.builtFrom >= resetAt) {
+    if (snap && (snap.value.scoring ?? "v1") === tag && snap.builtFrom >= resetAt) {
       processedCache.set(season, { timestamp: Date.now(), value: snap.value });
       return snap.value;
     }
@@ -801,11 +813,16 @@ async function getProcessed(db: any, season: string): Promise<ProcessedSeason> {
   }
 }
 
+let baseTag = "";
 /** Calcula el listado desde la base de datos y lo deja guardado para las demás instancias. */
 async function buildAndStore(db: any, season: string): Promise<ProcessedSeason> {
+  const tag = await scoresTag();
+  // Scores changed (new run, or the switch): the rows in memory carry the old ones
+  if (baseCache && baseTag !== tag) baseCache = null;
   const base = await loadBaseData(db);
+  baseTag = tag;
   const builtFrom = baseCache?.readStartedAt ?? Date.now();
-  const value = processSeason(base, season);
+  const value: ProcessedSeason = { ...processSeason(base, season), scoring: tag };
   if (!base.incomplete) {
     processedCache.set(season, { timestamp: Date.now(), value });
     await writePlayersSnapshot(season, value, builtFrom);

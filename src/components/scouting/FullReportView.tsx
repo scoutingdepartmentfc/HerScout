@@ -17,7 +17,7 @@ import {
   type PillarEntry,
   type VideoEntry,
 } from "@/lib/spondaReportOptions";
-import { pickScoreSeason, shortSeason } from "@/lib/currentSeason";
+import { isRated, pickScoreSeason, shortSeason } from "@/lib/currentSeason";
 import { getPositionBadge } from "@/lib/positions";
 import { scoreColor } from "@/lib/scorePalette";
 import { Bandera } from "./Bandera";
@@ -186,8 +186,8 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
   const secondary: string[] = (sp.secondaryPositions || []).map((s: string) => normalizePositionCode(s)).filter((s: string) => s !== pos);
 
   const seasonStats: any[] = playerData?.seasonStats || [];
-  const data = pickScoreSeason(seasonStats.filter((r) => !r.esTotal && !r.sinNotas && Number(r.nota_global) > 0));
-  const dataScore = data.row ? Math.round(Number((data.row as any).nota_global)) : null;
+  const data = pickScoreSeason(seasonStats.filter((r) => !r.esTotal && !r.sinNotas && isRated(r, "nota_global")));
+  const dataScore = (data.row as any)?.nota_global != null ? Math.round(Number((data.row as any).nota_global)) : null;
 
   const similarList: any[] = Array.isArray(sp.similarPlayers) ? sp.similarPlayers : [];
   const similarKey = similarList.map((s) => s.playerId).join(",");

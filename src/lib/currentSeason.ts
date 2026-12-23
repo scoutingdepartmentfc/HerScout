@@ -68,7 +68,27 @@ export const MIN_CURRENT_SCORE_MINUTES = 350;
 /** "Last season" ended at most this long before now: an older score is no longer shown as hers. */
 const LAST_SEASON_MAX_DAYS = CURRENT_SEASON_GRACE_DAYS + 365;
 
+/** Scoring v2: what a stored score adds to its season row (lib/scoringV2/server). Rows without it are v1. */
+export interface RowV2 {
+  /** Under the display minimum: no score, "Not enough minutes" */
+  few: boolean;
+  low: boolean;
+  incomplete: boolean;
+  rank: number | null;
+  total: number;
+  /** Her score comes from this row; `current` = her current club's league, this season */
+  header: boolean;
+  current: boolean;
+}
+
+/** The row has a rating. In v2 a 0 is a real score and the header row always counts, even without minutes enough. */
+export function isRated(r: any, key = "ovr_league"): boolean {
+  if (r?.v2) return r.v2.header || r[key] != null;
+  return Number(r?.[key]) > 0;
+}
+
 type SeasonRow = RatingRowLike & {
+  v2?: RowV2 | null;
   seasons?: (SeasonInfo & { name?: string | null; start_date?: string | null }) | null;
 };
 
@@ -83,6 +103,11 @@ export function pickScoreSeason<T extends SeasonRow>(
   rated: T[],
   now: number = Date.now()
 ): { row: T | null; lastSeason: boolean } {
+  // Scoring v2 §3.6: chosen once for everybody (lib/scoringV2/headerRow), stored with the scores
+  if (rated.some((r) => r.v2)) {
+    const row = rated.find((r) => r.v2?.header) ?? null;
+    return { row, lastSeason: !!row && !row.v2!.current };
+  }
   const current = rated.filter((r) => isCurrentSeason(r.seasons, now));
   const minutes = current.reduce((n, r) => n + (Number(r.minutes_played) || 0), 0);
   if (current.length && minutes >= MIN_CURRENT_SCORE_MINUTES) return { row: ratingRow(current), lastSeason: false };

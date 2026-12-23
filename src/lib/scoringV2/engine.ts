@@ -44,6 +44,8 @@ export interface MetricOut {
   /** After the small-sample adjustment */
   adj: number | null;
   score: number | null;
+  /** On Opta's worldwide scale, before the league coefficient ("In other leagues") and after it */
+  common: number | null;
   world: number | null;
   worldScore: number | null;
   rank: number | null;
@@ -54,6 +56,8 @@ export interface MetricOut {
 
 export interface RowOut {
   id: string;
+  player: string;
+  team: string | null;
   /** Under the display minimum both are null */
   league: number | null;
   world: number | null;
@@ -70,9 +74,25 @@ export interface RowOut {
   low: boolean;
   few: boolean;
   incomplete: boolean;
+  /** The 8 metrics of her position, with the official weights */
   metrics: MetricOut[];
+  /** The rest of the catalogue (weight 0): only for "Try for me only" weights with other metrics */
+  others: MetricOut[];
   group: string;
   worldGroup: string;
+}
+
+/** A player of the World group of a position: what similar players, other leagues and test weights compare. */
+export interface PoolPlayer {
+  player: string;
+  row: string;
+  comp: string;
+  season: string;
+  minutes: number;
+  /** In the order of RATING_KEYS */
+  scores: (number | null)[];
+  common: (number | null)[];
+  world: (number | null)[];
 }
 
 export interface MetricScale {
@@ -100,6 +120,8 @@ export interface GroupOut {
   widened: string | null;
   /** Weighted average of each reference player of this league */
   strip: number[];
+  /** Metric scores (order of RATING_KEYS) of the players that set the scale: other weights can be tried on them */
+  setters: (number | null)[][];
 }
 
 export interface WorldGroupOut {
@@ -114,6 +136,8 @@ export interface EngineOut {
   rows: Map<string, RowOut>;
   groups: Map<string, GroupOut>;
   worldGroups: Map<string, WorldGroupOut>;
+  /** `${season start year}|${position group}` → reference players worldwide */
+  pools: Map<string, PoolPlayer[]>;
   checks: CheckResult[];
 }
 
@@ -264,7 +288,7 @@ export function computeV2(input: EngineInput): EngineOut {
     const scores = g.cfg.metrics.map((m) => one(m.key, m.invert));
     const avg = weightedAverage(scores.map((score, i) => ({ score, weight: g.cfg.metrics[i].weight ?? 1 })));
     const bonus = bonusOf(g.cfg, one);
-    return { scores, avg, bonus, c: avg.value == null ? null : avg.value + bonus };
+    return { scores, avg, bonus, one, c: avg.value == null ? null : avg.value + bonus };
   };
   const groupFor = (p: Prepared): LeagueGroup => {
     const cfg = configFor(p.row.primary_position, p.row.grupo_demarcacion);
@@ -276,7 +300,7 @@ export function computeV2(input: EngineInput): EngineOut {
     const metrics: Record<string, MetricScale> = {};
     const dists: Record<string, number[]> = {};
     const own = src.source === "own" ? src.ref : refOf(league, src.widened ? broaderGroups(cfg.grupo).groups : [cfg.grupo]);
-    for (const k of Array.from(new Set([...cfg.metrics.map((m) => m.key), ...(cfg.bonus?.enabled ? [BONUS_KEYS.goals, BONUS_KEYS.xg] : [])]))) {
+    for (const k of RATING_KEYS) {
       const d = distOf(src.ref, k);
       const s = metricScale(d.mean, d.vals);
       if (s) metrics[k] = s;
@@ -294,6 +318,7 @@ export function computeV2(input: EngineInput): EngineOut {
     g = {
       key, comp: p.row.competition_id, season: p.row.season_id, position: cfg.id, grupo: cfg.grupo, n: setters.length, refMin: refMin.get(league)!,
       scale: scaleOf(setters.map((y) => y.s.c!)), metrics, source: src.source, sourceLabel: src.label, widened: src.widened,
+      setters: src.ref.map((x) => { const { one } = leagueScores(x, base); return RATING_KEYS.map((k) => one(k)); }),
       strip: asc(mine.map((y) => y.s.c!)), cs: asc(mine.map((y) => y.s.c!)), ids: new Set(mine.map((y) => y.x.row.player_id)), dists, cfg,
     };
     groups.set(key, g);
@@ -358,7 +383,7 @@ export function computeV2(input: EngineInput): EngineOut {
     const out = g.cfg.metrics.map((m) => one(m.key, m.invert));
     const avg = weightedAverage(out.map((o, i) => ({ score: o.score, weight: g.cfg.metrics[i].weight ?? 1 })));
     const bonus = bonusOf(g.cfg, (k) => one(k).score);
-    return { out, avg, bonus, c: avg.value == null ? null : avg.value + bonus };
+    return { out, avg, bonus, one, c: avg.value == null ? null : avg.value + bonus };
   };
   const worldFor = (p: Prepared): WGroup => {
     const cfg = configFor(p.row.primary_position, p.row.grupo_demarcacion);
@@ -368,7 +393,7 @@ export function computeV2(input: EngineInput): EngineOut {
     const pool = poolOf(p.bucket, cfg.grupo);
     const medians: Record<string, number | null> = {};
     const metrics: Record<string, MetricScale> = {};
-    for (const k of Array.from(new Set([...cfg.metrics.map((m) => m.key), ...(cfg.bonus?.enabled ? [BONUS_KEYS.goals, BONUS_KEYS.xg] : [])]))) {
+    for (const k of RATING_KEYS) {
       medians[k] = median(pool.map((x) => commonValue(x, p.bucket, cfg.grupo, k)).filter((v): v is number => v != null));
       const s = metricScale(null, asc(pool.map((x) => worldValue(x, { medians, cfg }, k)).filter((v): v is number => v != null)));
       if (s) metrics[k] = s;
@@ -394,26 +419,29 @@ export function computeV2(input: EngineInput): EngineOut {
     const insideW = w.ids.has(p.row.player_id);
     const league = few || L.c == null || !g.scale ? null : onScale(L.c, g.scale);
     const world = few || W.c == null || !w.scale ? null : onScale(W.c, w.scale);
+    const metricOut = (key: string, weight: number, invert?: boolean): MetricOut => {
+      const input = p.inputs[key];
+      const ok = hasValue(input);
+      const score = L.one(key, invert);
+      const wv = W.one(key, invert);
+      const adj = ok ? adjust(p.row, key, input, g.metrics[key]?.mean ?? null) : null;
+      return {
+        key, weight, raw: ok ? input.value : null, adj, score,
+        common: ok ? commonValue(p, p.bucket, g.cfg.grupo, key) : null, world: wv.v, worldScore: wv.score,
+        rank: adj == null ? null : rankOf(g.dists[key] || [], adj + (invert ? -1e-9 : 1e-9), invert),
+        ...(ok && input.parts ? { parts: input.parts } : {}),
+        // Missing for her, or her league has it but the group that sets the scale does not
+        ...(!ok ? { excluded: (input as { missing: ExcludedReason } | undefined)?.missing ?? ("no_data" as const) } : score == null ? { excluded: "not_available" as const } : {}),
+      };
+    };
     out.set(p.row.id, {
-      id: p.row.id, league, world, c: L.c, cw: W.c, bonus: L.bonus, bonusWorld: W.bonus,
+      id: p.row.id, player: p.row.player_id, team: p.row.team_id ?? null, league, world, c: L.c, cw: W.c, bonus: L.bonus, bonusWorld: W.bonus,
       rank: league == null ? null : rankOf(g.cs, L.c! + 1e-9), total: g.cs.length + (inside ? 0 : 1),
       worldRank: world == null ? null : rankOf(w.cs, W.c! + 1e-9), worldTotal: w.cs.length + (insideW ? 0 : 1),
       minutes: p.minutes, low: !few && !isRef(p), few, incomplete: L.avg.incomplete,
       group: g.key, worldGroup: w.key,
-      metrics: g.cfg.metrics.map((m, i) => {
-        const input = p.inputs[m.key];
-        const s = g.metrics[m.key];
-        const ok = hasValue(input);
-        const adj = ok ? adjust(p.row, m.key, input, s?.mean ?? null) : null;
-        return {
-          key: m.key, weight: m.weight ?? 1, raw: ok ? input.value : null, adj, score: L.scores[i], world: W.out[i].v, worldScore: W.out[i].score,
-          rank: adj == null ? null : rankOf(g.dists[m.key] || [], adj + (m.invert ? -1e-9 : 1e-9), m.invert),
-          ...(ok && input.parts ? { parts: input.parts } : {}),
-          // Her league has it, but the group that sets the scale does not
-          ...(ok && L.scores[i] == null ? { excluded: "not_available" as const } : {}),
-          ...(ok ? {} : { excluded: (input as { missing: ExcludedReason } | undefined)?.missing ?? "no_data" }),
-        };
-      }),
+      metrics: g.cfg.metrics.map((m) => metricOut(m.key, m.weight ?? 1, m.invert)),
+      others: RATING_KEYS.filter((k) => !g.cfg.metrics.some((m) => m.key === k) && hasValue(p.inputs[k])).map((k) => metricOut(k, 0)),
     });
   }
   const strip = <T extends { cs: number[]; ids: Set<string>; cfg: ScoreConfig }>(m: Map<string, T>) =>
@@ -423,7 +451,21 @@ export function computeV2(input: EngineInput): EngineOut {
       delete (rest as { medians?: unknown }).medians;
       return [k, rest];
     }));
-  return { rows: out, groups: strip(groups) as unknown as Map<string, GroupOut>, worldGroups: strip(worldGroups) as unknown as Map<string, WorldGroupOut>, checks };
+  // A position group's World players, from any group of that position (their metric scales are the same)
+  const pools = new Map<string, PoolPlayer[]>();
+  for (const [key, g] of Array.from(worldGroups.entries())) {
+    const bucket = key.split("|")[0];
+    const k = `${bucket}|${g.cfg.grupo}`;
+    if (pools.has(k)) continue;
+    pools.set(k, poolOf(bucket, g.cfg.grupo).map((x) => {
+      const { one } = worldScores(x, g);
+      return {
+        player: x.row.player_id, row: x.row.id, comp: x.row.competition_id, season: x.row.season_id, minutes: x.minutes,
+        scores: RATING_KEYS.map((m) => one(m).score), common: RATING_KEYS.map((m) => commonValue(x, bucket, g.cfg.grupo, m)), world: RATING_KEYS.map((m) => one(m).v),
+      };
+    }));
+  }
+  return { rows: out, pools, groups: strip(groups) as unknown as Map<string, GroupOut>, worldGroups: strip(worldGroups) as unknown as Map<string, WorldGroupOut>, checks };
 }
 
 export { RATING_KEYS };

@@ -1,4 +1,5 @@
-import { seasonRatingRow } from "@/lib/currentSeason";
+import { isRated, seasonRatingRow } from "@/lib/currentSeason";
+import { v2Scores, withV2 } from "@/lib/scoringV2/server";
 import { knownPosition } from "@/lib/mainPosition";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -22,7 +23,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     db
       .from("player_season_stats")
       .select(
-        `season_id, competition_id, matches_played, starts, minutes_played, goals_p90, assists_p90, demarcacion,
+        `id, player_id, season_id, competition_id, matches_played, starts, minutes_played, goals_p90, assists_p90, demarcacion,
          nota_global, ovr_league, ovr_world, nota_ataque, nota_construccion, nota_defensa, score_general,
          seasons ( name, start_date, end_date, is_active ), competitions ( name, logo_url, country )`
       )
@@ -37,11 +38,11 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
   // Current season = competitions starting up to ~9 months before the latest one (league, cup and UWCL
   // of the same season start on different dates); among them, the one with most minutes (usually the league)
-  const rows = (statsRes.data || []) as any[];
+  const rows = withV2((statsRes.data || []) as any[], await v2Scores());
   const startOf = (r: any) => new Date(r.seasons?.start_date || 0).getTime();
   const latest = Math.max(0, ...rows.map(startOf));
   // Rated: the row her rating comes from everywhere (Player Database, profile)
-  const season = seasonRatingRow(rows.filter((r) => Number(r.ovr_league) > 0)) ?? rows
+  const season = seasonRatingRow(rows.filter((r) => isRated(r))) ?? rows
     .filter((r) => latest - startOf(r) < 270 * 24 * 60 * 60 * 1000)
     .sort((a, b) => (b.minutes_played || 0) - (a.minutes_played || 0))[0];
 

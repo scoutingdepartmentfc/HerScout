@@ -45,7 +45,7 @@ import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { getFlagUrl } from "@/components/scouting/Bandera";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { getPositionBadge } from "@/lib/positions";
-import { seasonRatingRow } from "@/lib/currentSeason";
+import { isRated, seasonRatingRow } from "@/lib/currentSeason";
 import { getTeamColors } from "@/lib/teamColors";
 import { scoreColor, SCORE_ON_TEXT, getContractStatus } from "@/lib/scorePalette";
 
@@ -186,9 +186,9 @@ export const ScoutReportDossierView: React.FC<ScoutReportDossierViewProps> = ({
   );
   // v3.9: the rating is her domestic league's in the current season (latest rated season if none), League and
   // World, the same row as the profile and Player Database; the header shows League | World | Both
-  const ratedRows = seasonStats.filter((r) => !r.esTotal && !r.sinNotas && Number(r.nota_global) > 0);
+  const ratedRows = seasonStats.filter((r) => !r.esTotal && !r.sinNotas && isRated(r, "nota_global"));
   const scoreRow: any = seasonRatingRow(ratedRows);
-  const notaGlobalAvg = scoreRow ? Math.round(Number(scoreRow.nota_global)) : null;
+  const notaGlobalAvg = scoreRow?.nota_global != null ? Math.round(Number(scoreRow.nota_global)) : null;
   const worldAvg = scoreRow && scoreRow.ovr_world != null ? Math.round(Number(scoreRow.ovr_world)) : null;
 
   let matchRatingSum = 0;

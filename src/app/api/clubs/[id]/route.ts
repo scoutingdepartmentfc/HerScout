@@ -1,8 +1,9 @@
+import { v2Scores, withV2 } from "@/lib/scoringV2/server";
 import { knownPosition } from "@/lib/mainPosition";
 import { loadPlayerValues, valueFieldsOf } from "@/lib/marketValueServer";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
+import { isRated, isCurrentSeason, seasonRatingRow } from "@/lib/currentSeason";
 import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 import { getPositionGroup, normalizeClubKey } from "@/lib/clubTiers";
 import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
@@ -131,14 +132,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
     const squadIds = (squadRaw || []).map((p: any) => p.id);
 
+    const v2 = await v2Scores();
     // Season stats + recent form for squad
     const [seasonRows, matchScoresRes] = await Promise.all([
       squadIds.length
         ? fetchSeasonStatsRows(
             db,
-            "player_id, competition_id, season_id, team_id, demarcacion, nota_global:ovr_league, ovr_world, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date, is_active, end_date), competitions(name, country)",
+            "id, player_id, competition_id, season_id, team_id, demarcacion, nota_global:ovr_league, ovr_world, matches_played, minutes_played, goals_p90, radar_data, seasons(name, start_date, is_active, end_date), competitions(name, country)",
             (q) => q.in("player_id", squadIds)
-          )
+          ).then((rows: any[]) => withV2(rows, v2, "nota_global"))
         : [],
       squadIds.length
         ? db
@@ -186,7 +188,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const scoreRowOf = (pid: string) =>
       seasonRatingRow(
         (statsByPlayer.get(pid) || [])
-          .filter((r) => Number(r.nota_global) > 0)
+          .filter((r) => isRated(r, "nota_global"))
           .sort((a, b) => String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")))
       );
     const [teamMatches, values] = await Promise.all([fetchTeamMatches(db, squadIds.map(scoreRowOf)), loadPlayerValues()]);
@@ -214,8 +216,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       const bestPos = knownPosition(p.primary_position) || rows[0]?.demarcacion || "Midfielder";
       const posRow = rows.find((r) => (r.demarcacion || p.primary_position) === bestPos && r.radar_data?.perfil) || rows[0];
       const scoreRow = scoreRowOf(p.id);
-      const ovr = scoreRow ? Math.round(Number(scoreRow.nota_global)) : null;
-      const ovrWorld = scoreRow && Number(scoreRow.ovr_world) > 0 ? Math.round(Number(scoreRow.ovr_world)) : null;
+      const ovr = scoreRow?.nota_global != null ? Math.round(Number(scoreRow.nota_global)) : null;
+      const ovrWorld = scoreRow?.ovr_world != null && (scoreRow.v2 || Number(scoreRow.ovr_world) > 0) ? Math.round(Number(scoreRow.ovr_world)) : null;
       const age = p.birth_date
         ? Math.floor((Date.now() - new Date(p.birth_date).getTime()) / (365.25 * 24 * 3600 * 1000))
         : null;
@@ -322,9 +324,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
             .in("id", recIds),
           fetchSeasonStatsRows(
             db,
-            "player_id, competition_id, demarcacion, nota_global:ovr_league, ovr_world, minutes_played, radar_data, seasons(name, start_date, is_active, end_date), competitions(name, country)",
-            (q) => q.in("player_id", recIds).gt("ovr_league", 0)
-          ),
+            "id, player_id, competition_id, demarcacion, nota_global:ovr_league, ovr_world, minutes_played, radar_data, seasons(name, start_date, is_active, end_date), competitions(name, country)",
+            (q) => (v2 ? q.in("player_id", recIds) : q.in("player_id", recIds).gt("ovr_league", 0))
+          ).then((rows: any[]) => withV2(rows, v2, "nota_global")),
         ]);
 
         // Load competitions to map fromLeagueTier
@@ -341,7 +343,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         for (const r of recSeasonRows || []) recRowsByPlayer.set(r.player_id, [...(recRowsByPlayer.get(r.player_id) || []), r]);
         const recStatMap = new Map<string, { ovr: number | null; perfil: string | null }>();
         for (const [pid, rs] of Array.from(recRowsByPlayer.entries())) {
-          const best = seasonRatingRow(rs) || rs[0];
+          const best = seasonRatingRow(rs.filter((r) => isRated(r, "nota_global"))) || rs[0];
           recStatMap.set(pid, {
             ovr: best?.nota_global != null ? Math.round(Number(best.nota_global)) : null,
             perfil: best?.radar_data?.perfil || null,

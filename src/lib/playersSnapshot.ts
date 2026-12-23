@@ -19,6 +19,9 @@ const SHAPE = "s3"; // s2: lowSample by minutes per team match, fewMinutes · s3
 const MARKER = `${DIR}/_invalidated.json`;
 export const SNAPSHOT_MAX_AGE_MS = 26 * 60 * 60 * 1000;
 
+/** Local preview of scoring v2 (lib/scoringV2/server): this computer must not write over the real saved copies. */
+export const PREVIEW_ONLY = !!process.env.SCORING_V2_DIR;
+
 type Snapshot<T> = { builtFrom: number; season: string; value: T };
 
 const fileFor = (season: string) => `${DIR}/${SHAPE}-${encodeURIComponent(season).replace(/%/g, "_")}.json.gz`;
@@ -58,6 +61,7 @@ export async function readPlayersSnapshot<T>(season: string): Promise<{ value: T
 }
 
 export async function uploadCacheFile(path: string, body: Buffer, contentType: string) {
+  if (PREVIEW_ONLY) return;
   const db = supabaseAdmin as any;
   const put = () => db.storage.from(BUCKET).upload(path, body, { contentType, upsert: true, cacheControl: "0" });
   let { error } = await put();

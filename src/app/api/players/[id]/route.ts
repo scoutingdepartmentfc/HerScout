@@ -1,3 +1,4 @@
+import { v2Scores, withV2 } from "@/lib/scoringV2/server";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { isCurrentSeason, competitionWeighted } from "@/lib/currentSeason";
@@ -319,7 +320,7 @@ export async function GET(
       coverage.set(k, c);
     }
 
-    const seasonStats: any[] = (statsRes.data || []).map((s: any) => {
+    const seasonStats: any[] = withV2((statsRes.data || []) as any[], await v2Scores()).map((s: any) => {
       const cov = coverage.get(coverageKey(s.competition_id, s.season_id)) || null;
       const mins = Number(s.minutes_played) || cov?.minutes || 0;
       const passPct =
@@ -663,6 +664,8 @@ function agregarTemporadas(
     coverage.withEvents += s.coverage.withEvents;
     coverage.withStats += s.coverage.withStats;
   }
+  // Scoring v2: exactly the header row, when it is one of these seasons
+  const currentRow = conNotas.find((s) => s.v2?.header) ?? (conNotas.some((s) => s.v2) ? null : ratingRow(conNotas));
   const principal = [...conNotas].sort((a, b) => mins(b) - mins(a))[0];
 
   return {
@@ -685,10 +688,10 @@ function agregarTemporadas(
     ...notas,
     // v3.9: the current season's rating is her domestic league's (as the profile header and Player Database);
     // the all-seasons total keeps the weighted average
-    ...(opts.id === "current" && ratingRow(conNotas)
+    ...(opts.id === "current" && currentRow
       ? {
-          nota_global: ratingRow(conNotas)!.nota_global ?? null,
-          ovr_world: ratingRow(conNotas)!.ovr_world ?? null,
+          nota_global: currentRow.nota_global ?? null,
+          ovr_world: currentRow.ovr_world ?? null,
         }
       : {}),
     radar_data: { metricas },

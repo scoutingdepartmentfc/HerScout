@@ -11,6 +11,8 @@ export const FILES = {
   matches: `${DIR}/partidos.jsonl.gz`,
   index: (run: string) => `${DIR}/runs/${run}/index.json.gz`,
   world: (run: string) => `${DIR}/runs/${run}/world.json.gz`,
+  /** World players of a position group: key = `${season start year}|${group}` */
+  pool: (run: string, key: string) => `${DIR}/runs/${run}/pools/${key.replace("|", "~")}.json.gz`,
   checks: (run: string) => `${DIR}/runs/${run}/checks.json.gz`,
   league: (run: string, comp: string, season: string) => `${DIR}/runs/${run}/leagues/${comp}~${season}.json.gz`,
 };

@@ -12,6 +12,8 @@ import { computeRatingTrend } from "@/lib/ratingTrend";
 import { getPositionBadge } from "@/lib/positions";
 import { ABOVE_TEAM_GAP, TAG_MIN_MINUTES, aboveTeamGap, clinicalInPool, previousSeasonName, teamMeans } from "@/lib/ratingTags";
 import { isDomesticRow, ratingRow } from "@/lib/internationalCompetitions";
+import { v2Scores, v2State, withV2 } from "@/lib/scoringV2/server";
+import { v2Profile } from "@/lib/scoringV2/profile";
 import { PoolStats, ScoreRow, addTeamShare, addRatingMetrics, adjustForSample, choosePools, coefFor, broaderGroups, exactPercentile as exactPct, minMaxScore, percentileLinear } from "@/lib/positionalScoring";
 
 /**
@@ -205,7 +207,7 @@ function percentileSimilarity(a: (number | null)[], b: (number | null)[]): numbe
  * competition and season) ≥ +12. "Clinical finisher": (goals − xG) per shot positive and top 20 % of her position in
  * her league, this season and the previous one.
  */
-async function loadTags(db: any, mine: any, allOwn: any[], grupo: string) {
+async function loadTags(db: any, mine: any, allOwn: any[], grupo: string, v2: Awaited<ReturnType<typeof v2Scores>> = null) {
   const tags: { id: string; label: string; detail: string }[] = [];
   const finishPool = async (row: any, g: string) => {
     const { data } = await db
@@ -228,12 +230,12 @@ async function loadTags(db: any, mine: any, allOwn: any[], grupo: string) {
     mine.team_id
       ? db
           .from("player_season_stats")
-          .select("player_id, team_id, ovr_league, minutes_played")
+          .select("id, player_id, team_id, ovr_league, minutes_played")
           .eq("team_id", mine.team_id)
           .eq("competition_id", mine.competition_id)
           .eq("season_id", mine.season_id)
           .gte("minutes_played", TAG_MIN_MINUTES)
-          .then((r: any) => r.data || [])
+          .then((r: any) => withV2(r.data || [], v2))
       : Promise.resolve([]),
     Number(mine.minutes_played) >= TAG_MIN_MINUTES ? finishPool(mine, grupo) : Promise.resolve(new Set<string>()),
     prev && Number(prev.minutes_played) >= TAG_MIN_MINUTES ? finishPool(prev, prev.grupo_demarcacion || grupo) : Promise.resolve(new Set<string>()),
@@ -259,13 +261,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const { data: own, error: ownErr } = await db
       .from("player_season_stats")
       .select(
-        "player_id, competition_id, season_id, team_id, ovr_league, minutes_played, matches_played, grupo_demarcacion, metricas:radar_data->metricas, seasons ( name, start_date ), competitions ( name, country ), players ( name, match_name, photo_url, fotmob_photo_url ), teams ( name, badge_url )"
+        "id, player_id, competition_id, season_id, team_id, ovr_league, minutes_played, matches_played, grupo_demarcacion, metricas:radar_data->metricas, seasons ( name, start_date ), competitions ( name, country ), players ( name, match_name, photo_url, fotmob_photo_url ), teams ( name, badge_url )"
       )
       .eq("player_id", playerId)
       .not("radar_data", "is", null);
 
     if (ownErr) throw new Error(ownErr.message);
-    const allOwn: any[] = (own || []).sort(
+    const v2 = await v2Scores();
+    const allOwn: any[] = withV2((own || []) as any[], v2).sort(
       (a: any, b: any) =>
         String(b.seasons?.start_date || "").localeCompare(String(a.seasons?.start_date || "")) ||
         (Number(b.minutes_played) || 0) - (Number(a.minutes_played) || 0)
@@ -288,6 +291,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }
     // No competition requested: the rating row (v3.9), her domestic league of the season, the same row Player
     // Database, the club squad and the Lab show
+    // Scoring v2: the stored header row, unless another season is asked for
+    const header = allOwn.find((r) => r.v2?.header);
+    if (!mine && header && (!reqSeasonName || reqSeasonName === "all" || header.seasons?.name === reqSeasonName)) mine = header;
     if (!mine && reqSeasonName && reqSeasonName !== "all") {
       mine = ratingRow(allOwn.filter((r) => r.seasons?.name === reqSeasonName));
     }
@@ -310,6 +316,36 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }
     const cfg = withWeights(positionalConfigFor(q.get("position"), mine.grupo_demarcacion), weights);
     const seasonName: string | null = mine.seasons?.name ?? null;
+
+    // Scoring v2: everything comes from the stored run, so the profile and the lists cannot differ
+    if (v2) {
+      const [coefs, { settings }, compNames, tagInfo] = await Promise.all([
+        loadCompCoef(db),
+        v2State(),
+        db.from("competitions").select("id, name").then((r: any) => new Map<string, string>((r.data || []).map((c: any) => [c.id, c.name]))),
+        loadTags(db, mine, allOwn, cfg.grupo, v2).catch(() => ({ tags: [], aboveTeamGap: null })),
+      ]);
+      const coef = (id: string) => coefs.get(id) ?? coefFor(null);
+      const profile = await v2Profile({
+        db, v2, mine, cfg, customWeights, coefOf: coef, compName: (id) => compNames.get(id) || id, comparePlayerId: q.get("comparePlayerId"),
+        recalculating: official.version !== v2.meta.weightsVersion || settings.displayMin !== v2.meta.displayMin,
+      });
+      if (!profile) return NextResponse.json({ available: false }, { headers: cdnCacheHeaders() });
+      return NextResponse.json(
+        {
+          available: true,
+          template: { id: cfg.id, shortCode: cfg.shortCode, name: cfg.name, grupo: cfg.grupo },
+          season: mine.seasons?.name ?? null,
+          competition: { id: mine.competition_id, name: mine.competitions?.name || null, coef: coef(mine.competition_id) },
+          customWeights,
+          tags: tagInfo.tags,
+          aboveTeamGap: tagInfo.aboveTeamGap,
+          weightsVersion: official.version,
+          ...profile.body,
+        },
+        { headers: customWeights || profile.body.breakdown.recalculating ? { "Cache-Control": "private, no-store" } : cdnCacheHeaders() }
+      );
+    }
 
     // 2. Same season (by name) in every competition
     let seasonIds = [mine.season_id];

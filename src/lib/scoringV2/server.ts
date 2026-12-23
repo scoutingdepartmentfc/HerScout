@@ -10,9 +10,10 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { downloadCacheFile, invalidatePlayersSnapshots, uploadCacheFile } from "@/lib/playersSnapshot";
 import { FILES, unpackScore, type IndexFile, type RunMeta, type StoredScore } from "./store";
+import type { RowV2 } from "@/lib/currentSeason";
 import { DEFAULT_DISPLAY_MIN } from "./headerRow";
 import type { CheckResult } from "./checks";
-import type { GroupOut, RowOut, WorldGroupOut } from "./engine";
+import type { GroupOut, PoolPlayer, RowOut, WorldGroupOut } from "./engine";
 
 export interface V2Settings {
   on: boolean;
@@ -69,6 +70,12 @@ export class V2Scores {
 let indexCache: V2Scores | null = null;
 let inflight: Promise<V2Scores> | null = null;
 
+/** Which scores are in use: a list saved with other scores is not valid any more. */
+export async function scoresTag(): Promise<string> {
+  const { settings, current } = await v2State();
+  return settings.on ? `v2:${current?.run ?? ""}` : "v1";
+}
+
 /** null = the switch is off (v1 scores). On but unreadable → throws: half a list with each scale would be worse. */
 export async function v2Scores(): Promise<V2Scores | null> {
   const { settings, current } = await v2State();
@@ -83,22 +90,21 @@ export async function v2Scores(): Promise<V2Scores | null> {
   return inflight;
 }
 
-type StatRow = { id?: string; ovr_league?: unknown; ovr_world?: unknown; v2?: StoredScore | null };
-
-/** Puts the v2 score of each row (needs `id`) where the app reads ovr_league / ovr_world. No v2 score → no score. */
-export function withV2<T>(rows: T[], v2: V2Scores | null): T[] {
+/**
+ * Puts the v2 score of each row (needs `id` and `player_id`) where the app reads ovr_league / ovr_world, and marks the
+ * one her score comes from: pickScoreSeason (lib/currentSeason) returns it everywhere. No v2 score → no score.
+ */
+export function withV2<T>(rows: T[], v2: V2Scores | null, league = "ovr_league"): T[] {
   if (v2)
-    for (const r of rows as (T & StatRow)[]) {
+    for (const r of rows as any[]) {
       const s = v2.of(r.id);
-      r.ovr_league = s?.league ?? null;
+      const h = v2.header(r.player_id);
+      r[league] = s?.league ?? null;
       r.ovr_world = s?.world ?? null;
-      r.v2 = s;
+      r.v2 = { few: s?.few ?? true, low: s?.low ?? false, incomplete: s?.incomplete ?? false, rank: s?.rank ?? null, total: s?.total ?? 0, header: h?.rowId === r.id, current: h?.rowId === r.id && h!.current } satisfies RowV2;
     }
   return rows;
 }
-
-/** A 0 is a real v2 score (the weakest 5 % of a group); in v1 it meant no score. */
-export const isRated = (r: any, key = "ovr_league") => r?.[key] != null && (r.v2 ? true : Number(r[key]) > 0);
 
 export interface LeagueFile {
   rows: Record<string, RowOut>;
@@ -117,4 +123,5 @@ function cached<T>(path: string): Promise<T | null> {
 }
 export const leagueFile = (run: string, comp: string, season: string) => cached<LeagueFile>(FILES.league(run, comp, season));
 export const worldFile = (run: string) => cached<Record<string, WorldGroupOut>>(FILES.world(run));
+export const poolFile = (run: string, key: string) => cached<PoolPlayer[]>(FILES.pool(run, key));
 export const checksFile = (run: string) => cached<RunMeta & { checks: (CheckResult & { compName: string | null; seasonName: string | null })[] }>(FILES.checks(run));

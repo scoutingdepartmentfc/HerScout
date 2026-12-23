@@ -26,7 +26,7 @@ import { StrengthsWeaknessesBlock } from "@/components/scouting/profile/Strength
 import { ScoutingHistoryBlock } from "@/components/scouting/profile/ScoutingHistoryBlock";
 import { FitToScreenCanvas, FitMode } from "@/components/scouting/profile/FitToScreenCanvas";
 import { absenceStatus } from "@/lib/absence";
-import { competitionWeighted, isCurrentSeason, pickScoreSeason, seasonRatingRow, shortSeason } from "@/lib/currentSeason";
+import { competitionWeighted, isCurrentSeason, isRated as hasScore, pickScoreSeason, seasonRatingRow, shortSeason } from "@/lib/currentSeason";
 import { ratingRow } from "@/lib/internationalCompetitions";
 import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
 
@@ -224,7 +224,7 @@ export default function PlayerProfilePage() {
             );
           // The season her rating comes from (same row as Player Database), else the current domestic one
           const preferred =
-            seasonRatingRow(seasonsList.filter((s) => !s.sinNotas && Number(s.nota_global) > 0)) ||
+            seasonRatingRow(seasonsList.filter((s) => !s.sinNotas && hasScore(s, "nota_global"))) ||
             seasonsList.find((s) => isCurrentSeason(s.seasons) && !isIntlRow(s)) ||
             seasonsList.find((s) => !isIntlRow(s)) ||
             seasonsList.find((s) => isCurrentSeason(s.seasons)) ||
@@ -375,7 +375,7 @@ export default function PlayerProfilePage() {
     const goals = rows.reduce((n, r) => n + (Number(r.goals) || 0), 0);
     const assists = rows.reduce((n, r) => n + (Number(r.assists) || 0), 0);
 
-    const isRated = (r: any) => !r.sinNotas && Number(r.nota_global) > 0;
+    const isRated = (r: any) => !r.sinNotas && hasScore(r, "nota_global");
     const currentRated = seasonStats.filter((r) => isCurrentSeason(r.seasons) && isRated(r));
     const rated = currentRated.length ? currentRated : rows.filter(isRated);
     // The stored rating of the same row Player Database shows; with another season or competition chosen, that one's

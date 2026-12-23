@@ -225,6 +225,7 @@ const jobs = [
   [FILES.index(run), packIndex({ ...meta, rows: result.rows, header })],
   [FILES.world(run), slim(Object.fromEntries(result.worldGroups))],
   [FILES.checks(run), { ...meta, checks: result.checks }],
+  ...Array.from(result.pools, ([k, v]) => [FILES.pool(run, k), slim(v)]),
   ...Array.from(files, ([f, v]) => [f, slim(v)]),
 ];
 let next = 0;
@@ -248,6 +249,6 @@ if (!outDir && previous?.previousRun) {
     return res.ok ? res.json() : [];
   };
   const base = `scoring-v2/runs/${previous.previousRun}`;
-  const old = [...(await list(base)).filter((x) => x.id).map((x) => `${base}/${x.name}`), ...(await list(`${base}/leagues`)).filter((x) => x.id).map((x) => `${base}/leagues/${x.name}`)];
+  const old = (await Promise.all([base, `${base}/leagues`, `${base}/pools`].map(async (d) => (await list(d)).filter((x) => x.id).map((x) => `${d}/${x.name}`)))).flat();
   if (old.length) await request(`${URL_}/storage/v1/object/app-cache`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: old }) });
 }

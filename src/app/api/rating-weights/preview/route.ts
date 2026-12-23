@@ -3,7 +3,9 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { PoolStats, addRatingMetrics, addTeamShare, broaderGroups, choosePools, coefFor, type ScoreRow } from "@/lib/positionalScoring";
 import { POSITIONAL_CONFIGS, positionalConfigFor, withWeights, type PositionalGroupId } from "@/lib/positionalStatsConfig";
 import { normaliseWeights } from "@/lib/ratingWeightsServer";
-import { validateWeights, type PositionWeights } from "@/lib/ratingCatalogue";
+import { leagueFile, v2Scores } from "@/lib/scoringV2/server";
+import { rescore, type Rescored, type ScoreVector } from "@/lib/scoringV2/rescore";
+import { RATING_KEYS, validateWeights, type PositionWeights } from "@/lib/ratingCatalogue";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +27,8 @@ export async function POST(req: NextRequest) {
   const base: PositionWeights = body.base && !validateWeights(body.base) ? body.base : normaliseWeights(null)[position];
 
   try {
+    const v2 = await v2Scores();
+    if (v2) return NextResponse.json(await previewV2(db, v2, { position, draft, base, competitionId: body.competitionId || null, playerId: body.playerId ? String(body.playerId) : null }));
     // 1. League + season: the player's main row (most minutes, latest season) or the league's active season
     let competitionId: string | null = body.competitionId || null;
     let seasonId: string | null = null;
@@ -119,4 +123,86 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || "Failed" }, { status: 500 });
   }
+}
+
+/** Scoring v2: the stored metric scores of the league with the two sets of weights, so "now" is the score on screen. */
+async function previewV2(
+  db: any,
+  v2: NonNullable<Awaited<ReturnType<typeof v2Scores>>>,
+  x: { position: PositionalGroupId; draft: PositionWeights; base: PositionWeights; competitionId: string | null; playerId: string | null }
+) {
+  let competitionId = x.competitionId;
+  let seasonId: string | null = null;
+  const header = x.playerId ? v2.header(x.playerId) : null;
+  if (header) {
+    const { data } = await db.from("player_season_stats").select("competition_id, season_id").eq("id", header.rowId).maybeSingle();
+    if (data && (!competitionId || competitionId === data.competition_id)) {
+      competitionId = data.competition_id;
+      seasonId = data.season_id;
+    }
+  }
+  if (!competitionId) throw new Error("Choose a league");
+  const { data: comp } = await db.from("competitions").select("id, name, active_season_id").eq("id", competitionId).maybeSingle();
+  seasonId = seasonId || comp?.active_season_id || null;
+  const file = seasonId ? await leagueFile(v2.meta.run, competitionId, seasonId) : null;
+  if (!file) throw new Error("No scores for this league and season");
+
+  const cfg = POSITIONAL_CONFIGS[x.position];
+  const cfgNow = withWeights(cfg, { [x.position]: x.base });
+  const cfgNew = withWeights(cfg, { [x.position]: x.draft });
+  const vector = (r: (typeof file.rows)[string]): ScoreVector => {
+    const m = new Map([...r.metrics, ...r.others].map((y) => [y.key, y.score]));
+    return RATING_KEYS.map((k) => m.get(k) ?? null);
+  };
+  // Ranks as in the profile: among the players that set the scale, by the average behind the score (no ties at 100)
+  const entry = (r: (typeof file.rows)[string], a: Rescored, b: Rescored) => ({ r, now: a.score, next: b.score, cNow: a.c ?? -1, cNext: b.c ?? -1, rankNow: a.rank, rankNew: b.rank });
+  const all = Object.values(file.rows);
+  const scored = all
+    .filter((r) => !r.few && file.groups[r.group]?.position === x.position)
+    .map((r) => {
+      const v = vector(r);
+      const setters = file.groups[r.group].setters;
+      return entry(r, rescore(v, setters, cfgNow), rescore(v, setters, cfgNew));
+    });
+  // The sample player is scored with this position's template even if she usually plays elsewhere
+  let me = x.playerId ? scored.find((y) => y.r.player === x.playerId) : undefined;
+  if (!me && x.playerId) {
+    const r = all.find((y) => y.player === x.playerId && !y.few);
+    const setters = r ? (scored[0] ? file.groups[scored[0].r.group].setters : file.groups[r.group].setters) : [];
+    if (r) me = entry(r, rescore(vector(r), setters, cfgNow), rescore(vector(r), setters, cfgNew));
+  }
+  const order = (k: "now" | "next") => scored.filter((y) => y[k] != null).sort((a, b) => (k === "now" ? b.cNow - a.cNow : b.cNext - a.cNext)).map((y) => y.r.id);
+  const nowRank = order("now");
+  const newRank = order("next");
+  const top = newRank.slice(0, 10);
+  const leaves = nowRank.slice(0, 10).filter((id) => !top.includes(id));
+  const ids = Array.from(new Set([...top, ...leaves, ...(me ? [me.r.id] : [])]));
+  const { data: rows, error } = await db
+    .from("player_season_stats")
+    .select("id, players ( name, match_name, photo_url, fotmob_photo_url ), teams ( name )")
+    .in("id", ids);
+  if (error) throw new Error(error.message);
+  const info = new Map<string, any>((rows || []).map((r: any) => [r.id, r]));
+  const byId = new Map(scored.map((y) => [y.r.id, y]));
+  const view = (y: (typeof scored)[number]) => {
+    const i = info.get(y.r.id);
+    return {
+      playerId: y.r.player,
+      name: i?.players?.match_name || i?.players?.name || "Player",
+      photoUrl: i?.players?.fotmob_photo_url || i?.players?.photo_url || null,
+      team: i?.teams?.name || null,
+      minutes: y.r.minutes,
+      now: y.now,
+      next: y.next,
+      rankNow: y.rankNow,
+      rankNew: y.rankNew,
+    };
+  };
+  return {
+    league: { id: competitionId, name: comp?.name || null, seasonId },
+    player: me ? view(me) : null,
+    top: top.map((id) => view(byId.get(id)!)),
+    leaves: leaves.map((id) => view(byId.get(id)!)),
+    poolSize: scored.length,
+  };
 }

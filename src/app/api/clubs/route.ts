@@ -1,10 +1,11 @@
+import { v2Scores, withV2 } from "@/lib/scoringV2/server";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { retagMoves } from "@/lib/movesServer";
 import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/adminSession";
 import { requireAdmin } from "@/lib/adminGuard";
 import { fetchSeasonStatsRows } from "@/lib/seasonStatsRows";
-import { seasonRatingRow } from "@/lib/currentSeason";
+import { isRated, seasonRatingRow } from "@/lib/currentSeason";
 import { normalizeClubKey } from "@/lib/clubTiers";
 import { cdnCacheHeaders } from "@/lib/cdnCache";
 
@@ -68,6 +69,7 @@ export async function GET(req: NextRequest) {
         );
       }
     };
+    const v2 = await v2Scores();
     const [comps, sdLeagues, teams, players, seasonRows]: any[][] = await Promise.all([
       loadComps(),
       loadSdLeagues(),
@@ -78,8 +80,8 @@ export async function GET(req: NextRequest) {
       fetchSeasonStatsRows(
         db,
         "id, player_id, team_id, competition_id, nota_global:ovr_league, minutes_played, seasons(name, start_date, is_active, end_date), competitions(name, country)",
-        (q) => q.gt("ovr_league", 0)
-      ),
+        (q) => (v2 ? q : q.gt("ovr_league", 0))
+      ).then((rows: any[]) => withV2(rows, v2, "nota_global")),
     ]);
     // Same order as the old `.order("name")` query
     teams.sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
@@ -97,7 +99,7 @@ export async function GET(req: NextRequest) {
         s.add(r.player_id);
       }
       const val = Number(r.nota_global);
-      if (!Number.isFinite(val) || val <= 0) continue;
+      if (!isRated(r, "nota_global") || !Number.isFinite(val)) continue;
       const arr = ratedByPlayer.get(r.player_id);
       if (arr) arr.push(r);
       else ratedByPlayer.set(r.player_id, [r]);
@@ -105,6 +107,7 @@ export async function GET(req: NextRequest) {
     // v3.9: each player's rating = her domestic league row of her latest rated season (as in Player Database)
     for (const [pid, rs] of Array.from(ratedByPlayer.entries())) {
       const best = seasonRatingRow(rs) || rs[0];
+      if (best.nota_global == null) continue; // v2: not enough minutes for a score
       ovrByPlayer.set(pid, { sum: Number(best.nota_global), mins: 1 });
     }
 

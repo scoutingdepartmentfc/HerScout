@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { normalizeSearchText } from "@/lib/textNormalize";
 import { supabaseAdmin } from "@/lib/supabase";
 import { isRetired } from "@/lib/utils";
 import { INTERNATIONAL_IDS, INTERNATIONAL_REGIONS } from "@/lib/internationalCompetitions";
@@ -889,11 +890,15 @@ export async function GET(req: NextRequest) {
 
     // Filters
     if (search) {
-      const s = search.toLowerCase();
-      list = list.filter((p: any) =>
-        (p.name && p.name.toLowerCase().includes(s)) ||
-        (p.matchName && p.matchName.toLowerCase().includes(s))
-      );
+      const s = normalizeSearchText(search);
+      if (s) {
+        list = list.filter((p: any) =>
+          (p.name && normalizeSearchText(p.name).includes(s)) ||
+          (p.matchName && normalizeSearchText(p.matchName).includes(s)) ||
+          (p.teamName && normalizeSearchText(p.teamName).includes(s)) ||
+          (p.leagueName && normalizeSearchText(p.leagueName).includes(s))
+        );
+      }
     }
 
     if (position !== "all") {

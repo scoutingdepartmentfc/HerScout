@@ -15,6 +15,7 @@ import { notaClases } from "@/lib/notaColor";
 import { SCORE_BANDS } from "@/lib/scorePalette";
 import { ScoreModeSwitch } from "@/components/scouting/ScoreModeSwitch";
 import { useScoreMode } from "@/context/ScoreModeContext";
+import { normalizeSearchText } from "@/lib/textNormalize";
 import { getPositionBadge } from "@/lib/positions";
 import { OptaLogo } from "@/components/scouting/OptaLogo";
 import { guessLeagueCountry, sortLeaguesByCountryAndTier } from "@/lib/leagueCountry";
@@ -413,15 +414,15 @@ const EDITABLE_POSITIONS = [
     const now = Date.now();
     let list = allPlayers;
 
-    const s = deferredSearch.trim().toLowerCase();
+    const s = normalizeSearchText(deferredSearch);
     if (s) {
-      // v3.9 §2: player, club or league
+      // v3.9 §2: player, club or league (accent- and special-character-insensitive)
       list = list.filter(
         (p) =>
-          (p.name && p.name.toLowerCase().includes(s)) ||
-          (p.matchName && p.matchName.toLowerCase().includes(s)) ||
-          (p.teamName && p.teamName.toLowerCase().includes(s)) ||
-          (p.leagueName && p.leagueName.toLowerCase().includes(s))
+          (p.name && normalizeSearchText(p.name).includes(s)) ||
+          (p.matchName && normalizeSearchText(p.matchName).includes(s)) ||
+          (p.teamName && normalizeSearchText(p.teamName).includes(s)) ||
+          (p.leagueName && normalizeSearchText(p.leagueName).includes(s))
       );
     }
 

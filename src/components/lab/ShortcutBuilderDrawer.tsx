@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { ALL_METRICS, LabPlayer, metricOf } from "./labData";
+import { LAB_METRICS, LabPlayer, metricOf } from "./labData";
 import { Question } from "./insightsQuestions";
 
 const POS_CHIPS: { code: string; grupo: string }[] = [
@@ -278,7 +278,7 @@ export function ShortcutBuilderDrawer({
                 className="px-2 py-1.5 bg-[#0C0C0C] border border-[var(--panel-border)] text-[11px] text-white"
               >
                 <option value="@ovr">Score · League</option>
-                {ALL_METRICS.slice(0, 80).map((m) => (
+                {LAB_METRICS.slice(0, 80).map((m) => (
                   <option key={m.key} value={m.key}>{m.short}</option>
                 ))}
               </select>
@@ -311,7 +311,7 @@ export function ShortcutBuilderDrawer({
           ))}
           <button
             type="button"
-            onClick={() => setRules((prev) => [...prev, { id: `r_${Date.now()}`, key: ALL_METRICS[0]?.key || "@ovr", op: "gte", val: 0.1 }])}
+            onClick={() => setRules((prev) => [...prev, { id: `r_${Date.now()}`, key: LAB_METRICS[0]?.key || "@ovr", op: "gte", val: 0.1 }])}
             className="px-2.5 py-1 border border-[var(--panel-border)] font-mono text-[9.5px] uppercase text-[var(--text-muted)] hover:text-white cursor-pointer"
           >
             + ADD METRIC RULE

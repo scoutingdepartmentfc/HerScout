@@ -1,5 +1,4 @@
 import { normalizeSearchText } from "./textNormalize";
-import { matchesContract, matchesLevel, matchesNationality, playerInLeagues } from "./playersFilter";
 
 export type BoardScoreMode = "league" | "world" | "both";
 export type BoardViewMode = "n1" | "top10";
@@ -150,8 +149,18 @@ export function playerMatchesBoardFilters(p: any, f: BoardFilters, nowMs = Date.
     if (f.ageMin != null && age < f.ageMin) return false;
     if (f.ageMax != null && age > f.ageMax) return false;
   }
-  if (f.nationalities.length > 0 && !matchesNationality(p.country, f.nationalities)) return false;
-  if (f.leagues.length > 0 && !playerInLeagues(f.leagues, p.leagueName, p.leagueCountry, p.competitions)) return false;
+  if (f.nationalities.length > 0) {
+    const c = normalizeSearchText(p.country);
+    if (!f.nationalities.some((n) => c === normalizeSearchText(n))) return false;
+  }
+  if (f.leagues.length > 0) {
+    const lg = normalizeSearchText(p.leagueName);
+    const comps = Array.isArray(p.competitions) ? p.competitions.map((x: string) => normalizeSearchText(x)) : [];
+    if (!f.leagues.some((l) => {
+      const nl = normalizeSearchText(l);
+      return lg === nl || comps.includes(nl);
+    })) return false;
+  }
   if (f.clubs.length > 0) {
     const tn = normalizeSearchText(p.teamName);
     if (!f.clubs.some((c) => tn === normalizeSearchText(c))) return false;

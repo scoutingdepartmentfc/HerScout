@@ -2006,6 +2006,7 @@ function BuilderContent() {
         <AddPlayerDialog
           role={addTarget.role}
           color={GROUP_BY_ID[ROLE_META[addTarget.role].group].color}
+          scoreMode={boardScoreMode}
           replacing={addTarget.replaceIndex != null ? team[addTarget.role][addTarget.replaceIndex] : undefined}
           current={team[addTarget.role]}
           suggested={suggestedFor(addTarget.role)}
@@ -2697,10 +2698,11 @@ function IconButton({
 
 /** Ventana para elegir jugadora (añadir o sustituir): por nombre, por tus filtros o por toda la base de datos */
 function AddPlayerDialog({
-  role, color, replacing, current, suggested, allPlayers, rolesOf, sortLabel, valueOf, format, onPick, onClose,
+  role, color, scoreMode: propScoreMode, replacing, current, suggested, allPlayers, rolesOf, sortLabel, valueOf, format, onPick, onClose,
 }: {
   role: string;
   color: string;
+  scoreMode?: BoardScoreMode;
   replacing?: any;
   current: any[];
   suggested: any[];
@@ -2714,7 +2716,7 @@ function AddPlayerDialog({
 }) {
   const roleGroup = ROLE_META[role].group;
   const { scoreMode: ctxScoreMode } = useScoreMode();
-  const scoreMode = boardScoreMode || ctxScoreMode;
+  const scoreMode = propScoreMode || ctxScoreMode;
   const [source, setSource] = useState<"suggested" | "all">("suggested");
   const [q, setQ] = useState("");
   const [group, setGroup] = useState<string>(roleGroup);

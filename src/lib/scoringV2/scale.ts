@@ -1,6 +1,8 @@
 /**
  * Scoring v2 §1 — the final step on the weighted average inside the group: P5 → 0, P95 → 90, the best player → 100.
  * (The spec had P95 → 100: with hundreds of groups 657 players tied at 100. Changed by the club on 23/12/2026.)
+ * Under 10 the line does not stop at P5: it goes down to 0 in proportion to her average, so 0 means an average of
+ * practically 0 and not "bottom 5 %" (862 players had a 0). From 10 up nothing changes. Club, 26/12/2026.
  * Each metric keeps P5 → 0 and P95 → 100 (onScale). Pure.
  */
 import { percentileLinear } from "../positionalScoring.ts";
@@ -13,6 +15,10 @@ export interface Scale {
 }
 
 export const TOP_SHARE_SCORE = 90;
+/** Under this score the scale is proportional to the average instead of being cut at P5. */
+export const LOW_END_SCORE = 10;
+/** Weighted average that gets LOW_END_SCORE on the P5–P95 line. */
+export const lowEndOf = (s: Scale): number => s.L + (LOW_END_SCORE * (s.H - s.L)) / TOP_SHARE_SCORE;
 
 /** `own`: when the scale comes from other leagues or last season, this season's players also count for the best. */
 export function scaleOf(vals: number[], own: number[] = []): Scale | null {
@@ -31,6 +37,8 @@ export function onScale(v: number, s: Scale): number {
 export function finalScore(c: number, s: Scale): number {
   if (s.T == null || s.H - s.L < 1e-9) return onScale(c, s);
   if (c >= s.T - 1e-9) return 100;
+  const low = lowEndOf(s);
+  if (c < low) return Math.max(0, Math.round((LOW_END_SCORE * c) / low));
   const v = c <= s.H ? (TOP_SHARE_SCORE * (c - s.L)) / (s.H - s.L) : TOP_SHARE_SCORE + ((100 - TOP_SHARE_SCORE) * (c - s.H)) / (s.T - s.H);
   return Math.min(99, Math.max(0, Math.round(v)));
 }

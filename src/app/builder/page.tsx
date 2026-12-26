@@ -1370,7 +1370,7 @@ function BuilderContent() {
     };
     return view === "starters" ? (
       <EmptyPitchSlot key={role} w={STARTER_W} h={STARTER_H}>
-        <StarterSlot {...common} display={display} onEdit={() => setRoleDialog(role)} />
+        <StarterSlot {...common} display={display} scoreMode={boardScoreMode} onEdit={() => setRoleDialog(role)} />
       </EmptyPitchSlot>
     ) : (
       <EmptyPitchSlot key={role} w={LIST_W} h={listH(display)}>
@@ -2368,7 +2368,7 @@ interface SlotProps {
 }
 
 /** Vista de titulares: la carta del nº 1 y, debajo, la posición con sus alternativas */
-function StarterSlot({ role, color, list, auto, notes, colors, display, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onEdit }: SlotProps & { display?: CardDisplayOptions; onEdit: () => void }) {
+function StarterSlot({ role, color, list, auto, notes, colors, display, scoreMode, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onEdit }: SlotProps & { display?: CardDisplayOptions; scoreMode?: BoardScoreMode; onEdit: () => void }) {
   const scale = usePitchScale();
   const [over, setOver] = useState(false);
   const starter = list[0];
@@ -2430,7 +2430,7 @@ function StarterSlot({ role, color, list, auto, notes, colors, display, onOpenPl
               note={notes[starter.id]}
               textScale={scale}
               display={display}
-              scoreMode={boardScoreMode}
+              scoreMode={scoreMode}
               onClick={() => onOpenPlayer(starter)}
               onDragStart={(e) => {
                 e.dataTransfer.setData(TEAM_DRAG_TYPE, JSON.stringify({ role, id: starter.id }));

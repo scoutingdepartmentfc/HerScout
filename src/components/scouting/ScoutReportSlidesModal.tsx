@@ -141,6 +141,12 @@ export function ScoutReportSlidesModal({
               <div className="text-[18px] text-[#C8C8C4]">
                 {[country, age ? `${age} yrs` : null, bestPos, clubName, leagueName].filter(Boolean).join(" · ")}
               </div>
+              {playerData?.representation?.agency?.name && (
+                <div className="inline-block border border-[#3A3A38] px-3 py-1 font-mono text-[11px] uppercase text-[#E8E8E4]">
+                  AGENCY <strong className="text-white">{playerData.representation.agency.name}</strong>
+                  {playerData.representation.agent?.name ? ` · agent: ${playerData.representation.agent.name}` : ""}
+                </div>
+              )}
               <div className="flex items-center gap-8 pt-4">
                 <div className="relative w-24 h-24 flex items-center justify-center shrink-0">
                   <svg viewBox="0 0 72 72" className="w-full h-full -rotate-90">
@@ -335,15 +341,31 @@ export function ScoutReportSlidesModal({
             )}
             <div className="grid grid-cols-2 gap-8 pt-4 border-t border-[#222220]">
               <div>
-                <div className="font-mono text-[10px] uppercase text-[#8A8A86] mb-2">PROS</div>
-                <ul className="space-y-1.5 text-[16px] text-white">
-                  {prosList.map((item, i) => <li key={i}>+ {item}</li>)}
+                <div className="flex items-center gap-2 font-mono text-[10px] uppercase text-[#8A8A86] mb-3">
+                  <span className="inline-flex h-4 w-4 items-center justify-center bg-[#6EE891] text-[#111111] font-bold">+</span>
+                  PROS · {prosList.length}
+                </div>
+                <ul className="space-y-2 text-[16px] text-white">
+                  {prosList.map((item, i) => (
+                    <li key={i} className="flex items-center gap-3">
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center border border-[#6EE891] text-[#6EE891] font-bold">+</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
               <div>
-                <div className="font-mono text-[10px] uppercase text-[#8A8A86] mb-2">CONS</div>
-                <ul className="space-y-1.5 text-[16px] text-[#C8C8C4]">
-                  {consList.map((item, i) => <li key={i}><span className="text-[#D21F12]">−</span> {item}</li>)}
+                <div className="flex items-center gap-2 font-mono text-[10px] uppercase text-[#8A8A86] mb-3">
+                  <span className="inline-flex h-4 w-4 items-center justify-center bg-[#D21F12] text-[#111111] font-bold">−</span>
+                  CONS · {consList.length}
+                </div>
+                <ul className="space-y-2 text-[16px] text-[#C8C8C4]">
+                  {consList.map((item, i) => (
+                    <li key={i} className="flex items-center gap-3">
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center border border-[#D21F12] text-[#D21F12] font-bold">−</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
             </div>

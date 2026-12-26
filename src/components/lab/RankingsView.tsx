@@ -7,7 +7,7 @@ import { Bandera } from "@/components/scouting/Bandera";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { Avatar } from "@/components/watchlist/bits";
 import { RADAR_TEMPLATES, RadarTemplateId } from "@/lib/positionRadar";
-import { scoreColor } from "@/lib/scorePalette";
+import { scoreColor, heatScaleStyle } from "@/lib/scorePalette";
 import { Dropdown, MetricPicker, Segmented, mono } from "./controls";
 import { FilterBar } from "./FilterBar";
 import { getPositionBadge } from "@/lib/positions";
@@ -16,6 +16,7 @@ import { LabMetricDrawer } from "./MetricDrawer";
 import { applyFilters, useLab, useViewState } from "./labState";
 
 type Mode = "pct" | "p90" | "total";
+type ColourMode = "scale" | "score" | "off";
 
 // Radar stats that are not stored metrics (or duplicate derived ones) map to the canonical Lab key
 const KEY_ALIAS: Record<string, string> = {
@@ -39,7 +40,7 @@ const GRUPO_SET: Record<string, string> = {
   Delanteros: "CF",
 };
 
-const DEFAULTS = { set: "", extra: [] as string[], removed: [] as string[], order: [] as string[], sort: "", desc: true, mode: "pct" as Mode };
+const DEFAULTS = { set: "", extra: [] as string[], removed: [] as string[], order: [] as string[], sort: "", desc: true, mode: "pct" as Mode, colour: "" as ColourMode | "" };
 
 /** Rankings (SPEC §5d · 10d): heat table of percentiles vs position. */
 export function RankingsView() {
@@ -65,6 +66,9 @@ export function RankingsView() {
   const rows = useMemo(() => data.filter((p) => pass.has(p.id)), [data, pass]);
 
   const sortKey = s.sort && (cols.includes(s.sort) || ["@ovr", "@age", "@minutes"].includes(s.sort)) ? s.sort : cols[0];
+  const colourMode: ColourMode = s.colour || (s.mode === "pct" ? "score" : "scale");
+  const tieKey = cols.find((c) => c !== sortKey) || "@minutes";
+
   const cellValue = (p: LabPlayer, k: string): number | null => {
     if (k === "@ovr") return p.ovr;
     if (k === "@age") return p.age;
@@ -74,18 +78,45 @@ export function RankingsView() {
     if (v == null) return null;
     return s.mode === "total" && !metricOf(k).isPct ? (v * p.minutes) / 90 : v;
   };
+
+  // Per-column min/max across all filtered rows for Scale gradient (SPEC §2.1)
+  const colBounds = useMemo(() => {
+    const out = new Map<string, { min: number; max: number; inv: boolean }>();
+    for (const k of cols) {
+      const inv = !!metricOf(k).invert;
+      let min = Infinity;
+      let max = -Infinity;
+      for (const p of rows) {
+        const v = cellValue(p, k);
+        if (v != null && Number.isFinite(v)) {
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+      }
+      if (min <= max) out.set(k, { min, max, inv });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, cols, s.mode, pcts]);
+
   const sorted = useMemo(() => {
     const out = [...rows];
     out.sort((a, b) => {
-      // sort by percentile for metrics so inverted ones rank properly in every mode
-      const va = sortKey.startsWith("@") ? cellValue(a, sortKey) : pcts.get(a.id)?.[sortKey] ?? null;
-      const vb = sortKey.startsWith("@") ? cellValue(b, sortKey) : pcts.get(b.id)?.[sortKey] ?? null;
+      const va = cellValue(a, sortKey);
+      const vb = cellValue(b, sortKey);
+      if (va == null && vb == null) return 0;
       if (va == null) return 1;
       if (vb == null) return -1;
-      return s.desc ? vb - va : va - vb;
+      const diff = s.desc ? vb - va : va - vb;
+      if (diff !== 0) return diff;
+      const ta = cellValue(a, tieKey);
+      const tb = cellValue(b, tieKey);
+      if (ta != null && tb != null && ta !== tb) return tb - ta;
+      return (b.minutes || 0) - (a.minutes || 0);
     });
     return out;
-  }, [rows, sortKey, s.desc, pcts, s.mode]); // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, sortKey, tieKey, s.desc, pcts, s.mode]);
 
   const [limit, setLimit] = useState(50);
   const shown = sorted.slice(0, limit);
@@ -137,10 +168,28 @@ export function RankingsView() {
               )}
             </Dropdown>
             <span className={`${mono} inline-flex h-9 items-center border border-[var(--rule-strong)] px-3 text-[11px] text-[var(--text-muted)]`}>
-              Sort <span className="ml-2 normal-case text-[14px] text-[var(--text)]">{sortKey.startsWith("@") ? metricOf(sortKey).short : metricOf(sortKey).short.replace(" /90", "")}</span>
+              Sort{" "}
+              <span className="ml-2 normal-case text-[13px] text-[var(--text)] font-bold">
+                {sortKey.startsWith("@") ? metricOf(sortKey).short : metricOf(sortKey).short.replace(" /90", "")} {s.desc ? "↓" : "↑"}
+              </span>
+              <span className="ml-1.5 text-[10px] text-[var(--text-dim)]">
+                · then {metricOf(tieKey).short.replace(" /90", "")}
+              </span>
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className={`${mono} text-[10px] text-[var(--text-dim)]`}>COLOUR</span>
+              <Segmented
+                value={colourMode}
+                options={[
+                  { id: "scale", label: "Scale" },
+                  { id: "score", label: "Score" },
+                  { id: "off", label: "Off" },
+                ]}
+                onChange={(colour) => set({ colour })}
+              />
+            </div>
             <Segmented
               value={s.mode}
               options={[
@@ -148,7 +197,7 @@ export function RankingsView() {
                 { id: "p90", label: "Per 90" },
                 { id: "total", label: "Totals" },
               ]}
-              onChange={(mode) => set({ mode })}
+              onChange={(mode) => set({ mode, colour: "" })}
             />
             <Dropdown value={<span className={`${mono} inline-flex items-center gap-1 text-[11.5px]`}><Plus className="h-3.5 w-3.5" />Column</span>} pill={false} width={340} align="right">
               {(close) => (
@@ -178,6 +227,16 @@ export function RankingsView() {
           <p className={`${mono} py-24 text-center text-[11px] text-[var(--text-dim)]`}>Loading players…</p>
         ) : (
           <div className="mt-4 overflow-x-auto">
+            {colourMode === "scale" && (
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[var(--text-dim)]">
+                <div className="flex items-center gap-2">
+                  <span>WORST</span>
+                  <span className="h-2 w-24 inline-block" style={{ background: "linear-gradient(90deg, rgb(27,27,26), rgb(228,226,220))" }} />
+                  <span>BEST · PER COLUMN, VS ALL {rows.length} PLAYERS</span>
+                </div>
+                <span>↓ LOWER IS BETTER (SCALE INVERTED)</span>
+              </div>
+            )}
             <table className="w-full min-w-[980px] border-collapse">
               <thead>
                 <tr className={`${mono} border-b border-[var(--rule-strong)] text-[11px] text-[var(--text-dim)]`}>
@@ -202,9 +261,10 @@ export function RankingsView() {
                       }}
                       onClick={() => sortBy(k)}
                       title={metricOf(k).name}
-                      className={`group cursor-pointer select-none whitespace-nowrap px-2 py-2.5 text-center font-normal hover:text-[var(--text)] ${sortKey === k ? "text-[var(--text)]" : ""}`}
+                      className={`group cursor-pointer select-none whitespace-nowrap px-2 py-2.5 text-center font-normal hover:text-[var(--text)] ${sortKey === k ? "text-[var(--text)] font-bold underline underline-offset-4" : ""}`}
                     >
                       {metricOf(k).short.replace(" /90", "").replace(/ %$/, " %")}
+                      {metricOf(k).invert && <span className="ml-0.5 text-[10px] opacity-70" title="Lower is better">↓</span>}
                       {sortKey === k && (s.desc ? <ArrowDown className="ml-0.5 inline h-3 w-3" /> : <ArrowUp className="ml-0.5 inline h-3 w-3" />)}
                       <span
                         role="button"
@@ -254,15 +314,29 @@ export function RankingsView() {
                     {cols.map((k) => {
                       const pc = pcts.get(p.id)?.[k] ?? null;
                       const v = cellValue(p, k);
-                      const c = scoreColor(pc, 100);
-                      const hot = pc != null && pc >= 60;
+                      let cellStyle: React.CSSProperties = { color: "var(--text)" };
+                      if (colourMode === "scale" && v != null) {
+                        const b = colBounds.get(k);
+                        if (b && b.max > b.min) {
+                          const rawRatio = (v - b.min) / (b.max - b.min);
+                          const ratio = b.inv && s.mode !== "pct" ? 1 - rawRatio : rawRatio;
+                          cellStyle = heatScaleStyle(ratio);
+                        }
+                      } else if (colourMode === "score") {
+                        const c = scoreColor(pc, 100);
+                        const hot = pc != null && pc >= 60;
+                        cellStyle = {
+                          background: hot ? `color-mix(in srgb, ${c} 22%, transparent)` : undefined,
+                          color: hot ? c : "var(--text)",
+                        };
+                      }
                       return (
                         <td
                           key={k}
                           onClick={() => setDrawer({ p, k })}
                           title={`${metricOf(k).name}: ${fmtMetric(k, p.v[k])} · P${pc ?? "—"}`}
-                          className="cursor-pointer text-center font-num text-[16px] hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-[var(--text-dim)]"
-                          style={{ background: hot ? `color-mix(in srgb, ${c} 22%, transparent)` : undefined, color: hot ? c : "var(--text)" }}
+                          className={`cursor-pointer text-center font-num text-[16px] hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-[var(--text-dim)] ${sortKey === k ? "font-bold" : ""}`}
+                          style={cellStyle}
                         >
                           {display.values || s.mode === "pct" ? fmtCell(k, v) : ""}
                         </td>

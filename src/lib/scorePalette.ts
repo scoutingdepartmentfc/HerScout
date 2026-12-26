@@ -4,6 +4,25 @@
  */
 
 export const SCORE_ON_TEXT = "#111111";
+
+/**
+ * Grey → white heat gradient for Rankings & Compare (SPEC_LAB_UPDATES §2.1).
+ * ratio01 in [0, 1] where 1 = best. Exponent ~1.15 separates top values.
+ */
+export function heatScaleStyle(ratio01: number | null | undefined): { background: string; color: string } {
+  if (ratio01 == null || !Number.isFinite(ratio01)) {
+    return { background: "transparent", color: "#EDEBE6" };
+  }
+  const t = Math.pow(Math.max(0, Math.min(1, ratio01)), 1.15);
+  const r = Math.round(27 + (228 - 27) * t);
+  const g = Math.round(27 + (226 - 27) * t);
+  const b = Math.round(26 + (220 - 26) * t);
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return {
+    background: `rgb(${r}, ${g}, ${b})`,
+    color: lum > 0.52 ? "#111111" : "#EDEBE6",
+  };
+}
 export const LEAGUE_AVG_COLOR = "#EDEBE6";
 export const ALERT_COLOR = "#D21F12";
 export const PRIMARY_BLUE = "#EDEBE6";

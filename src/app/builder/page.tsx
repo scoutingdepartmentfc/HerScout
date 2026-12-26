@@ -1377,6 +1377,7 @@ function BuilderContent() {
         <RoleList
           {...common}
           display={display}
+          scoreMode={boardScoreMode}
           onMove={(id, i) => moveInRole(role, id, i)}
           onRemove={(id) => removeFromRole(role, id)}
           onReplace={(i) => setAddTarget({ role, replaceIndex: i })}
@@ -1985,6 +1986,7 @@ function BuilderContent() {
               auto={!myTeam[roleDialog]}
               notes={notes}
               colors={colors}
+              scoreMode={boardScoreMode}
               actionsAlways
               onOpenPlayer={(p) => setSelected({ player: p, role: roleDialog })}
               onAdd={() => setAddTarget({ role: roleDialog })}
@@ -2458,9 +2460,10 @@ function StarterSlot({ role, color, list, auto, notes, colors, display, scoreMod
  *  v3.9 §7: black position tag + ↻ + on top, 36 px rows (44 with Details): rank · crest 18 or B/W photo 24 ·
  *  name (Big Shoulders 18) · score (Unbounded 17, scale colour). No colour lines or bars. */
 function RoleList({
-  role, list, auto, notes, colors, display, actionsAlways, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onMove, onRemove, onReplace, onReset,
+  role, list, auto, notes, colors, display, scoreMode: propScoreMode, actionsAlways, onOpenPlayer, onAdd, onNoCandidates, onDropPlayer, onMove, onRemove, onReplace, onReset,
 }: SlotProps & {
   display?: CardDisplayOptions;
+  scoreMode?: BoardScoreMode;
   actionsAlways?: boolean;
   onMove: (id: string, toIndex: number) => void;
   onRemove: (id: string) => void;
@@ -2472,7 +2475,7 @@ function RoleList({
   const details = listDetails(opts);
   const rowH = listRowH(opts);
   const { scoreMode: ctxScoreMode } = useScoreMode();
-  const scoreMode = boardScoreMode || ctxScoreMode;
+  const scoreMode = propScoreMode || ctxScoreMode;
   const [over, setOver] = useState(false);
   const full = list.length >= TEAM_SLOT_MAX;
   const drop = (e: React.DragEvent, index: number) => {

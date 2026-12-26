@@ -104,7 +104,8 @@ export function normalizeBoardFilters(raw?: Partial<BoardFilters> | null): Board
   };
 }
 
-export function countActiveBoardFilters(f: BoardFilters): number {
+export function countActiveBoardFilters(raw?: Partial<BoardFilters> | null): number {
+  const f = normalizeBoardFilters(raw);
   let n = 0;
   if (f.ageMin != null || f.ageMax != null) n++;
   if (f.nationalities.length > 0) n++;
@@ -119,7 +120,8 @@ export function countActiveBoardFilters(f: BoardFilters): number {
   return n;
 }
 
-export function filterChipsOf(f: BoardFilters): string[] {
+export function filterChipsOf(raw?: Partial<BoardFilters> | null): string[] {
+  const f = normalizeBoardFilters(raw);
   const chips: string[] = [];
   if (f.ageMin != null && f.ageMax != null) chips.push(`AGE ${f.ageMin}–${f.ageMax}`);
   else if (f.ageMax != null) chips.push(`AGE ≤ ${f.ageMax}`);
@@ -142,7 +144,8 @@ export function filterChipsOf(f: BoardFilters): string[] {
   return chips;
 }
 
-export function playerMatchesBoardFilters(p: any, f: BoardFilters, nowMs = Date.now()): boolean {
+export function playerMatchesBoardFilters(p: any, raw?: Partial<BoardFilters> | null, nowMs = Date.now()): boolean {
+  const f = normalizeBoardFilters(raw);
   if (f.ageMin != null || f.ageMax != null) {
     const age = p.age ?? (p.birthDate ? Math.floor((nowMs - new Date(p.birthDate).getTime()) / (365.25 * 24 * 3600 * 1000)) : null);
     if (age == null) return false;

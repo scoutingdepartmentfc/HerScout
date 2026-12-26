@@ -15,6 +15,7 @@ import { Question, Shortcut, aboveTeamGaps, answer, answerable } from "./insight
 import { useLab } from "./labState";
 import { fmtMoney, shownValue } from "@/lib/valueDisplay";
 import { AskQuestion } from "./AskQuestion";
+import { ShortcutBuilderDrawer } from "./ShortcutBuilderDrawer";
 import { STANDS_OUT_KEYS } from "./askKeywords";
 
 const ICONS: Record<string, LucideIcon> = { star: Star, hand: Hand, "trending-up": TrendingUp, gem: Gem, calendar: Calendar, target: Target, sparkles: Sparkles };
@@ -343,6 +344,26 @@ export function InsightsView() {
         )}
         {builderOpen && custom && groupBy !== "none" && !loading && <Grouped players={players} by={groupBy} />}
       </div>
+      {builderOpen && (
+        <ShortcutBuilderDrawer
+          isOpen={builderOpen}
+          onClose={() => setBuilderOpen(false)}
+          initialQuestion={custom || { metric: "@ovr", topPct: 10, minMinutes: 900 }}
+          initialName={editId ? shortcuts?.find((x) => x.id === editId)?.name : undefined}
+          data={data}
+          pcts={pcts}
+          onPreview={(q) => setCustom(q)}
+          onSave={async (newName, q, pinToHub) => {
+            if (editId) {
+              await call("/api/lab/shortcuts", { method: "PATCH", body: { id: editId, name: newName, question: q, pinToHub } });
+            } else {
+              await call("/api/lab/shortcuts", { method: "POST", body: { name: newName, icon: "sparkles", question: q, pinToHub } });
+            }
+            setCustom(q);
+            load();
+          }}
+        />
+      )}
     </div>
   );
 }

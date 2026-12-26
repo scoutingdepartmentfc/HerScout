@@ -120,7 +120,7 @@ export function ContractCell({ until }: { until?: string | null }) {
 
 const thSort = (active: boolean) =>
   `cursor-pointer text-center font-normal select-none whitespace-nowrap ${
-    active ? "text-[var(--text)] underline underline-offset-4" : "text-[var(--text-muted)] hover:text-[var(--text)]"
+    active ? "text-[#EDEBE6] underline underline-offset-[5px]" : "text-[#BDBBB6] hover:text-[#EDEBE6]"
   }`;
 
 export function PlayerListHeader({
@@ -148,18 +148,18 @@ export function PlayerListHeader({
       ? (["nota_global", "nota_world"] as const)
       : ([scoreMode === "world" ? "nota_world" : "nota_global"] as const);
   return (
-    <TableRow className="border-b border-[var(--rule-strong)] bg-transparent font-mono text-[11px] uppercase tracking-[0.04em]">
-      <TableHead className="font-normal text-[var(--text-muted)]">Player</TableHead>
+    <TableRow className="border-b border-[#EDEBE6] bg-[#1A1A19] font-mono text-[11.5px] uppercase tracking-[0.07em] text-[#BDBBB6] hover:bg-[#1A1A19]">
+      <TableHead className="font-normal text-[#BDBBB6]">Player</TableHead>
       <TableHead
-        className="text-center font-normal text-[var(--text-muted)] select-none whitespace-nowrap px-2"
+        className="text-center font-normal text-[#BDBBB6] select-none whitespace-nowrap px-2"
         title="Performance trend over the last 3 months"
       >
         LAST 3M
       </TableHead>
       {sortable("age", "Age", "Sort by Age")}
-      <TableHead className="font-normal text-[var(--text-muted)] text-center">POS</TableHead>
-      <TableHead className="font-normal text-[var(--text-muted)]">Club</TableHead>
-      {showAgency && <TableHead className="font-normal text-[var(--text-muted)]">Agency</TableHead>}
+      <TableHead className="font-normal text-[#BDBBB6] text-center">POS</TableHead>
+      <TableHead className="font-normal text-[#BDBBB6]">Club</TableHead>
+      {showAgency && <TableHead className="font-normal text-[#BDBBB6]">Agency</TableHead>}
       {scoreKeys.map((k) => (
         <TableHead
           key={k}

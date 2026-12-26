@@ -8,7 +8,7 @@ import { Bandera } from "@/components/scouting/Bandera";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { PlayerSilhouette } from "@/components/scouting/PlayerSilhouette";
 import { getPositionBadge } from "@/lib/positions";
-import { scoreColor } from "@/lib/scorePalette";
+import { scoreColor, heatScaleStyle } from "@/lib/scorePalette";
 import { usePlayersList, PlayerListRow } from "@/lib/playersList";
 import { Dropdown, MetricPicker, Segmented, mono } from "./controls";
 import { FilterBar } from "./FilterBar";
@@ -65,8 +65,9 @@ export const P_STYLE = [
 ];
 
 type Shape = "radar" | "side" | "bars";
-type Panel = "bars" | "columns" | "heat" | "dots";
-const DEFAULTS = { template: "auto", metrics: [] as string[], shape: "radar" as Shape, panel: "heat" as Panel, unit: "pct" as "pct" | "p90" };
+type Panel = "heat" | "dots";
+type HeatColour = "scale" | "score";
+const DEFAULTS = { template: "auto", metrics: [] as string[], shape: "radar" as Shape, panel: "heat" as Panel, unit: "pct" as "pct" | "p90" | "total", heatColour: "scale" as HeatColour };
 
 /** The Lab · Compare (SPEC v3.7 §5d · 10f). Up to 4 players; the first one is the reference. */
 export function CompareView() {
@@ -393,12 +394,23 @@ export function CompareView() {
           <div className="pn p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className={`${mono} text-[12px]`}>Metric by metric</span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {s.panel === "heat" && (
+                  <div className="flex items-center gap-1.5 mr-1">
+                    <span className={`${mono} text-[10px] text-[var(--text-dim)]`}>COLOUR</span>
+                    <Segmented
+                      value={s.heatColour || "scale"}
+                      options={[
+                        { id: "scale", label: "Scale" },
+                        { id: "score", label: "Score" },
+                      ]}
+                      onChange={(heatColour) => set({ heatColour })}
+                    />
+                  </div>
+                )}
                 <Segmented
-                  value={s.panel}
+                  value={s.panel === "dots" ? "dots" : "heat"}
                   options={[
-                    { id: "bars", label: "Bars" },
-                    { id: "columns", label: "Columns" },
                     { id: "heat", label: "Heat table" },
                     { id: "dots", label: "Dots" },
                   ]}
@@ -409,6 +421,7 @@ export function CompareView() {
                   options={[
                     { id: "pct", label: "Percentile" },
                     { id: "p90", label: "Per 90" },
+                    { id: "total", label: "Totals" },
                   ]}
                   onChange={(unit) => set({ unit })}
                 />
@@ -418,8 +431,9 @@ export function CompareView() {
               <p className={`${mono} py-24 text-center text-[11px] text-[var(--text-dim)]`}>Loading…</p>
             ) : (
               <MetricPanel
-                kind={s.panel}
+                kind={s.panel === "dots" ? "dots" : "heat"}
                 unit={s.unit}
+                heatColour={s.heatColour || "scale"}
                 metrics={metrics}
                 players={labPlayers}
                 order={ids}
@@ -476,15 +490,17 @@ const shortLabel = (k: string) => metricOf(k).short.replace(" /90", "").replace(
 function MetricPanel({
   kind,
   unit,
+  heatColour,
   metrics,
   players,
   order,
   pct,
-  avgVal,
+  avgVal: _avgVal,
   onMetric,
 }: {
-  kind: Panel;
-  unit: "pct" | "p90";
+  kind: "heat" | "dots";
+  unit: "pct" | "p90" | "total";
+  heatColour: HeatColour;
   metrics: string[];
   players: LabPlayer[];
   order: string[];
@@ -493,9 +509,23 @@ function MetricPanel({
   onMetric: (k: string) => void;
 }) {
   const ps = [...players].sort((a, b) => idx(order, a.id) - idx(order, b.id));
-  const val = (p: LabPlayer, k: string) => (unit === "pct" ? pct(p.id, k) : p.v[k]);
-  const show = (p: LabPlayer, k: string) => (unit === "pct" ? (pct(p.id, k) ?? "—").toString() : fmtMetric(k, p.v[k]));
-  // best = highest percentile (inverted metrics are already flipped)
+  const rawUnitVal = (p: LabPlayer, k: string) => {
+    const v = p.v[k];
+    if (v == null) return null;
+    return unit === "total" && !metricOf(k).isPct ? (v * p.minutes) / 90 : v;
+  };
+  const show = (p: LabPlayer, k: string) => {
+    if (unit === "pct") return (pct(p.id, k) ?? "—").toString();
+    const v = rawUnitVal(p, k);
+    if (v == null) return "—";
+    if (unit === "total" && !metricOf(k).isPct) return Math.round(v).toLocaleString("en-GB");
+    return fmtMetric(k, v);
+  };
+  const initialsOf = (name: string) => {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  };
   const best = (k: string) => {
     let b: string | null = null;
     let bv = -1;
@@ -512,7 +542,14 @@ function MetricPanel({
 
   if (kind === "heat")
     return (
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-4 overflow-x-auto space-y-2">
+        {heatColour === "scale" && (
+          <div className="flex items-center justify-end gap-2 font-mono text-[9.5px] uppercase text-[var(--text-dim)]">
+            <span>LOW</span>
+            <span className="h-2 w-16 inline-block" style={{ background: "linear-gradient(90deg, rgb(27,27,26), rgb(228,226,220))" }} />
+            <span>HIGH · VS POSITION</span>
+          </div>
+        )}
         <table className="w-full min-w-[480px] border-separate border-spacing-[2px]">
           <thead>
             <tr className={`${mono} text-[11px] text-[var(--text-dim)]`}>
@@ -531,19 +568,30 @@ function MetricPanel({
             {metrics.map((k) => {
               const b = best(k);
               return (
-                <tr key={k} className="h-[48px]">
-                  <td onClick={() => onMetric(k)} className="cursor-pointer pl-3 text-[15px] hover:underline">
+                <tr key={k} className="h-[46px]">
+                  <td onClick={() => onMetric(k)} className="cursor-pointer pl-3 text-[14.5px] hover:underline">
                     {metricOf(k).short.replace(" /90", "")}
                   </td>
                   {ps.map((p) => {
                     const pc = pct(p.id, k);
-                    const col = scoreColor(pc, 100);
-                    const hot = pc != null && pc >= 60;
+                    const cellStyle: React.CSSProperties =
+                      heatColour === "scale"
+                        ? pc != null
+                          ? heatScaleStyle(pc / 100)
+                          : { background: "#161615", color: "var(--text)" }
+                        : (() => {
+                            const col = scoreColor(pc, 100);
+                            const hot = pc != null && pc >= 60;
+                            return {
+                              background: hot ? `color-mix(in srgb, ${col} 22%, #121211)` : "#161615",
+                              color: hot ? col : "var(--text)",
+                            };
+                          })();
                     return (
                       <td
                         key={p.id}
-                        className={`text-center font-num text-[17px] ${b === p.id ? "font-bold" : ""}`}
-                        style={{ background: hot ? `color-mix(in srgb, ${col} 22%, #121211)` : "#161615", color: hot ? col : "var(--text)" }}
+                        className={`text-center font-num text-[16.5px] ${b === p.id ? "font-bold" : ""}`}
+                        style={cellStyle}
                       >
                         {show(p, k)}
                       </td>
@@ -557,36 +605,50 @@ function MetricPanel({
       </div>
     );
 
-  if (kind === "dots")
-    return (
-      <div className="mt-5 space-y-4">
+  const laneStyle = (i: number): React.CSSProperties => {
+    if (i === 0) return { background: "#EDEBE6", color: "#111111", border: "1px solid #EDEBE6" };
+    if (i === 1) return { background: "#4A4A47", color: "#EDEBE6", border: "1px solid #6E6E6A" };
+    if (i === 2) return { background: "#131312", color: "#EDEBE6", border: "1.5px solid #EDEBE6" };
+    return { background: "#131312", color: "#EDEBE6", border: "1.5px dashed #BDBBB6" };
+  };
+
+  return (
+    <div className="mt-5 space-y-4">
+      <div className="divide-y divide-[var(--rule)]">
         {metrics.map((k) => {
-          const vals = ps.map((p) => val(p, k)).filter((v): v is number => v != null);
-          const lo = unit === "pct" ? 0 : Math.min(0, ...vals, avgVal[k] ?? 0);
-          const hi = unit === "pct" ? 100 : Math.max(...vals, avgVal[k] ?? 0) * 1.1 || 1;
-          const x = (v: number) => ((v - lo) / (hi - lo || 1)) * 100;
           const b = best(k);
           return (
-            <div key={k} className="grid grid-cols-[150px_minmax(0,1fr)] items-center gap-3">
-              <button type="button" onClick={() => onMetric(k)} className="truncate text-left text-[14px] hover:underline">
+            <div key={k} className="grid grid-cols-[145px_minmax(0,1fr)] items-center gap-3 py-2.5">
+              <button type="button" onClick={() => onMetric(k)} className="truncate text-left text-[13.5px] hover:underline">
                 {metricOf(k).short.replace(" /90", "")}
               </button>
-              <div className="relative h-6">
-                <div className="absolute inset-x-0 top-1/2 h-px bg-[#2A2A28]" />
-                {unit === "p90" && avgVal[k] != null && <div className="absolute inset-y-0 border-l border-dotted border-[#8A8A86]" style={{ left: `${x(avgVal[k] as number)}%` }} title="Position average" />}
+              <div className="relative space-y-1.5 py-0.5">
+                <div className="absolute inset-y-0 left-1/2 border-l border-dotted border-[#5A5A57] pointer-events-none" title="Position average (P50)" />
                 {ps.map((p) => {
-                  const v = val(p, k);
-                  if (v == null) return null;
+                  const pc = pct(p.id, k);
+                  if (pc == null) return null;
                   const i = idx(order, p.id);
+                  const posPct = Math.max(4, Math.min(92, pc));
                   return (
-                    <span
-                      key={p.id}
-                      title={`${p.name}: ${show(p, k)}`}
-                      className={`absolute top-1/2 flex h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-mono text-[9.5px] font-bold ${b === p.id ? "ring-2 ring-[var(--paper)]" : ""}`}
-                      style={{ left: `${x(v)}%`, background: P_STYLE[i].fill, color: i < 2 ? "var(--ink)" : "#0C0C0C" }}
-                    >
-                      {i + 1}
-                    </span>
+                    <div key={p.id} className="relative h-5 flex items-center">
+                      <div className="absolute inset-x-0 top-1/2 h-px bg-[#222220]" />
+                      <div
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex items-center gap-1.5"
+                        style={{ left: `${posPct}%` }}
+                      >
+                        <span
+                          className={`flex h-5 w-5 items-center justify-center rounded-full font-mono text-[8.5px] font-bold shrink-0 ${
+                            b === p.id ? "ring-1 ring-[var(--paper)]/70" : ""
+                          }`}
+                          style={laneStyle(i)}
+                        >
+                          {initialsOf(p.name)}
+                        </span>
+                        <span className={`font-num text-[11.5px] tabular-nums whitespace-nowrap ${b === p.id ? "font-bold text-white" : "text-[var(--text-muted)]"}`}>
+                          {show(p, k)}
+                        </span>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -594,68 +656,22 @@ function MetricPanel({
           );
         })}
       </div>
-    );
 
-  if (kind === "columns")
-    return (
-      <div className="mt-4 overflow-x-auto">
-        <div className="flex min-w-[520px] items-end gap-4" style={{ height: 260 }}>
-          {metrics.map((k) => {
-            const vals = ps.map((p) => val(p, k) ?? 0);
-            const hi = unit === "pct" ? 100 : Math.max(...vals, 1e-9);
-            const b = best(k);
-            return (
-              <button key={k} type="button" onClick={() => onMetric(k)} className="flex h-full min-w-0 flex-1 flex-col justify-end">
-                <div className="flex flex-1 items-end justify-center gap-[3px]">
-                  {ps.map((p) => {
-                    const v = val(p, k);
-                    return (
-                      <div key={p.id} className="flex w-full max-w-[20px] flex-col items-center justify-end" style={{ height: "100%" }}>
-                        <span className={`mb-0.5 font-num text-[10.5px] ${b === p.id ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{show(p, k)}</span>
-                        <div className="w-full" style={{ height: `${((v ?? 0) / hi) * 82}%`, background: P_STYLE[idx(order, p.id)].fill }} />
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className="mt-2 h-8 truncate text-center font-mono text-[10.5px] uppercase text-[var(--text-muted)]" title={metricOf(k).name}>
-                  {shortLabel(k)}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+      <div className="pt-2 border-t border-[var(--rule)] flex flex-wrap items-center gap-4 font-mono text-[10px] uppercase text-[var(--text-muted)]">
+        {ps.map((p) => {
+          const i = idx(order, p.id);
+          return (
+            <span key={p.id} className="inline-flex items-center gap-1.5">
+              <Avatar url={p.photoUrl} size={18} />
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full font-mono text-[8px] font-bold" style={laneStyle(i)}>
+                {initialsOf(p.name)}
+              </span>
+              <span className="text-[var(--text)]">{p.name}</span>
+            </span>
+          );
+        })}
+        <span className="ml-auto text-[var(--text-dim)]">│ = POSITION AVERAGE</span>
       </div>
-    );
-
-  // bars
-  return (
-    <div className="mt-4 space-y-3">
-      {metrics.map((k) => {
-        const vals = ps.map((p) => val(p, k) ?? 0);
-        const hi = unit === "pct" ? 100 : Math.max(...vals, avgVal[k] ?? 0, 1e-9);
-        const b = best(k);
-        return (
-          <div key={k}>
-            <button type="button" onClick={() => onMetric(k)} className="mb-1 text-[13.5px] text-[var(--text-muted)] hover:underline">
-              {metricOf(k).short}
-            </button>
-            <div className="relative space-y-1">
-              {unit === "p90" && avgVal[k] != null && <div className="absolute inset-y-0 z-10 border-l border-dotted border-[#8A8A86]" style={{ left: `calc((100% - 56px) * ${(avgVal[k] as number) / hi})` }} />}
-              {ps.map((p) => {
-                const v = val(p, k);
-                return (
-                  <div key={p.id} className="flex items-center gap-2">
-                    <div className="relative h-[12px] flex-1 bg-[#1A1A19]">
-                      <div className="absolute inset-y-0 left-0" style={{ width: `${((v ?? 0) / hi) * 100}%`, background: P_STYLE[idx(order, p.id)].fill }} />
-                    </div>
-                    <span className={`w-12 text-right font-num text-[13px] ${b === p.id ? "font-bold" : "text-[var(--text-muted)]"}`}>{show(p, k)}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
     </div>
   );
 }

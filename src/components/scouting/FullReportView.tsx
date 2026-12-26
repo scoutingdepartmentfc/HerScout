@@ -170,6 +170,18 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
   const [library, setLibrary] = useState<{ label: string; category: string; kind: string }[]>([]);
   const [catalog, setCatalog] = useState<{ leagues: any[] }>({ leagues: [] });
   const [similar, setSimilar] = useState<Record<string, any>>({});
+  const [repData, setRepData] = useState<{ agency?: { id: string; name: string } | null; agent?: { name: string } | null } | null>(null);
+
+  useEffect(() => {
+    if (!report.playerId) return;
+    fetch(`/api/players/${encodeURIComponent(report.playerId)}/representation`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.representation) setRepData(j.representation);
+        else if (j?.agency) setRepData(j);
+      })
+      .catch(() => {});
+  }, [report.playerId]);
 
   const sp = (report.spondaData || {}) as any;
   const p = playerData?.player || {};
@@ -325,6 +337,22 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
                 <b style={{ color: dataScore != null ? scoreColor(dataScore, 100) : undefined }}>{dataScore ?? "—"}</b>
                 {dataScore != null && <span className="text-[var(--text-muted)]"> League{data.lastSeason ? ` · ${shortSeason((data.row as any)?.seasons?.name)}` : ""}</span>}
               </span>
+              {repData?.agency ? (
+                <Link
+                  href={`/players/agencies/${encodeURIComponent(repData.agency.id)}`}
+                  className="inline-flex items-center gap-2 border border-[var(--rule-strong)] px-2.5 py-0.5 text-[13.5px] hover:border-white transition-colors"
+                >
+                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-dim)]">AGENCY</span>
+                  <b className="text-white">{repData.agency.name}</b>
+                  {repData.agent?.name && (
+                    <span className="text-[var(--text-muted)]">· agent: {repData.agent.name}</span>
+                  )}
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 border border-[var(--panel-border)] px-2.5 py-0.5 text-[13px] text-[var(--text-dim)]">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.08em]">AGENCY</span> —
+                </span>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-8">
@@ -547,11 +575,30 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
           <blockquote className="max-w-[1300px] border-l-[3px] border-[var(--text)] pl-7 text-[26px] leading-[1.32] tracking-[-0.01em] md:text-[34px]">“{verdict}”</blockquote>
         ) : <p className="text-[16px] text-[var(--text-muted)]">No verdict written.</p>}
         <div className="mt-8 grid gap-x-11 gap-y-6 md:grid-cols-2">
-          {([["Pros", "+", pros], ["Cons", "−", cons]] as const).map(([title, sign, list]) => (
+          {([["Pros", "+", pros, true], ["Cons", "−", cons, false]] as const).map(([title, sign, list, isPro]) => (
             <div key={title}>
-              <Label className="mb-3 block">{title} · {list.length}</Label>
+              <div className="mb-3 flex items-center gap-2">
+                <span
+                  className="inline-flex h-4 w-4 items-center justify-center font-mono text-[11px] font-bold leading-none text-[#111111]"
+                  style={{ backgroundColor: isPro ? "#6EE891" : "#D21F12" }}
+                >
+                  {sign}
+                </span>
+                <Label>{title} · {list.length}</Label>
+              </div>
               {list.map((t, i) => (
-                <div key={i} className="flex items-baseline gap-4 border-t border-[var(--rule)] py-3.5 text-[19px]"><b className="font-num text-[24px] font-medium leading-none">{sign}</b>{t}</div>
+                <div key={i} className="flex items-center gap-4 border-t border-[var(--rule)] py-3.5 text-[19px]">
+                  <span
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center border font-num text-[22px] font-bold leading-none"
+                    style={{
+                      borderColor: isPro ? "#6EE891" : "#D21F12",
+                      color: isPro ? "#6EE891" : "#D21F12",
+                    }}
+                  >
+                    {sign}
+                  </span>
+                  <span>{t}</span>
+                </div>
               ))}
             </div>
           ))}

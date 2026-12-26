@@ -12,7 +12,7 @@ Table.displayName = "Table";
 
 export const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
   ({ className, ...props }, ref) => (
-    <thead ref={ref} className={cn("bg-primary/15 font-display text-[13px] font-bold text-white/80 uppercase tracking-wider border-b border-primary/40", className)} {...props} />
+    <thead ref={ref} className={cn("bg-[#1A1A19] font-mono text-[11.5px] text-[#BDBBB6] uppercase tracking-[0.07em] border-b border-[#EDEBE6]", className)} {...props} />
   )
 );
 TableHeader.displayName = "TableHeader";

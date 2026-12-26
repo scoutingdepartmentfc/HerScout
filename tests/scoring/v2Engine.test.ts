@@ -8,9 +8,14 @@ import { packIndex, unpackScore } from "../../src/lib/scoringV2/store.ts";
 import { positionalConfigFor } from "../../src/lib/positionalStatsConfig.ts";
 import type { V2Row } from "../../src/lib/scoringV2/inputs.ts";
 
-test("final score: P5 → 0, P95 → 90, only the best → 100", () => {
+test("final score: low end in proportion, P95 → 90, only the best → 100", () => {
   const s = scaleOf(Array.from({ length: 101 }, (_, i) => i))!;
-  assert.deepEqual([2, 5, 50, 95, 97.5, 99.9, 100, 120].map((c) => finalScore(c, s)), [0, 0, 45, 90, 95, 99, 100, 100]);
+  assert.deepEqual([2, 5, 50, 95, 97.5, 99.9, 100, 120].map((c) => finalScore(c, s)), [1, 3, 45, 90, 95, 99, 100, 100]);
+  // Under 10: no cliff at P5, no jump at 10, and 0 only for an average of 0
+  assert.deepEqual([0, 7.5, 14.9, 15, 16].map((c) => finalScore(c, s)), [0, 5, 10, 10, 11]);
+  // The two real cases that came out as 0 and 0 (League and World)
+  assert.equal(finalScore(15.05, { L: 20.85, H: 66.46, T: 71.65 }), 6);
+  assert.equal(finalScore(21.25, { L: 21.03, H: 70.06, T: 96.1 }), 8);
   // The best of this season counts even when the scale is last season's
   assert.equal(finalScore(100, scaleOf(Array.from({ length: 101 }, (_, i) => i), [130])!), 91);
   // A run stored before the rule: P95 → 100

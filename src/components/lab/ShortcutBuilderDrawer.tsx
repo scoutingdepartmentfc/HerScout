@@ -63,21 +63,21 @@ export function ShortcutBuilderDrawer({
     const q = initialQuestion;
     const posCodes = POS_CHIPS.filter((c) => (q.positions || []).includes(c.grupo)).map((c) => c.code);
     setSelectedPos(posCodes);
-    setSelectedLeagues(q.leagues || []);
+    setSelectedLeagues(q.compNames || []);
     setLevels(q.levels || []);
-    setAgeMin(16);
-    setAgeMax(q.maxAge ?? 38);
+    setAgeMin(q.ageMin ?? 16);
+    setAgeMax(q.ageMax ?? 38);
     setMinMinutes(q.minMinutes ?? 900);
     setRules([
       {
         id: "r1",
         key: q.metric || "@ovr",
-        op: q.topPct != null ? "top" : q.minValue != null ? "gte" : "top",
-        val: q.topPct ?? q.minValue ?? 20,
+        op: q.topPct != null ? "top" : q.scoreMin != null ? "gte" : "top",
+        val: q.topPct ?? q.scoreMin ?? 20,
       },
     ]);
     setMaxValueK(q.maxValue != null ? String(Math.round(q.maxValue / 1000)) : "");
-    setContractMaxM(q.maxContractMonths != null ? String(q.maxContractMonths) : "");
+    setContractMaxM(q.contractMonths != null ? String(q.contractMonths) : "");
     setName(initialName || "");
   }, [isOpen, initialQuestion, initialName]);
 
@@ -140,14 +140,15 @@ export function ShortcutBuilderDrawer({
     return {
       metric: first.key,
       positions: grupos.length ? grupos : undefined,
-      leagues: selectedLeagues.length ? selectedLeagues : undefined,
+      compNames: selectedLeagues.length ? selectedLeagues : undefined,
       levels: levels.length ? levels : undefined,
-      maxAge: ageMax < 38 ? ageMax : undefined,
+      ageMin: ageMin > 16 ? ageMin : undefined,
+      ageMax: ageMax < 38 ? ageMax : undefined,
       minMinutes,
       topPct: first.op === "top" ? first.val : undefined,
-      minValue: first.op === "gte" ? first.val : undefined,
+      scoreMin: first.op === "gte" ? first.val : undefined,
       maxValue: maxValueK ? Number(maxValueK) * 1000 : undefined,
-      maxContractMonths: contractMaxM ? Number(contractMaxM) : undefined,
+      contractMonths: contractMaxM ? Number(contractMaxM) : undefined,
     };
   };
 

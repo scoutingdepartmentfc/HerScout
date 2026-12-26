@@ -49,6 +49,7 @@ interface PitchCardProps {
   onDragStart?: React.DragEventHandler<HTMLDivElement>;
   textScale?: number;
   display?: CardDisplayOptions;
+  scoreMode?: "league" | "world" | "both";
 }
 
 /** Nota en 0-100 (acepta 0-10). */
@@ -90,17 +91,18 @@ export const PitchCard: React.FC<PitchCardProps> = ({
   note,
   onDragStart,
   display,
+  scoreMode: propScoreMode,
 }) => {
   const opts = { ...DEFAULT_CARD_DISPLAY, ...display };
   const isLight = Boolean(opts.lightMode);
-  // v3.9 §1C compact score: one number (League or World), "95 / 79" in Both
-  const { scoreMode } = useScoreMode();
+  const { scoreMode: ctxScoreMode } = useScoreMode();
+  const scoreMode = propScoreMode || ctxScoreMode;
   const lge = to100(player.notaGlobal ?? (player.score_general != null ? Number(player.score_general) * 10 : null));
   const wld = to100(player.notaWorld);
   const ovr = scoreMode === "world" ? wld : lge;
-  const ovrText = scoreMode === "both" ? formatCompactScore(lge, wld, "both") : ovr ?? "—";
   const scale = usePitchScale();
   const ovrColor = scoreColor(ovr, 100);
+  const wldColor = scoreColor(wld, 100);
   const isGk = /^(GK|POR)$/i.test(assignedRole) || /goalkeeper|portera/i.test(player.position || "");
 
   const stats: [string, number | null][] = (
@@ -202,8 +204,20 @@ export const PitchCard: React.FC<PitchCardProps> = ({
                     isLight ? "border-[#D6D3CA] bg-[#E7E5DF]" : "border-[var(--rule)] bg-[#101010]"
                   }`}
                 >
-                  <div className={`font-num font-bold tabular-nums leading-none tracking-tight text-center ${String(ovrText).length > 7 ? "text-[13px]" : "text-[17px]"}`} style={{ color: ovrColor }}>
-                    {ovrText}
+                  <div className="flex flex-col items-center leading-none">
+                    <div className="font-num font-bold tabular-nums leading-none tracking-tight text-center text-[18px]" style={{ color: ovrColor }}>
+                      {ovr ?? "—"}
+                    </div>
+                    {scoreMode === "both" ? (
+                      <div className="mt-[2px] flex items-center gap-[2px] font-mono text-[6.5px] leading-none">
+                        <span className={isLight ? "text-[#666662]" : "text-[var(--text-dim)]"}>WLD</span>
+                        <span className="font-bold tabular-nums" style={{ color: wldColor }}>{wld ?? "—"}</span>
+                      </div>
+                    ) : (
+                      <div className={`mt-[2px] font-mono text-[6px] uppercase tracking-[0.06em] leading-none ${isLight ? "text-[#666662]" : "text-[var(--text-dim)]"}`}>
+                        {scoreMode === "world" ? "WORLD" : "LEAGUE"}
+                      </div>
+                    )}
                   </div>
                   {opts.showRole && (
                     <div className="flex items-center gap-[2px]">

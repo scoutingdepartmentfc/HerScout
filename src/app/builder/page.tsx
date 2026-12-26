@@ -1,6 +1,22 @@
 "use client";
 
 import { useScoreMode } from "@/context/ScoreModeContext";
+import { useCurrentScout } from "@/lib/useCurrentScout";
+import { BoardsHome } from "@/components/builder/BoardsHome";
+import { BoardFiltersPanel } from "@/components/builder/BoardFiltersPanel";
+import { BoardHistoryDrawer, BoardShareModal } from "@/components/builder/BoardDrawers";
+import {
+  type BoardFilters,
+  type BoardHistoryEntry,
+  type BoardScoreMode,
+  type BoardShareEntry,
+  type BuilderBoard,
+  EMPTY_BOARD_FILTERS,
+  countActiveBoardFilters,
+  formatRelativeTime,
+  normalizeBoardFilters,
+  playerMatchesBoardFilters,
+} from "@/lib/builderBoard";
 import React, { useEffect, useState, useMemo, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -329,7 +345,29 @@ function BuilderContent() {
   const [showFiltersMobile, setShowFiltersMobile] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [view, setView] = useState<ViewMode>("starters");
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    try { return localStorage.getItem("herscout_builder_panel_open") !== "0"; } catch { return true; }
+  });
+  const [panelTab, setPanelTab] = useState<"board" | "filters">("board");
+  const [activeBoardId, setActiveBoardId] = useState<string | null>(null);
+  const [boardName, setBoardName] = useState("My 11 Builder");
+  const [editingBoardName, setEditingBoardName] = useState(false);
+  const [boardFilters, setBoardFilters] = useState<BoardFilters>(EMPTY_BOARD_FILTERS);
+  const [boardScoreMode, setBoardScoreMode] = useState<BoardScoreMode>("league");
+  const [boardNote, setBoardNote] = useState("");
+  const [boardPinned, setBoardPinned] = useState(false);
+  const [boardShares, setBoardShares] = useState<BoardShareEntry[]>([]);
+  const [boardHistory, setBoardHistory] = useState<BoardHistoryEntry[]>([]);
+  const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "offline">("saved");
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [boardTouched, setBoardTouched] = useState(false);
+  const [isNewBlankBoard, setIsNewBlankBoard] = useState(false);
+  const [undoStack, setUndoStack] = useState<{ formation: FormationKey; myTeam: MyTeam; filters: BoardFilters; scoreMode: BoardScoreMode }[]>([]);
+  const [redoStack, setRedoStack] = useState<{ formation: FormationKey; myTeam: MyTeam; filters: BoardFilters; scoreMode: BoardScoreMode }[]>([]);
+  const { scout } = useCurrentScout();
   const [myMenu, setMyMenu] = useState(false);
   const [zone, setZone] = useState<ZoneId>("all");
   // v3.9 §7: display per view (Nº1 / Top 10), each with its own toggles, saved per user
@@ -339,8 +377,6 @@ function BuilderContent() {
   const displayLoaded = useRef(false);
   const router = useRouter();
   const [myTeam, setMyTeam] = useState<MyTeam>({});
-  const [isDirty, setIsDirty] = useState(false);
-  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const skipDirtyRef = useRef(true);
   const [notes, setNotes] = useState<Record<string, string>>({});
   /** Color de cada jugadora en la pizarra */
@@ -632,7 +668,8 @@ function BuilderContent() {
     })();
   }, [neededKeys]);
 
-  const { scoreMode } = useScoreMode();
+  const { scoreMode: ctxScoreMode } = useScoreMode();
+  const scoreMode = boardScoreMode || ctxScoreMode;
   const getVal = (p: any, key: string): number | null => {
     const basic = BASIC_BY_KEY[key];
     if (basic) return basic.get(p);
@@ -663,12 +700,17 @@ function BuilderContent() {
     return true;
   };
 
-  // Candidatas por grupo de puesto, ordenadas por la métrica de ese grupo
+  // Candidatas por grupo de puesto, ordenadas por la métrica de ese grupo + filtros del board
+  const boardFilteredPlayers = useMemo(
+    () => allPlayers.filter((p) => playerMatchesBoardFilters(p, boardFilters)),
+    [allPlayers, boardFilters]
+  );
+
   const candidatesByGroup = useMemo(() => {
     const out = {} as Record<GroupId, any[]>;
     for (const g of GROUPS) {
       const sortKey = scopes[g.id].sortBy || metricSort;
-      const list = allPlayers.filter((p) => passes(p, scopes.all, g.id, true) && passes(p, scopes[g.id], g.id, false));
+      const list = boardFilteredPlayers.filter((p) => passes(p, scopes.all, g.id, true) && passes(p, scopes[g.id], g.id, false));
       // Same League score: the World score decides
       const tie = (p: any) => (sortKey === "nota_global" ? (scoreMode === "world" ? p.notaGlobal : p.notaWorld) ?? -1 : 0);
       list.sort((a, b) => (getVal(b, sortKey) ?? -1e9) - (getVal(a, sortKey) ?? -1e9) || tie(b) - tie(a));
@@ -676,7 +718,7 @@ function BuilderContent() {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allPlayers, scopes, metricSort, remote]);
+  }, [boardFilteredPlayers, scopes, metricSort, remote, scoreMode]);
 
   const globalCount = useMemo(
     () => allPlayers.filter((p) => passes(p, scopes.all, (p.grupoDemarcacion as GroupId) || "Medios", true)).length,
@@ -843,67 +885,179 @@ function BuilderContent() {
       if (!res.ok) throw new Error(data.error || "Could not save the team");
       const game: SavedTeam = data.team;
       setSaves((prev) => [game, ...prev.filter((g) => g.id !== game.id)]);
-      // Lo guardado deja de cambiar con los filtros
       setMyTeam((prev) => ({ ...prev, ...snapshot }));
       setCurrentSaveId(game.id);
       setSaveDialog(false);
       setSavesError(null);
-      setIsDirty(false);
-      if (pendingHref) {
-        const dest = pendingHref;
-        setPendingHref(null);
-        router.push(dest);
-      }
+      setSaveStatus("saved");
     } catch (e: any) {
       window.alert(e.message || "Could not save the team");
     } finally {
       setSaving(false);
     }
   };
-  const loadGame = (g: SavedTeam) => {
-    skipDirtyRef.current = true;
-    setFormation(g.formation);
-    setMyTeam(g.team);
-    setNotes(g.notes || {});
-    setColors(g.colors || {});
-    setTeamNote(g.teamNote || "");
-    setCurrentSaveId(g.id);
-    setGamesOpen(false);
-    setIsDirty(false);
+  const pushUndo = (label: string) => {
+    setUndoStack((prev) => [...prev.slice(-30), { formation, myTeam, filters: boardFilters, scoreMode: boardScoreMode }]);
+    setRedoStack([]);
+    setBoardTouched(true);
+    const entry: BoardHistoryEntry = {
+      id: `h_${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      actor: scout?.name || "Administrator",
+      summary: label,
+      snapshot: { formation, team: myTeam, filters: boardFilters, scoreMode: boardScoreMode },
+    };
+    setBoardHistory((prev) => [entry, ...prev].slice(0, 50));
+  };
+
+  const handleUndo = () => {
+    if (!undoStack.length) return;
+    const prev = undoStack[undoStack.length - 1];
+    setRedoStack((r) => [...r, { formation, myTeam, filters: boardFilters, scoreMode: boardScoreMode }]);
+    setUndoStack((u) => u.slice(0, -1));
+    setFormation(prev.formation);
+    setMyTeam(prev.myTeam);
+    setBoardFilters(prev.filters);
+    setBoardScoreMode(prev.scoreMode);
+    setBoardTouched(true);
+  };
+
+  const handleRedo = () => {
+    if (!redoStack.length) return;
+    const next = redoStack[redoStack.length - 1];
+    setUndoStack((u) => [...u, { formation, myTeam, filters: boardFilters, scoreMode: boardScoreMode }]);
+    setRedoStack((r) => r.slice(0, -1));
+    setFormation(next.formation);
+    setMyTeam(next.myTeam);
+    setBoardFilters(next.filters);
+    setBoardScoreMode(next.scoreMode);
+    setBoardTouched(true);
   };
 
   useEffect(() => {
+    try { localStorage.setItem("herscout_builder_panel_open", rightOpen ? "1" : "0"); } catch {}
+  }, [rightOpen]);
+
+  // Keyboard shortcuts: ] toggles panel, Cmd/Ctrl+Z undo, Shift+Cmd/Ctrl+Z redo
+  useEffect(() => {
+    if (!activeBoardId) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.key === "]" && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        setRightOpen((v) => !v);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const openBoard = (b: any, isNew = false) => {
+    skipDirtyRef.current = true;
+    const bs = b.boardState || {};
+    setActiveBoardId(b.id);
+    setBoardName(b.name || "Untitled board");
+    setFormation((b.formation as FormationKey) || "4-3-3");
+    setMyTeam(b.team || {});
+    setNotes(b.notes || {});
+    setColors(b.colors || {});
+    setTeamNote(b.teamNote || "");
+    setBoardFilters(normalizeBoardFilters(bs.filters));
+    setBoardScoreMode(bs.scoreMode || "league");
+    setView(bs.viewMode === "top10" ? "lists" : "starters");
+    setBoardNote(bs.note || "");
+    setBoardPinned(!!bs.pinned);
+    setBoardShares(Array.isArray(bs.shares) ? bs.shares : []);
+    setBoardHistory(Array.isArray(bs.history) ? bs.history : []);
+    setCurrentSaveId(b.id);
+    setLastSavedAt(b.savedAt || b.createdAt || new Date().toISOString());
+    setSaveStatus("saved");
+    setBoardTouched(false);
+    setIsNewBlankBoard(isNew);
+    setUndoStack([]);
+    setRedoStack([]);
+    setGamesOpen(false);
+    // Touch lastOpenedAt without bumping updated_at
+    fetch("/api/builder/teams", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: b.id, touchOpened: true }),
+    }).catch(() => {});
+  };
+
+  const loadGame = (g: any) => openBoard(g, false);
+
+  // Track edits on active board for debounced autosave (1s)
+  useEffect(() => {
+    if (!activeBoardId) return;
     if (skipDirtyRef.current) {
       skipDirtyRef.current = false;
       return;
     }
-    setIsDirty(true);
-  }, [myTeam, formation, notes, colors, teamNote]);
+    setBoardTouched(true);
+    setSaveStatus("saving");
+    const timer = setTimeout(async () => {
+      const snapshot: MyTeam = Object.fromEntries(roles.map((r) => [r, team[r].map(toTeamPlayer)]));
+      const ids = new Set(Object.values(snapshot).flat().map((p) => p.id));
+      const pick = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).filter(([id]) => ids.has(id)));
+      const payload = {
+        id: activeBoardId,
+        name: boardName.trim() || "Untitled board",
+        formation,
+        team: snapshot,
+        notes: pick(notes),
+        colors: pick(colors),
+        teamNote,
+        boardState: {
+          filters: boardFilters,
+          scoreMode: boardScoreMode,
+          viewMode: view === "lists" ? "top10" : "n1",
+          note: boardNote,
+          pinned: boardPinned,
+          shares: boardShares,
+          history: boardHistory.slice(0, 50),
+          lastOpenedAt: new Date().toISOString(),
+        },
+      };
+      try {
+        const res = await fetch("/api/builder/teams", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            ...(scout?.name ? { "x-scout-name": scout.name } : {}),
+          },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error("Offline");
+        const j = await res.json();
+        if (j?.team) {
+          setSaves((prev) => [j.team, ...prev.filter((g) => g.id !== j.team.id)]);
+          setLastSavedAt(j.team.savedAt);
+        }
+        setSaveStatus("saved");
+      } catch {
+        try { localStorage.setItem(`herscout_builder_offline_${activeBoardId}`, JSON.stringify(payload)); } catch {}
+        setSaveStatus("offline");
+      }
+    }, 1000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBoardId, myTeam, formation, notes, colors, teamNote, boardName, boardFilters, boardScoreMode, view, boardNote, boardPinned, boardShares, boardHistory]);
 
-  useEffect(() => {
-    if (!isDirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    const onDocClick = (e: MouseEvent) => {
-      const a = (e.target as HTMLElement | null)?.closest("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const href = a.getAttribute("href");
-      if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) return;
-      if (a.origin !== window.location.origin) return;
-      if (a.pathname === window.location.pathname && a.search === window.location.search) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setPendingHref(`${a.pathname}${a.search}${a.hash}`);
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    document.addEventListener("click", onDocClick, true);
-    return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
-      document.removeEventListener("click", onDocClick, true);
-    };
-  }, [isDirty]);
+  const leaveToBoardsHome = async () => {
+    const id = activeBoardId;
+    if (id && isNewBlankBoard && !boardTouched) {
+      // Auto-delete untouched new blank board
+      fetch(`/api/builder/teams?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+      setSaves((prev) => prev.filter((g) => g.id !== id));
+    }
+    setActiveBoardId(null);
+  };
   const deleteGame = async (id: string) => {
     const res = await fetch(`/api/builder/teams?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!res.ok) {
@@ -1233,6 +1387,114 @@ function BuilderContent() {
   };
 
   const sortKeyFor = (role: string) => scopes[ROLE_META[role].group].sortBy || metricSort;
+  const activeBoardFiltersCount = countActiveBoardFilters(boardFilters);
+
+  const createNewBoard = async (opts: { name: string; formation?: FormationKey; team?: MyTeam; filters?: BoardFilters; pinned?: boolean; isBlank?: boolean }) => {
+    const res = await fetch("/api/builder/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(scout?.name ? { "x-scout-name": scout.name } : {}) },
+      body: JSON.stringify({
+        name: opts.name,
+        formation: opts.formation || "4-3-3",
+        team: opts.team || {},
+        notes: {},
+        colors: {},
+        teamNote: "",
+        boardState: {
+          filters: opts.filters || EMPTY_BOARD_FILTERS,
+          scoreMode: "league",
+          viewMode: "n1",
+          pinned: !!opts.pinned,
+          lastOpenedAt: new Date().toISOString(),
+        },
+      }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok && j?.team) {
+      setSaves((prev) => [j.team, ...prev]);
+      openBoard(j.team, !!opts.isBlank);
+    }
+  };
+
+  if (!activeBoardId) {
+    return (
+      <>
+        <BoardsHome
+          boards={saves as unknown as BuilderBoard[]}
+          currentUserName={scout?.name || "Administrator"}
+          leagues={leagueOptions}
+          onOpenBoard={(b) => openBoard(b, false)}
+          onCreateBlank={() =>
+            createNewBoard({
+              name: `Untitled board · ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
+              isBlank: true,
+            })
+          }
+          onCreateBestXI={(leagueName) =>
+            createNewBoard({
+              name: `Best XI · ${leagueName}`,
+              filters: { ...EMPTY_BOARD_FILTERS, leagues: [leagueName] },
+            })
+          }
+          onCreateFromSquad={() =>
+            createNewBoard({
+              name: `From my squad · ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
+              team: Object.fromEntries(roles.map((r) => [r, (team[r] || []).map(toTeamPlayer)])),
+            })
+          }
+          onDuplicateBoard={(b) =>
+            createNewBoard({
+              name: `${b.name} (copy)`,
+              formation: (b.formation as FormationKey) || "4-3-3",
+              team: b.team || {},
+              filters: normalizeBoardFilters(b.boardState?.filters),
+            })
+          }
+          onRenameBoard={async (id, nextName) => {
+            const res = await fetch("/api/builder/teams", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id, name: nextName }),
+            });
+            const j = await res.json().catch(() => ({}));
+            if (res.ok && j?.team) setSaves((prev) => prev.map((x) => (x.id === id ? j.team : x)));
+          }}
+          onEditNote={async (id, nextNote) => {
+            const res = await fetch("/api/builder/teams", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id, boardState: { note: nextNote } }),
+            });
+            const j = await res.json().catch(() => ({}));
+            if (res.ok && j?.team) setSaves((prev) => prev.map((x) => (x.id === id ? j.team : x)));
+          }}
+          onTogglePin={async (b) => {
+            const res = await fetch("/api/builder/teams", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id: b.id, boardState: { pinned: !b.boardState?.pinned } }),
+            });
+            const j = await res.json().catch(() => ({}));
+            if (res.ok && j?.team) setSaves((prev) => prev.map((x) => (x.id === b.id ? j.team : x)));
+          }}
+          onToggleArchive={async (b) => {
+            const res = await fetch("/api/builder/teams", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id: b.id, boardState: { archived: !b.boardState?.archived } }),
+            });
+            const j = await res.json().catch(() => ({}));
+            if (res.ok && j?.team) setSaves((prev) => prev.map((x) => (x.id === b.id ? j.team : x)));
+          }}
+          onOpenShare={(b) => {
+            openBoard(b, false);
+            setShareOpen(true);
+          }}
+          onDeleteBoard={(b) => deleteGame(b.id)}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="text-white flex flex-col lg:flex-row gap-3 min-h-full lg:h-full lg:min-h-0">
@@ -1296,46 +1558,165 @@ function BuilderContent() {
         )}
       </section>
 
-      {/* Columna derecha: sistema, vista, qué parte del 11 se ve, criterio y 11 guardados */}
+      {/* Columna derecha: thin 34px rail when hidden (26h), or Board/Filters panel (26b, 26e) */}
       {!rightOpen ? (
-        <aside className="hidden lg:flex shrink-0 w-[52px] h-[calc(100vh-140px)] flex-col items-center gap-2 bg-[#131312] border border-[var(--panel-border)] py-3">
-          {([
-            [<ChevronLeft key="i" className="w-4 h-4" />, "Show the 11 Builder panel", () => setRightOpen(true)],
-            [<span key="i" className="font-mono text-[9px] tracking-[-0.02em]">{formation.replace(/-/g, "·")}</span>, "System · open the panel", () => setRightOpen(true)],
-            [<span key="i" className="font-mono text-[10px]">{view === "lists" ? "10" : "Nº1"}</span>, view === "lists" ? "Switch to Nº1 only" : "Switch to Top 10", () => setView(view === "lists" ? "starters" : "lists")],
-            [<Sun key="i" className="w-3.5 h-3.5" />, display.lightMode ? "Dark cards" : "Light cards", () => setDisplayByView((prev) => ({ ...prev, [view]: { ...prev[view], lightMode: !prev[view].lightMode } }))],
-            [<Save key="i" className="w-3.5 h-3.5" />, "Save this 11", () => setSaveDialog(true)],
-          ] as [React.ReactNode, string, () => void][]).map(([icon, title, fn]) => (
+        <aside className="hidden lg:flex shrink-0 w-[34px] h-[calc(100vh-140px)] flex-col items-center justify-between bg-[#131312] border border-[var(--panel-border)] py-2.5 select-none">
+          <div className="flex flex-col items-center gap-3">
             <button
-              key={title}
               type="button"
-              onClick={fn}
-              title={title}
-              aria-label={title}
-              className="w-9 h-9 border border-[var(--panel-border)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--text-muted)] cursor-pointer"
+              onClick={() => setRightOpen(true)}
+              title="Show panel (])"
+              className="w-6 h-6 border border-[var(--panel-border)] flex items-center justify-center text-[var(--text)] hover:border-white cursor-pointer"
             >
-              {icon}
+              <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-          ))}
+            <div
+              className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]"
+              style={{ writingMode: "vertical-rl" }}
+            >
+              {boardName}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPanelTab("filters");
+                setRightOpen(true);
+              }}
+              style={{ writingMode: "vertical-rl" }}
+              className={`px-1 py-1.5 font-mono text-[9.5px] uppercase tracking-[0.1em] cursor-pointer ${
+                activeBoardFiltersCount > 0 ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "text-[var(--text-muted)] hover:text-white"
+              }`}
+            >
+              FILTERS · {activeBoardFiltersCount}
+            </button>
+            <div
+              className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#6EE891]"
+              style={{ writingMode: "vertical-rl" }}
+            >
+              ● {saveStatus === "saving" ? "SAVING" : saveStatus === "offline" ? "OFFLINE" : "SAVED"}
+            </div>
+          </div>
+          <div
+            className="font-mono text-[8.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]"
+            style={{ writingMode: "vertical-rl" }}
+          >
+            SHORTCUT ]
+          </div>
         </aside>
       ) : (
       <aside className="shrink-0 lg:w-[270px] lg:h-[calc(100vh-140px)] lg:min-h-0 lg:overflow-y-auto flex flex-col gap-2.5 bg-[#131312] border border-[var(--panel-border)] p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="font-display text-2xl font-extrabold uppercase tracking-[0.02em] leading-none whitespace-nowrap">11 BUILDER</h1>
-          <button
-            type="button"
-            onClick={() => setRightOpen(false)}
-            className="hidden lg:inline-flex font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
-          >
-            HIDE ⟩
-          </button>
-          <button
-            onClick={() => setShowFiltersMobile(true)}
-            className="lg:hidden ml-auto h-8 px-2.5 rounded-lg border border-white/10 bg-black/20 text-[11px] font-bold flex items-center gap-1.5"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)]" /> Filters{totalActive ? ` (${totalActive})` : ""}
-          </button>
+        {/* Panel Top: ← All boards, inline board name, save status, Undo / History / Share / Hide (26b) */}
+        <div className="space-y-1.5 pb-2 border-b border-[var(--rule)]">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={leaveToBoardsHome}
+              className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-white cursor-pointer"
+            >
+              ← ALL BOARDS
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightOpen(false)}
+              title="Hide panel (])"
+              className="hidden lg:inline-flex font-mono text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+            >
+              ⟩
+            </button>
+          </div>
+
+          {editingBoardName ? (
+            <input
+              autoFocus
+              value={boardName}
+              onChange={(e) => setBoardName(e.target.value)}
+              onBlur={() => setEditingBoardName(false)}
+              onKeyDown={(e) => e.key === "Enter" && setEditingBoardName(false)}
+              className="w-full bg-[#0C0C0C] border border-[var(--paper)] px-2 py-1 font-display text-xl font-extrabold uppercase text-white outline-none"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditingBoardName(true)}
+              title="Click to rename board"
+              className="w-full text-left font-display text-[22px] font-extrabold uppercase tracking-[0.02em] leading-tight text-white hover:underline truncate cursor-pointer"
+            >
+              {boardName}
+            </button>
+          )}
+
+          <div className="flex items-center justify-between gap-1.5">
+            <span className={`font-mono text-[9px] uppercase tracking-[0.08em] truncate ${saveStatus === "offline" ? "text-[#F4C35C]" : "text-[#6EE891]"}`}>
+              ● {saveStatus === "saving" ? "Saving…" : saveStatus === "offline" ? "Offline · local" : `Saved · ${formatRelativeTime(lastSavedAt)}`}
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={undoStack.length === 0}
+                title="Undo (Cmd/Ctrl+Z)"
+                className="px-1.5 py-0.5 border border-[var(--panel-border)] font-mono text-[10px] text-[var(--text-muted)] hover:text-white disabled:opacity-30 cursor-pointer"
+              >
+                ↶
+              </button>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(true)}
+                className="px-1.5 py-0.5 border border-[var(--panel-border)] font-mono text-[9px] uppercase text-[var(--text-muted)] hover:text-white cursor-pointer"
+              >
+                HISTORY
+              </button>
+              <button
+                type="button"
+                onClick={() => setShareOpen(true)}
+                className="px-1.5 py-0.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[9px] font-bold uppercase cursor-pointer"
+              >
+                SHARE
+              </button>
+            </div>
+          </div>
+
+          {/* Two tabs: BOARD | FILTERS · n */}
+          <div className="grid grid-cols-2 pt-1.5">
+            <button
+              type="button"
+              onClick={() => setPanelTab("board")}
+              className={`py-1.5 border font-mono text-[10px] uppercase tracking-[0.08em] cursor-pointer ${
+                panelTab === "board"
+                  ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                  : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-white"
+              }`}
+            >
+              BOARD
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanelTab("filters")}
+              className={`py-1.5 border font-mono text-[10px] uppercase tracking-[0.08em] cursor-pointer ${
+                panelTab === "filters"
+                  ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                  : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-white"
+              }`}
+            >
+              FILTERS · {activeBoardFiltersCount}
+            </button>
+          </div>
         </div>
+
+        {panelTab === "filters" ? (
+          <BoardFiltersPanel
+            filters={boardFilters}
+            onChange={(next) => {
+              pushUndo("Updated board filters");
+              setBoardFilters(next);
+            }}
+            matchCount={boardFilteredPlayers.length}
+            allPlayers={allPlayers}
+            leagues={leagueOptions}
+            clubs={teamOptions}
+          />
+        ) : (
+        <>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -1353,7 +1734,14 @@ function BuilderContent() {
         <ColumnSection title="System">
           <Boxed cols={3}>
             {(Object.keys(FORMATIONS) as FormationKey[]).map((fk) => (
-              <BoxedButton key={fk} on={formation === fk} onClick={() => setFormation(fk)}>
+              <BoxedButton
+                key={fk}
+                on={formation === fk}
+                onClick={() => {
+                  pushUndo(`System ${formation} → ${fk}`);
+                  setFormation(fk);
+                }}
+              >
                 {fk}
               </BoxedButton>
             ))}
@@ -1371,6 +1759,32 @@ function BuilderContent() {
               </BoxedButton>
             ))}
           </Boxed>
+        </ColumnSection>
+
+        <ColumnSection title="Score">
+          <Boxed cols={3}>
+            {(
+              [
+                ["league", "League"],
+                ["world", "World"],
+                ["both", "Both"],
+              ] as const
+            ).map(([id, label]) => (
+              <BoxedButton
+                key={id}
+                on={boardScoreMode === id}
+                onClick={() => {
+                  pushUndo(`Score mode → ${label}`);
+                  setBoardScoreMode(id);
+                }}
+              >
+                {label}
+              </BoxedButton>
+            ))}
+          </Boxed>
+          <p className="mt-1 font-mono text-[9px] text-[var(--text-dim)] leading-snug">
+            League = vs her own league · World = vs all Sponda leagues
+          </p>
         </ColumnSection>
 
         {/* v3.9 §7: Display per view, each with its own toggles */}
@@ -1517,54 +1931,35 @@ function BuilderContent() {
         <div className="pt-2 border-t border-[var(--rule)]">
           {filtersPanel}
         </div>
+        </>
+        )}
       </aside>
       )}
 
-      {pendingHref && (
-        <Modal onClose={() => setPendingHref(null)} className="max-w-sm p-5">
-          <div className="flex items-center gap-2 mb-2">
-            <Save className="w-4 h-4 text-amber-400" />
-            <h3 className="text-sm font-bold text-white">Unsaved changes</h3>
-          </div>
-          <p className="text-xs text-slate-300 mb-4">
-            You have unsaved changes in 11 Builder. Do you want to save before leaving?
-          </p>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setPendingHref(null)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-white/10"
-            >
-              Stay
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const dest = pendingHref;
-                setIsDirty(false);
-                setPendingHref(null);
-                router.push(dest);
-              }}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30"
-            >
-              Leave without saving
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (currentSave) {
-                  saveGame(currentSave.name, false);
-                } else {
-                  setSaveDialog(true);
-                }
-              }}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold text-[var(--ink)] bg-[var(--paper)] hover:opacity-90 text-[var(--ink)]"
-            >
-              Save &amp; Leave
-            </button>
-          </div>
-        </Modal>
-      )}
+      <BoardHistoryDrawer
+        isOpen={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        history={boardHistory}
+        onRestore={(entry) => {
+          pushUndo(`Restored version from ${formatRelativeTime(entry.timestamp)}`);
+          setFormation((entry.snapshot.formation as FormationKey) || formation);
+          setMyTeam(entry.snapshot.team || {});
+          setBoardFilters(normalizeBoardFilters(entry.snapshot.filters));
+          setBoardScoreMode(entry.snapshot.scoreMode || "league");
+          setHistoryOpen(false);
+        }}
+      />
+
+      <BoardShareModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        boardName={boardName}
+        shares={boardShares}
+        onChangeShares={(next) => {
+          setBoardShares(next);
+          setBoardTouched(true);
+        }}
+      />
 
       {/* Posición del 11 (vista de titulares): sus 10 jugadoras */}
       {roleDialog && team[roleDialog] && (
@@ -2035,6 +2430,7 @@ function StarterSlot({ role, color, list, auto, notes, colors, display, onOpenPl
               note={notes[starter.id]}
               textScale={scale}
               display={display}
+              scoreMode={boardScoreMode}
               onClick={() => onOpenPlayer(starter)}
               onDragStart={(e) => {
                 e.dataTransfer.setData(TEAM_DRAG_TYPE, JSON.stringify({ role, id: starter.id }));
@@ -2075,7 +2471,8 @@ function RoleList({
   const isLight = Boolean(opts.lightMode);
   const details = listDetails(opts);
   const rowH = listRowH(opts);
-  const { scoreMode } = useScoreMode();
+  const { scoreMode: ctxScoreMode } = useScoreMode();
+  const scoreMode = boardScoreMode || ctxScoreMode;
   const [over, setOver] = useState(false);
   const full = list.length >= TEAM_SLOT_MAX;
   const drop = (e: React.DragEvent, index: number) => {
@@ -2313,7 +2710,8 @@ function AddPlayerDialog({
   onClose: () => void;
 }) {
   const roleGroup = ROLE_META[role].group;
-  const { scoreMode } = useScoreMode();
+  const { scoreMode: ctxScoreMode } = useScoreMode();
+  const scoreMode = boardScoreMode || ctxScoreMode;
   const [source, setSource] = useState<"suggested" | "all">("suggested");
   const [q, setQ] = useState("");
   const [group, setGroup] = useState<string>(roleGroup);

@@ -190,7 +190,22 @@ export function ExploreView() {
             <span className={`${mono} mr-1 text-[11.5px] text-[var(--text)]`}>{s.chart}</span>
             {axisPick(twoAxes ? "X" : "Metric", s.x, (x) => set({ x, preset: "" }))}
             {twoAxes && axisPick("Y", s.y, (y) => set({ y, preset: "" }))}
-            {s.chart !== "heatmap" && !(s.chart === "bars" && s.barsBy !== "players") && axisPick("Colour", s.colour, (colour) => set({ colour }), [{ id: "@ovr", label: "Overall" }])}
+            {s.chart !== "heatmap" && s.chart !== "bars" && axisPick("Colour", s.colour, (colour) => set({ colour }), [{ id: "@ovr", label: "Overall" }])}
+            {s.chart === "bars" && s.barsBy === "players" && (
+              <OptionPick
+                label="Colour"
+                value={s.barsColour || "overall"}
+                options={[
+                  { id: "overall" as const, label: "Score scale · Overall" },
+                  { id: "metric" as const, label: "Score scale · this metric" },
+                  { id: "white" as const, label: "White" },
+                  { id: "grey" as const, label: "Grey" },
+                  { id: "scale" as const, label: "Grey → white by value" },
+                ]}
+                onChange={(barsColour) => set({ barsColour })}
+                width={230}
+              />
+            )}
             {s.chart === "scatter" && axisPick("Size", s.size, (size) => set({ size }), [{ id: "none", label: "Same size" }])}
             {twoAxes && <OptionPick label="Lines" value={s.lines} options={AVG_LINES} onChange={(lines) => set({ lines })} width={180} />}
             {s.chart === "bars" && (

@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { Avatar } from "@/components/watchlist/bits";
-import { scoreColor } from "@/lib/scorePalette";
+import { scoreColor, heatScaleStyle } from "@/lib/scorePalette";
 import { mono } from "../controls";
 import { LabPlayer, fmtMetric, mean, median, metricOf } from "../labData";
 import { useLab } from "../labState";
@@ -52,6 +52,8 @@ export function Bars({ pool, passing, pcts, s, tray, onToggle, watched }: ChartP
   // The baseline is zero; metrics that go below it (goals prevented) grow to the left
   const lo = Math.min(0, ...shown.map((r) => r.value));
   const hi = Math.max(0, avg ?? 0, ...shown.map((r) => r.value));
+  const minVal = vals.length ? Math.min(...vals) : 0;
+  const maxVal = vals.length ? Math.max(...vals) : 1;
   const at = (v: number) => ((v - lo) / (hi - lo || 1)) * 100;
 
   const focusRow = shown.find((r) => r.id === focus) || shown.find((r) => tray.includes(r.id)) || shown[0];
@@ -61,8 +63,24 @@ export function Bars({ pool, passing, pcts, s, tray, onToggle, watched }: ChartP
   const grid = `${compact ? "26px" : "32px"} minmax(150px, 250px) minmax(0,1fr) 68px`;
   // Averages are close to each other: one more decimal
   const groupValue = (v: number) => (!m.field && !m.isPct && Math.abs(v) < 10 ? v.toFixed(3) : fmtMetric(metric, v));
-  // Only a rating wears a score colour: the bars of a group are neutral
-  const barFill = (r: Row) => (r.p ? `linear-gradient(90deg, ${scoreColor(r.score, 100)}59, ${scoreColor(r.score, 100)})` : r.id === focusRow?.id ? "#EDEBE6" : "linear-gradient(90deg, #3A3A38, #8A8A86)");
+  const barFill = (r: Row) => {
+    if (!r.p) {
+      return r.id === focusRow?.id ? "#EDEBE6" : "linear-gradient(90deg, #3A3A38, #8A8A86)";
+    }
+    const mode = s.barsColour || "overall";
+    if (mode === "white") return "#EDEBE6";
+    if (mode === "grey") return "#6E6E6A";
+    if (mode === "scale") {
+      const ratio = maxVal > minVal ? (r.value - minVal) / (maxVal - minVal) : 1;
+      return heatScaleStyle(m.invert ? 1 - ratio : ratio).background;
+    }
+    if (mode === "metric") {
+      const mp = pcts.get(r.p.id)?.[metric] ?? null;
+      const c = scoreColor(mp, 100);
+      return `linear-gradient(90deg, ${c}59, ${c})`;
+    }
+    return `linear-gradient(90deg, ${scoreColor(r.score, 100)}59, ${scoreColor(r.score, 100)})`;
+  };
   const show = (r: Row) => (!r.p ? groupValue(r.value) : display.values ? fmtMetric(metric, r.value) : `P${pcts.get(r.p.id)?.[metric] ?? "—"}`);
   const pick = (r: Row) => (r.p ? onToggle(r.p.id) : r.g && setFilters((f) => ({ ...f, ...r.g!.filter })));
 

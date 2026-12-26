@@ -24,6 +24,7 @@ export const EXPLORE_DEFAULTS = {
   barsBy: "players" as "players" | GroupBy,
   barsOrder: "best" as "best" | "worst",
   barsTop: 20,
+  barsColour: "overall" as "overall" | "metric" | "white" | "grey" | "scale",
   heatMode: "density" as "density" | "matrix",
   heatFill: "count" as "count" | "score",
   heatRows: "league" as GroupBy,

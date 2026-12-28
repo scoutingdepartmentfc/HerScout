@@ -733,13 +733,23 @@ function BuilderContent() {
     [allPlayers]
   );
 
+  const hasBoardFilters = countActiveBoardFilters(boardFilters) > 0;
+  const effectiveMyTeamFor = (r: string): any[] | null => {
+    const list = myTeam[r];
+    if (!list) return null;
+    const resolved = list.map((p) => playersById.get(p.id) || p);
+    if (!hasBoardFilters) return resolved;
+    const filtered = resolved.filter((p) => playerMatchesBoardFilters(p, boardFilters));
+    return filtered.length > 0 ? filtered : null;
+  };
+
   // Posiciones que siguen a los filtros: titular y 9 alternativas. La titular se elige por pasadas
   // (1. demarcación y lado, 2. misma demarcación, 3. afines) y las demás por rondas, para que no se
   // repitan entre posiciones (dos centrales → cada una con las suyas) ni con las listas ya editadas.
   const autoTeam = useMemo(() => {
     const used = new Set<string>();
-    roles.forEach((r) => myTeam[r]?.forEach((p) => used.add(p.id)));
-    const slots = roles.filter((r) => !myTeam[r]).map((role) => ({ role, meta: ROLE_META[role] }));
+    roles.forEach((r) => effectiveMyTeamFor(r)?.forEach((p) => used.add(p.id)));
+    const slots = roles.filter((r) => !effectiveMyTeamFor(r)).map((role) => ({ role, meta: ROLE_META[role] }));
     const out: Record<string, any[]> = Object.fromEntries(slots.map((s) => [s.role, []]));
     const sideOk = (p: any, side?: "L" | "R") =>
       !side || (side === "L" ? /izquierd/i.test(p.position || "") : /derech/i.test(p.position || ""));
@@ -779,14 +789,16 @@ function BuilderContent() {
       }
     }
     return out;
-  }, [roles, myTeam, candidatesByGroup]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roles, myTeam, candidatesByGroup, boardFilters, hasBoardFilters, playersById]);
 
-  // Lo que se ve: tu lista si la has editado, si no la de los filtros (con los datos al día de cada jugadora)
+  // Lo que se ve: tu lista si la has editado (filtrada por boardFilters), si no la de los filtros (con los datos al día de cada jugadora)
   const team = useMemo(() => {
     const out: Record<string, any[]> = {};
-    for (const r of roles) out[r] = myTeam[r] ? myTeam[r].map((p) => playersById.get(p.id) || p) : autoTeam[r] || [];
+    for (const r of roles) out[r] = effectiveMyTeamFor(r) || autoTeam[r] || [];
     return out;
-  }, [roles, myTeam, autoTeam, playersById]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roles, myTeam, autoTeam, playersById, boardFilters, hasBoardFilters]);
 
   // v3.9 §7: follows League | World | Both
   const squadOvr = useMemo(() => {

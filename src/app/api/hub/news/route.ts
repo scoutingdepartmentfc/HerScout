@@ -10,7 +10,7 @@ const PERIODS = new Set(["today", "3d", "7d", "30d"]);
 
 /**
  * News for the tile (limit ≤ 10: top stories first) and the expanded view (SPEC_HUB §6).
- * ?period=today|3d|7d|30d &league=a,b &teams=x,y &topic= &q= &limit= &watch=1 &women=0 &saved=1 (+ global lg / wl)
+ * ?period=today|3d|7d|30d &league=a,b &teams=x,y &topic= &q= &limit= &watch=1 &saved=1 (+ global lg / wl)
  */
 export async function GET(req: NextRequest) {
   const s = hubScope(req);
@@ -25,7 +25,6 @@ export async function GET(req: NextRequest) {
     q: (p.get("q") || "").slice(0, 80),
     limit: Math.min(100, Math.max(1, Number(p.get("limit")) || 40)),
     watchOnly: p.get("watch") === "1",
-    womenOnly: p.get("women") !== "0",
     savedOnly: p.get("saved") === "1",
   };
   try {

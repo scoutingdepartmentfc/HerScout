@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, { params }: { params: { tile: string
     s.leagues?.join(",") || "",
     s.watchlists?.join(",") || "",
     s.full ? "1" : "0",
-    params.tile === "standings" ? url.searchParams.get("league") || "" : "",
+    params.tile === "standings" || params.tile === "totw" ? url.searchParams.get("league") || "" : "",
   ].join("|");
   try {
     const body = await cachedHubTile(scopeKey, HUB_TILE_TTL[params.tile] ?? 60e3, bypass, () => build(params.tile, s, url));
@@ -45,7 +45,7 @@ async function build(tile: string, s: ReturnType<typeof hubScope>, url: URL) {
     case "standings":
       return standingsTile(s, url.searchParams.get("league"));
     case "totw":
-      return totwTile(s);
+      return totwTile(s, url.searchParams.get("league")?.split(",").filter(Boolean) || null);
     case "spotted":
       return spottedTile(s);
     case "activity":

@@ -23,6 +23,8 @@ export interface HubContextData {
   profile: { name: string | null; timezone: string; baseCity: string | null } | null;
   layout: TileLayout[];
   standingsTabs: string[] | null;
+  /** Country / competition picked in Team of the week */
+  totw?: { country: string | null; league: string | null } | null;
   filters: { leagues: string[] | null; watchlists: string[] | null };
   flags: { briefAudio?: boolean };
 }

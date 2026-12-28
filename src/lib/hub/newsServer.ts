@@ -9,7 +9,7 @@ import {
   declaredLanguage,
   discoverFeed,
   isFeed,
-  isWomenText,
+  isWomensItem,
   langTag,
   matchEntities,
   normText,
@@ -19,6 +19,7 @@ import {
   scrapeListing,
   shortSummary,
   stripByline,
+  Tag,
   TAG_THRESHOLD,
   titleKey,
 } from "@/lib/hub/newsLogic";
@@ -250,7 +251,7 @@ async function ingestSource(db: any, src: any, idx: Map<string, AliasEntry[]>, c
     const tags = matchEntities(text, idx).filter((t) => t.confidence >= 0.4);
     // club → league (matchEntities puts the club's league id in `id` of the implied league tag)
     const fixed = tags.map((t) => (t.type === "league" && clubLeague.has(t.id) ? { ...t, id: clubLeague.get(t.id)! } : t));
-    const women = !src.mixed || isWomenText(text) || fixed.some((t) => t.type === "player" && t.confidence >= TAG_THRESHOLD);
+    const women = isWomensItem({ mixed: !!src.mixed, url: f.url, text, tags: fixed as Tag[] });
     rows.push({
       source_id: src.id,
       url: f.url,
@@ -299,7 +300,6 @@ export interface NewsQuery {
   q: string;
   limit: number;
   watchOnly: boolean;
-  womenOnly: boolean;
   savedOnly: boolean;
 }
 
@@ -323,10 +323,10 @@ export async function newsFeed(s: HubScope, nq: NewsQuery) {
     .from("news_items")
     .select("id, source_id, url, title, summary, title_en, summary_en, lang, image_url, published_at, topic, women_only")
     .in("source_id", visible.map((x) => x.id).length ? visible.map((x) => x.id) : ["00000000-0000-0000-0000-000000000000"])
+    .eq("women_only", true) // women's football only, always
     .gte("published_at", since)
     .order("published_at", { ascending: false })
     .limit(400);
-  if (nq.womenOnly) q = q.eq("women_only", true);
   const { data: rows } = await q;
   let items = (rows || []) as any[];
 

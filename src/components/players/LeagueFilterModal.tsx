@@ -6,6 +6,7 @@ import { Bandera } from "@/components/scouting/Bandera";
 import { REGIONS, regionOf, type Region } from "@/lib/regions";
 import { parseLeagueId } from "@/lib/leagueId";
 import { FilterChip, FilterModal, FilterRow, FilterTick, PickButton, SegmentButtons } from "./FilterModal";
+import { searchMatcher } from "@/lib/textNormalize";
 
 export interface LeagueOption {
   id: string;
@@ -75,12 +76,12 @@ export function LeagueFilterModal({
   }, [leagues]);
 
   const groups = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const matches = searchMatcher(q);
     const m = new Map<string, LeagueOption[]>();
     for (const l of leagues) {
       if (region !== "All" && regionOf(l.country) !== region) continue;
       const c = l.country || "Other";
-      if (s && !l.name.toLowerCase().includes(s) && !countryName(c).toLowerCase().includes(s)) continue;
+      if (!matches(l.name, countryName(c))) continue;
       (m.get(c) || m.set(c, []).get(c)!).push(l);
     }
     return Array.from(m.entries())

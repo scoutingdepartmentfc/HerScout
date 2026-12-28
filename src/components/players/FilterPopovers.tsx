@@ -10,6 +10,7 @@ import {
   type ContractFilter,
 } from "@/lib/playerFilters";
 import { Chip, DualRange, PopFooter, PopLabel } from "./FilterBar";
+import { searchMatcher } from "@/lib/textNormalize";
 
 export function LevelPopover({ value, onApply, close }: { value: string[]; onApply: (v: string[]) => void; close: () => void }) {
   const [d, setD] = useState<string[]>(value);
@@ -43,8 +44,8 @@ export function NationalityPopover({
   const [d, setD] = useState<string[]>(value);
   const [q, setQ] = useState("");
   const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const list = s ? options.filter((o) => o.country.toLowerCase().includes(s)) : options;
+    const matches = searchMatcher(q);
+    const list = options.filter((o) => matches(o.country));
     // Picked ones first, then by number of players
     return [...list].sort((a, b) => Number(d.includes(b.country)) - Number(d.includes(a.country)) || b.count - a.count);
   }, [options, q, d]);

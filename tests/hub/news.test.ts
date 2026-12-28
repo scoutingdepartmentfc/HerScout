@@ -6,6 +6,7 @@ import {
   canonicalUrl,
   classifyTopic,
   isWomenText,
+  isWomensItem,
   matchEntities,
   parseFeed,
   robotsAllows,
@@ -96,4 +97,24 @@ test("scrapeListing: reads the date printed next to the link in the same article
     `<article><a href="/noticia/${slug}"><img src="/a.jpg"></a><h2><a href="/noticia/${slug}">Una noticia bastante larga ${slug}</a></h2>${date}</article>`;
   const items = scrapeListing(card("uno", "<span>13 DIC 2026</span>") + card("dos", "") + card("tres", "<span>11 DIC 2026</span>"), "https://ligaf.es/noticias", "/noticia/");
   assert.deepEqual(items.map((i) => i.publishedAt?.slice(0, 10) ?? null), ["2026-12-13", null, "2026-12-11"]);
+});
+
+test("The Hub is women's football only: AS general videos are out unless they are about women", () => {
+  const as = (path: string, text: string, tags: any[] = [], mixed = false) => isWomensItem({ mixed, url: `https://as.com/futbol/${path}`, text, tags });
+  assert.equal(as("videos/resumen-sevilla-racing-f202612-v/", "Resumen y goles del Sevilla FC vs. Real Racing Club"), false);
+  assert.equal(as("videos/bellingham-f202612-v/", "Bellingham, profeta en su tierra", [{ type: "player", id: "x", confidence: 0.75 }]), false);
+  assert.equal(as("videos/salma-f202612-v/", "¡Mamma mia, Salma Paralluelo!", [{ type: "player", id: "s", confidence: 0.9 }]), true);
+  assert.equal(as("videos/gol-f202612-v/", "El golazo de la jugadora del año"), true);
+  assert.equal(as("femenino/x-f202612-n/", "Histórica goleada al otro Madrid"), true);
+  assert.equal(as("oficial-patri-2029-f202612-n/", "Oficial: Patri, 2029"), true);
+  assert.equal(isWomensItem({ mixed: true, url: "https://espn.com/a", text: "Pochettino after Man Utd draw", tags: [] }), false);
+});
+
+test("an initial plus a surname is as weak as the surname: 'Atleti y Madrid' is not Y. Madrid", () => {
+  const idx = buildAliasIndex([
+    { type: "player", id: "ym", alias: "Y. Madrid", clubId: "puebla" },
+    { type: "player", id: "sp", alias: "Salma Paralluelo", clubId: "barca" },
+  ]);
+  assert.ok(matchEntities("Atleti y Madrid buscan en Galicia", idx).every((t) => t.confidence < 0.6));
+  assert.equal(matchEntities("Golazo de Salma Paralluelo", idx)[0].confidence, 0.9);
 });

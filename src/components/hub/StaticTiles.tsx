@@ -184,7 +184,21 @@ const PITCH: Record<string, [number, number]> = {
 };
 
 export function TotwTile() {
-  const { data, loading, error } = useTileData<any>("totw");
+  const { ctx, call, filters } = useHub();
+  const leagues = (ctx?.leagues || []).filter((l) => !filters.leagues || filters.leagues.includes(l.id));
+  const [pick, setPick] = useState<{ country: string | null; league: string | null } | null>(null);
+  const wanted = pick || ctx?.totw || { country: null, league: null };
+  // A remembered choice only counts while its leagues are among the ones on screen
+  const league = leagues.find((l) => l.id === wanted.league) || null;
+  const country = leagues.some((l) => l.country === wanted.country) ? wanted.country : null;
+  const countries = Array.from(new Set(leagues.map((l) => l.country).filter(Boolean) as string[])).sort((a, b) => a.localeCompare(b));
+  const inCountry = leagues.filter((l) => !country || l.country === country);
+  const only = league ? [league.id] : country ? inCountry.map((l) => l.id) : null;
+  const choose = (next: { country: string | null; league: string | null }) => {
+    setPick(next);
+    call("/api/hub/prefs", { method: "PUT", body: { view: "hub", patch: { totw: next } } }).catch(() => {});
+  };
+  const { data, loading, error } = useTileData<any>("totw", { league: only?.join(",") }, { skip: !ctx });
   const xi = data?.players || [];
   const builderHref = xi.length ? `/builder?xi=${encodeURIComponent(xi.map((p: any) => `${p.role}:${p.playerId}`).join(","))}` : "/builder";
   return (
@@ -196,7 +210,36 @@ export function TotwTile() {
       sub={data && [data.matchday ? data.dates : "Best of the week", data.label, "1–10"].filter(Boolean).join(" · ")}
       footer="Open in 11 Builder →"
     >
-      <TileBody loading={loading} error={error} empty={xi.length >= 7 ? null : "No matchday played in the last 3 weeks"}>
+      <div className={s.tabs}>
+        <Dropdown label={<span className="max-w-[130px] truncate">{country || "All countries"}</span>} className={`${s.chip} ${country ? s.chipOn : ""}`} align="left">
+          {(close) =>
+            [null, ...countries].map((c) => (
+              <button key={c || "all"} type="button" className={s.menuItem} onClick={() => (choose({ country: c, league: null }), close())}>
+                <span className="truncate">{c || "All countries"}</span> {country === c && <span aria-hidden>✓</span>}
+              </button>
+            ))
+          }
+        </Dropdown>
+        <Dropdown label={<span className="max-w-[150px] truncate">{league?.name || "All competitions"}</span>} className={`${s.chip} ${league ? s.chipOn : ""}`} align="left">
+          {(close) => (
+            <>
+              <button type="button" className={s.menuItem} onClick={() => (choose({ country, league: null }), close())}>
+                All competitions {!league && <span aria-hidden>✓</span>}
+              </button>
+              {inCountry.map((l) => (
+                <button key={l.id} type="button" className={s.menuItem} onClick={() => (choose({ country: country && l.country, league: l.id }), close())}>
+                  <span className="truncate">{l.name}</span> {league?.id === l.id ? <span aria-hidden>✓</span> : <span className={`${s.mono} ${s.dim}`}>{l.code}</span>}
+                </button>
+              ))}
+            </>
+          )}
+        </Dropdown>
+      </div>
+      <TileBody
+        loading={loading}
+        error={error}
+        empty={xi.length >= 7 ? null : only ? "No player ratings for this selection yet" : "No matchday played in the last 3 weeks"}
+      >
         <div className={s.pitch}>
           <svg
             viewBox="0 0 400 300"
@@ -362,12 +405,14 @@ export function ActivityTile() {
 
 // ───────────────────────────── Moves ─────────────────────────────
 
+const moveDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
 export function MovesTile() {
   const { expanded } = useHub();
   const { data, loading, error } = useTileData<any>("moves", {}, { full: expanded === "moves" });
   return (
-    <Tile k="moves" title="Moves" href="/clubs?tab=moves" sub={data && `Detected this week · ${data.count}`}>
-      <TileBody loading={loading} error={error} empty={data?.moves?.length ? null : "No moves detected this week"}>
+    <Tile k="moves" title="Moves" href="/clubs?tab=moves" sub={data && `Last 30 days and upcoming · ${data.count}`}>
+      <TileBody loading={loading} error={error} empty={data?.moves?.length ? null : "No moves in the last 30 days"}>
         <div className={s.ls}>
           {data?.moves.map((m: any) => (
             <div key={m.id} className={s.it} style={{ gridTemplateColumns: "34px minmax(0,1fr) auto" }}>
@@ -376,8 +421,13 @@ export function MovesTile() {
                 <Link href={playerHref(m.playerId)} className={`${s.nm} block`}>
                   {shortName(m.name)}
                 </Link>
-                <div className={s.sb}>
+                <div className={s.sb} style={{ whiteSpace: "normal" }}>
                   {m.from} → {m.to}
+                  <span className={s.dim}>
+                    {" "}
+                    · {moveDay(m.date)}
+                    {m.loanEnd ? " · back from loan" : m.loan ? " · loan" : ""}
+                  </span>
                 </div>
               </div>
               <span className="inline-flex items-center gap-1.5">

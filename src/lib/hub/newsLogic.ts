@@ -290,8 +290,22 @@ export function classifyTopic(title: string, summary?: string | null): Topic {
 }
 
 /** Women's football words (for mixed sources such as ESPN). */
-export const WOMEN_RE = /\b(women|womens|woman|female|girls|ladies|she|her|nwsl|wsl|uwcl|lionesses|matildas|uswnt|liga f|femenino|femenina|futfem|feminine|feminin|frauen|damallsvenskan|femminile|wwc)\b/;
+export const WOMEN_RE = /\b(women|womens|woman|female|girls|ladies|she|her|nwsl|wsl|uwcl|lionesses|matildas|uswnt|liga f|femenino|femenina|femeni|jugadora|jugadoras|entrenadora|futfem|feminine|feminin|frauen|damallsvenskan|femminile|wwc)\b/;
 export const isWomenText = (text: string) => WOMEN_RE.test(normText(text));
+
+/** Sections that a women's feed also carries but that are mostly men's football (AS adds its general videos). */
+const SHARED_SECTION_RE = /\bas\.com\/futbol\/videos\//;
+/** A tag this sure is a player's full name, not just a surname or a nickname. */
+const FULL_NAME = 0.9;
+
+/**
+ * The Hub only shows women's football. Items of a women's source pass; those of a mixed source or of a shared
+ * section need a women's football word or the full name of one of our players.
+ */
+export function isWomensItem(it: { mixed: boolean; url: string; text: string; tags: Tag[] }): boolean {
+  if (!it.mixed && !SHARED_SECTION_RE.test(it.url)) return true;
+  return isWomenText(it.text) || it.tags.some((t) => t.type === "player" && t.confidence >= FULL_NAME);
+}
 
 // ───────────────────────────── Entity matching ─────────────────────────────
 
@@ -343,12 +357,14 @@ export function matchEntities(text: string, idx: Map<string, AliasEntry[]>): Tag
       for (let k = i; k < i + n; k++) used[k] = true;
       const exactTypes = new Set(all.filter((h) => h.exact).map((h) => h.type));
       const hits = all.filter((h) => h.exact || !exactTypes.has(h.type));
+      // "Y. Madrid" is also "… y Madrid" in Spanish: an initial and a surname say no more than the surname alone
+      const full = words.slice(i, i + n).filter((w) => w.length > 1).length >= 2;
       for (const h of hits) {
-        const base = n >= 2 ? 0.9 : h.type === "club" ? (key.length >= 5 ? 0.75 : 0.65) : h.type === "league" ? 0.8 : 0.45;
+        const base = n >= 2 && (full || h.type !== "player") ? 0.9 : h.type === "club" ? (key.length >= 5 ? 0.75 : 0.65) : h.type === "league" ? 0.8 : 0.45;
         const conf = Math.round((base / Math.max(1, hits.filter((x) => x.type === h.type).length)) * 100) / 100;
         const k = `${h.type}:${h.id}`;
         const prev = found.get(k);
-        if (!prev || prev.confidence < conf) found.set(k, { type: h.type, id: h.id, confidence: conf, clubId: h.clubId, single: n === 1 });
+        if (!prev || prev.confidence < conf) found.set(k, { type: h.type, id: h.id, confidence: conf, clubId: h.clubId, single: n === 1 || !full });
       }
     }
   }

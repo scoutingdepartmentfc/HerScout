@@ -20,6 +20,7 @@ export async function GET(req: NextRequest) {
     watchlists,
     profile,
     layout: mergeLayout(prefs.tiles),
+    totw: prefs.totw && typeof prefs.totw === "object" ? { country: prefs.totw.country || null, league: prefs.totw.league || null } : null,
     standingsTabs: Array.isArray(prefs.standings) ? prefs.standings : null,
     filters: prefs.filters || { leagues: null, watchlists: null },
     flags: { briefAudio: process.env.NEXT_PUBLIC_HUB_BRIEF_AUDIO === "1" },

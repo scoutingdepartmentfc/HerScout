@@ -271,6 +271,12 @@ jobs:
         continue-on-error: true
         run: python -m pipeline.ingest --solo-similares
 
+      # Últimos fichajes de cada liga activa (Soccerdonna, una página por liga): recuadro Moves del Hub, a diario.
+      - name: Últimos fichajes
+        if: ${{ !cancelled() && needs.plan.outputs.pasos != 'catalogo' && needs.plan.outputs.pasos != 'puntuar' }}
+        continue-on-error: true
+        run: timeout 15m python -m pipeline.fichajes
+
       # Movimientos automáticos (SPEC v3.8 §6.13): tras cada importación se recalculan desde el historial de
       # clubes. Idempotente; si falla no tumba el resto (los movimientos son un extra sobre los datos).
       - name: Movimientos automáticos

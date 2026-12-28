@@ -30,6 +30,8 @@ import {
   TotwCandidate,
 } from "@/lib/hub/logic";
 
+import { hubMoves, MoveClub, MOVES_DAYS_AHEAD, MOVES_DAYS_BACK, sdTeamId, TransferRow } from "@/lib/hub/transfers";
+
 /**
  * The Hub tiles built from existing data (SPEC_HUB §2). Each returns its own JSON so tiles load independently.
  */
@@ -305,13 +307,31 @@ async function rowsOfMatches(db: any, table: string, cols: string, matchIds: str
   return out;
 }
 
-export async function totwTile(s: HubScope) {
-  const leagues = await scopedLeagues(s);
-  const label = leagues.length === 1 ? leagues[0].code : s.leagues ? `${leagues.length} LEAGUES` : "ALL LEAGUES";
+/** Latest played matches of some leagues (enough for their last weeks), also from a season already over. */
+async function lastResults(db: any, leagueIds: string[]): Promise<any[]> {
+  const { data, error } = await db
+    .from("matches")
+    .select("id, week, match_date")
+    .in("competition_id", leagueIds)
+    .eq("status", "Played")
+    .order("match_date", { ascending: false })
+    .limit(Math.min(1000, 60 * leagueIds.length));
+  if (error) throw error;
+  return (data || []) as any[];
+}
+
+/** `only`: the leagues picked in the tile (a country or one competition); null = all the scoped ones. */
+export async function totwTile(s: HubScope, only: string[] | null = null) {
+  const leagues = (await scopedLeagues(s)).filter((l) => !only || only.includes(l.id));
+  const label = leagues.length === 1 ? leagues[0].code : s.leagues || only ? `${leagues.length} LEAGUES` : "ALL LEAGUES";
   const none = { players: [], matchday: null, dates: null, label };
   if (!leagues.length) return none;
-  const since = new Date(Date.now() - 21 * DAY).toISOString();
-  const recent = (await Promise.all(leagues.map((l) => seasonResults(s.db, l.id)))).flat().filter((m) => new Date(m.match_date).toISOString() >= since);
+  // A picked country or competition may be between seasons: then its last matches, whatever the season
+  const played = only ? await lastResults(s.db, leagues.map((l) => l.id)) : (await Promise.all(leagues.map((l) => seasonResults(s.db, l.id)))).flat();
+  // … and the three weeks count back from the last one
+  const last = only ? Math.max(0, ...played.map((m) => Date.parse(m.match_date) || 0)) : 0;
+  const since = new Date((last || Date.now()) - 21 * DAY).toISOString();
+  const recent = played.filter((m) => new Date(m.match_date).toISOString() >= since);
   const allScores = await rowsOfMatches(s.db, "player_match_scores", "player_id, match_id, score_general, demarcacion, grupo_demarcacion", recent.map((m) => m.id));
   // Only matches with ratings decide the week: calendar-only leagues would hold it back or push it forward
   const rated = new Set(allScores.map((r) => r.match_id));
@@ -550,46 +570,85 @@ export async function activityTile(s: HubScope) {
 
 // ───────────────────────────── Moves ─────────────────────────────
 
-export async function movesTile(s: HubScope) {
-  const since = new Date(Date.now() - 7 * DAY).toISOString();
-  let q = s.db
-    .from("moves")
-    .select("id, player_id, from_team_id, to_team_id, from_competition_id, to_competition_id, from_club_tier, to_club_tier, type, created_at")
-    .neq("status", "ignored")
-    .gte("created_at", since)
-    .order("created_at", { ascending: false })
-    .limit(500);
-  const { data, error } = await q;
-  if (error) return { moves: [], count: 0 };
-  let rows = (data || []) as any[];
-  if (s.leagues) {
-    const ids = new Set((await scopedLeagues(s)).map((l) => l.id));
-    rows = rows.filter((m) => ids.has(m.to_competition_id) || ids.has(m.from_competition_id));
-  } else {
-    const ids = new Set((await myLeagues(s.db, s.orgId)).map((l) => l.id));
-    if (ids.size) rows = rows.filter((m) => ids.has(m.to_competition_id) || ids.has(m.from_competition_id));
+/** Clubs of these Soccerdonna ids with their tier and league; the linked Opta club fills in a missing tier. */
+async function moveClubs(db: any, ids: string[]): Promise<Map<string, MoveClub>> {
+  const [{ data: leagues }, teams] = await Promise.all([
+    db.from("sd_leagues").select("code, opta_competition_id").not("opta_competition_id", "is", null),
+    (async () => {
+      const rows: any[] = [];
+      for (let i = 0; i < ids.length; i += 150) {
+        const part = ids.slice(i, i + 150);
+        const [own, linked] = await Promise.all([
+          db.from("teams").select("id, name, tier, sd_league_code").in("id", part),
+          db.from("teams").select("id, name, sd_name, tier, sd_team_id, competition_id").in("sd_team_id", part),
+        ]);
+        rows.push(...(own.data || []), ...(linked.data || []));
+      }
+      return rows;
+    })(),
+  ]);
+  const compOf = new Map(((leagues || []) as any[]).map((l) => [l.code, l.opta_competition_id]));
+  const out = new Map<string, MoveClub>();
+  for (const t of teams.filter((x) => !x.sd_team_id)) out.set(t.id, { name: t.name, tier: t.tier || null, leagueId: compOf.get(t.sd_league_code) || null });
+  for (const t of teams.filter((x) => x.sd_team_id)) {
+    const c = out.get(t.sd_team_id);
+    out.set(t.sd_team_id, {
+      name: t.sd_name || c?.name || t.name,
+      tier: c?.tier || t.tier || null,
+      leagueId: c?.leagueId || t.competition_id || null,
+    });
   }
+  return out;
+}
+
+/** Transfers published by Soccerdonna: the last 30 days and the signed ones of the next two weeks. */
+export async function movesTile(s: HubScope) {
+  const day = (d: number) => new Date(Date.now() + d * DAY).toISOString().slice(0, 10);
+  const rows: TransferRow[] = [];
+  for (let off = 0; ; off += 1000) {
+    const { data, error } = await s.db
+      .from("player_transfers")
+      .select("tm_transfer_id, player_id, date, club_from, club_to, club_from_badge_url, club_to_badge_url, loan")
+      .gte("date", day(-MOVES_DAYS_BACK))
+      .lte("date", day(MOVES_DAYS_AHEAD))
+      .order("date", { ascending: false })
+      .order("tm_transfer_id")
+      .range(off, off + 999);
+    if (error) throw error;
+    rows.push(...((data || []) as TransferRow[]));
+    if ((data || []).length < 1000) break;
+  }
+  const clubIds = Array.from(new Set(rows.flatMap((r) => [sdTeamId(r.club_from_badge_url), sdTeamId(r.club_to_badge_url)]))).filter(Boolean) as string[];
+  const onLoan = Array.from(new Set(rows.filter((r) => r.loan).map((r) => r.player_id)));
+  const loanChunks: string[][] = [];
+  for (let i = 0; i < onLoan.length; i += 100) loanChunks.push(onLoan.slice(i, i + 100));
+  const [clubs, leagues, loans] = await Promise.all([
+    moveClubs(s.db, clubIds),
+    scopedLeagues(s),
+    Promise.all(
+      loanChunks.map((ids) =>
+        s.db
+          .from("player_transfers")
+          .select("tm_transfer_id, player_id, date, club_from, club_to, club_from_badge_url, club_to_badge_url, loan")
+          .in("player_id", ids)
+          .eq("loan", true)
+          .limit(1000)
+      )
+    ),
+  ]);
+  let moves = hubMoves(rows, clubs, s.leagues || leagues.length ? new Set(leagues.map((l) => l.id)) : null, loans.flatMap((r: any) => r.data || []));
   if (s.watchlists) {
     const w = new Set((await watchTargets(s)).map((t) => t.playerId));
-    rows = rows.filter((m) => w.has(m.player_id));
+    moves = moves.filter((m) => w.has(m.playerId));
   }
-  // Biggest step up first (T3 → T1 before T2 → T1)
-  const tn = (t: string | null) => (t ? Number(t.replace(/\D/g, "")) || 9 : 9);
-  rows.sort((a, b) => tn(b.from_club_tier) - tn(b.to_club_tier) - (tn(a.from_club_tier) - tn(a.to_club_tier)) || String(b.created_at).localeCompare(String(a.created_at)));
-  const shown = rows.slice(0, s.full ? 40 : 3);
-  const players = await playersById(s.db, shown.map((m) => m.player_id), "id, name, match_name, photo_url");
-  const teams = await teamsById(s.db, shown.flatMap((m) => [m.from_team_id, m.to_team_id]));
+  const shown = moves.slice(0, s.full ? 200 : 5);
+  const players = await playersById(s.db, shown.map((m) => m.playerId), "id, name, match_name, photo_url");
   return {
-    count: rows.length,
+    count: moves.length,
     moves: shown.map((m) => ({
-      id: m.id,
-      playerId: m.player_id,
-      name: displayName(players.get(m.player_id)),
-      photoUrl: players.get(m.player_id)?.photo_url || null,
-      from: teamLabel(teams.get(m.from_team_id)),
-      to: teamLabel(teams.get(m.to_team_id)),
-      fromTier: m.from_club_tier || null,
-      toTier: m.to_club_tier || null,
+      ...m,
+      name: displayName(players.get(m.playerId)),
+      photoUrl: players.get(m.playerId)?.photo_url || null,
     })),
   };
 }

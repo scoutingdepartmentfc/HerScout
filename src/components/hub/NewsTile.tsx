@@ -49,7 +49,6 @@ interface NewsPrefs {
   topic?: string;
   period?: string;
   watchOnly?: boolean;
-  womenOnly?: boolean;
 }
 
 const TOPICS: [string, string][] = [
@@ -208,7 +207,6 @@ function NewsOverlay({ prefs, save, onClose }: { prefs: NewsPrefs; save: (p: Par
   const topic = prefs.topic || "all";
   const period = prefs.period || "3d";
   const watchOnly = !!prefs.watchOnly;
-  const womenOnly = prefs.womenOnly !== false;
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
   const [data, setData] = useState<NewsData | null>(null);
@@ -236,7 +234,6 @@ function NewsOverlay({ prefs, save, onClose }: { prefs: NewsPrefs; save: (p: Par
     if (league?.length) p.set("league", league.join(","));
     if (teams.length) p.set("teams", teams.map((t) => t.id).join(","));
     if (watchOnly) p.set("watch", "1");
-    if (!womenOnly) p.set("women", "0");
     if (q.trim()) p.set("q", q.trim());
     setLoading(true);
     const t = setTimeout(
@@ -251,7 +248,7 @@ function NewsOverlay({ prefs, save, onClose }: { prefs: NewsPrefs; save: (p: Par
       alive = false;
       clearTimeout(t);
     };
-  }, [call, qs, period, topic, league?.join(","), teams.map((t) => t.id).join(","), watchOnly, womenOnly, q, bump]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [call, qs, period, topic, league?.join(","), teams.map((t) => t.id).join(","), watchOnly, q, bump]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // League chips: leagues with news in the period (most first) + the ones selected; the rest under "+ N more"
   const withNews = new Map((data?.leagues || []).map((l) => [l.id, l.count]));
@@ -381,10 +378,6 @@ function NewsOverlay({ prefs, save, onClose }: { prefs: NewsPrefs; save: (p: Par
             <div className={s.srow}>
               Players in my watchlists
               <Switch on={watchOnly} label="Players in my watchlists" onClick={() => save({ watchOnly: !watchOnly })} />
-            </div>
-            <div className={s.srow}>
-              Women&apos;s football only
-              <Switch on={womenOnly} label="Women's football only" onClick={() => save({ womenOnly: !womenOnly })} />
             </div>
           </aside>
         </div>

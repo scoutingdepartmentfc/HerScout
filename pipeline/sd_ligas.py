@@ -881,11 +881,26 @@ def _nombre_club(nombre: str) -> str:
     return n.title() if n.isupper() else n
 
 
+# Vínculos comprobados a mano: el nombre de Opta no se parece al de Soccerdonna y Opta no da jugadoras para votar.
+# Süper Ligi turca 2026/27: los 16 equipos de Opta son los 16 clubes de TUR1
+VINCULOS_FIJOS = {
+    "1hxs4k5ylbkleox68pk7i36ne": "sd-7245",   # Amed → Amed Sportif FK
+    "cnq9s1t9mdh0tm3e79tse3e61": "sd-7247",   # Fomget Gençlik → ABB Fomget SK
+    "7ocgamugbod7ekmo9gxgdv0q2": "sd-7066",   # Hakkarigücü → Hakkarigücü Spor
+    "56phk2wmtzza6byo7qmz3ga38": "sd-16154",  # Haymanaspor → Haymana SK
+    "176w0qacx5pem1cqpm97fkhuy": "sd-7356",   # Kayseri KFK → Kayseri Kadin FK
+    "2f4b1txsvnvgrbn4n2iispams": "sd-15697",  # Yüksekova Belediyespor → Yuksekova SK
+    "3e2qec10cmoxzl7ko3dy0ohec": "sd-15914",  # Çekmeköy Spor (BilgiDoğa) → Bilgi Doga SK
+    "4hynaasb48sphiwb8d3c6jhn8": "sd-13095",  # Ünye → Ünye Kadin SK
+}
+
+
 def vincular_equipos(store: Store, liga_code: Optional[str] = None):
     """Equipo Opta → club de Soccerdonna (teams.sd_team_id, teams.sd_name), para mostrar los partidos con el nombre
     del club de las fichas. El vínculo se vota con las jugadoras ya unidas: el club de Soccerdonna (fm_team_name)
     que tienen al menos MIN_VOTOS_EQUIPO de las jugadoras del equipo Opta y 2/3 de los votos. Si no hay votos
-    suficientes, el club de Soccerdonna de su liga con EXACTAMENTE el mismo nombre normalizado (si es uno solo)."""
+    suficientes, el club de Soccerdonna de su liga con EXACTAMENTE el mismo nombre normalizado (si es uno solo).
+    Un equipo vinculado que no tiene escudo toma el de su club de Soccerdonna."""
     from .escudos import norm_club
     ligas = ligas_opta(store, liga_code)
     comps = {l["opta_competition_id"] for l in ligas}
@@ -893,11 +908,12 @@ def vincular_equipos(store: Store, liga_code: Optional[str] = None):
     for l in ligas:
         codigos_de.setdefault(l["opta_competition_id"], set()).add(l["code"])
     try:
-        equipos = store.select_all("teams", "id,name,competition_id,sd_league_code,sd_team_id,sd_name")
+        equipos = store.select_all("teams", "id,name,competition_id,sd_league_code,sd_team_id,sd_name,badge_url")
     except Exception as e:  # falta la migración 20261119180000_team_sd_link.sql
         logger.warning(f"Vincular equipos: omitido ({e})")
         return
     clubes_sd = [t for t in equipos if t["id"].startswith("sd-")]
+    club_por_id = {c["id"]: c for c in clubes_sd}
     por_nombre: Dict[str, List[Dict[str, Any]]] = {}
     for t in clubes_sd:
         por_nombre.setdefault(t["name"], []).append(t)
@@ -913,9 +929,9 @@ def vincular_equipos(store: Store, liga_code: Optional[str] = None):
             if t.get("sd_team_id") or t.get("sd_name"):
                 store.update("teams", {"sd_team_id": None, "sd_name": None}, id=t["id"])
             continue
-        club = None
+        club = club_por_id.get(VINCULOS_FIJOS.get(t["id"], ""))
         v = votos.get(t["id"], {})
-        if v:
+        if v and not club:
             nombre, n = max(v.items(), key=lambda x: x[1])
             if n >= MIN_VOTOS_EQUIPO and n * 3 >= sum(v.values()) * 2:
                 cands = por_nombre.get(nombre, [])
@@ -928,7 +944,9 @@ def vincular_equipos(store: Store, liga_code: Optional[str] = None):
             sin.append(t["name"])
             continue
         fila = {"sd_team_id": club["id"], "sd_name": _nombre_club(club["name"])}
-        if (t.get("sd_team_id"), t.get("sd_name")) != (fila["sd_team_id"], fila["sd_name"]):
+        if not t.get("badge_url") and club.get("badge_url"):
+            fila["badge_url"] = club["badge_url"]
+        if any(t.get(k) != x for k, x in fila.items()):
             store.update("teams", fila, id=t["id"])
         hechos += 1
     logger.info(f"Vincular equipos: {hechos} equipos Opta con su club de Soccerdonna"

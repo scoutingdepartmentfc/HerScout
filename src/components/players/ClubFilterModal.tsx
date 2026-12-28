@@ -4,6 +4,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { FilterChip, FilterModal, FilterRow, FilterTick, SegmentButtons } from "./FilterModal";
+import { searchMatcher } from "@/lib/textNormalize";
 
 export interface ClubOption {
   id: string;
@@ -48,10 +49,10 @@ export function ClubFilterModal({
   const inLeagues = useMemo(() => clubs.filter((c) => c.inLeagues).length, [clubs]);
 
   const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const matches = searchMatcher(q);
     const rank = (c: ClubOption) => `${c.leagueName ? c.leagueLevel || "L8" : "L9"}|${c.leagueName || ""}`;
     return clubs
-      .filter((c) => (scope === "all" || c.inLeagues) && (!s || c.name.toLowerCase().includes(s)))
+      .filter((c) => (scope === "all" || c.inLeagues) && matches(c.name))
       .sort((a, b) =>
         group === "league"
           ? rank(a).localeCompare(rank(b)) || a.name.localeCompare(b.name)

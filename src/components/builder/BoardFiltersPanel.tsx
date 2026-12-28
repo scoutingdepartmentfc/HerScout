@@ -7,6 +7,8 @@ import {
   countActiveBoardFilters,
 } from "@/lib/builderBoard";
 import { normalizeSearchText } from "@/lib/textNormalize";
+import { Bandera } from "@/components/scouting/Bandera";
+import { guessLeagueCountry } from "@/lib/leagueCountry";
 
 interface BoardFiltersPanelProps {
   filters: BoardFilters;
@@ -27,9 +29,42 @@ export function BoardFiltersPanel({
 }: BoardFiltersPanelProps) {
   const [natQuery, setNatQuery] = useState("");
   const [natOpen, setNatOpen] = useState(false);
+  const [leagueQuery, setLeagueQuery] = useState("");
   const [leagueOpen, setLeagueOpen] = useState(false);
   const [clubQuery, setClubQuery] = useState("");
   const [clubOpen, setClubOpen] = useState(false);
+
+  const groupedLeagues = useMemo(() => {
+    const q = normalizeSearchText(leagueQuery);
+    const withCountry = leagues
+      .map((l) => {
+        const rawC = l.country && l.country !== "intl" ? l.country : guessLeagueCountry(l.name);
+        const country = rawC && rawC !== "intl" ? rawC : "International";
+        return { ...l, resolvedCountry: country };
+      })
+      .filter((l) => !q || normalizeSearchText(l.name).includes(q) || normalizeSearchText(l.resolvedCountry).includes(q));
+
+    // Order by country alphabetically, keeping International at the end
+    withCountry.sort((a, b) => {
+      const aIntl = a.resolvedCountry === "International";
+      const bIntl = b.resolvedCountry === "International";
+      if (aIntl !== bIntl) return aIntl ? 1 : -1;
+      const cCmp = a.resolvedCountry.localeCompare(b.resolvedCountry);
+      if (cCmp !== 0) return cCmp;
+      return a.name.localeCompare(b.name);
+    });
+
+    const groups: { country: string; items: typeof withCountry }[] = [];
+    for (const item of withCountry) {
+      const last = groups[groups.length - 1];
+      if (!last || last.country !== item.resolvedCountry) {
+        groups.push({ country: item.resolvedCountry, items: [item] });
+      } else {
+        last.items.push(item);
+      }
+    }
+    return groups;
+  }, [leagues, leagueQuery]);
 
   const nationalities = useMemo(() => {
     const set = new Set<string>();
@@ -130,28 +165,49 @@ export function BoardFiltersPanel({
           <span>▾</span>
         </button>
         {leagueOpen && (
-          <div className="border border-[var(--rule-strong)] bg-[#0E0E0D] p-1 space-y-0.5 max-h-40 overflow-y-auto">
-            {leagues.map((l) => {
-              const on = filters.leagues.includes(l.name);
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() =>
-                    onChange({
-                      ...filters,
-                      leagues: on ? filters.leagues.filter((x) => x !== l.name) : [...filters.leagues, l.name],
-                    })
-                  }
-                  className={`w-full text-left px-2 py-1 flex items-center justify-between text-[11px] ${
-                    on ? "bg-white/10 text-white font-bold" : "text-[var(--text-muted)] hover:text-white"
-                  }`}
-                >
-                  <span className="truncate">{l.name}</span>
-                  <span>{on ? "✓" : ""}</span>
-                </button>
-              );
-            })}
+          <div className="border border-[var(--rule-strong)] bg-[#0E0E0D] p-1.5 space-y-1 max-h-56 overflow-y-auto">
+            <input
+              value={leagueQuery}
+              onChange={(e) => setLeagueQuery(e.target.value)}
+              placeholder="Search league or country..."
+              className="w-full px-2 py-1 bg-[#0C0C0C] border border-[var(--panel-border)] text-[11px] text-white outline-none"
+            />
+            {groupedLeagues.length === 0 ? (
+              <div className="px-2 py-1.5 text-[10px] font-mono text-[var(--text-dim)]">No leagues found</div>
+            ) : (
+              groupedLeagues.map((g) => (
+                <div key={g.country} className="pt-1">
+                  <div className="px-1.5 py-0.5 flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.08em] text-[var(--text-dim)] border-b border-[var(--rule)]/60">
+                    {g.country !== "International" && <Bandera country={g.country} size="xs" className="shrink-0" />}
+                    <span className="truncate">{g.country}</span>
+                  </div>
+                  {g.items.map((l) => {
+                    const on = filters.leagues.includes(l.name);
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() =>
+                          onChange({
+                            ...filters,
+                            leagues: on ? filters.leagues.filter((x) => x !== l.name) : [...filters.leagues, l.name],
+                          })
+                        }
+                        className={`w-full text-left px-2 py-1 flex items-center justify-between gap-2 text-[11px] ${
+                          on ? "bg-white/10 text-white font-bold" : "text-[var(--text-muted)] hover:text-white"
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          {g.country !== "International" && <Bandera country={g.country} size="xs" className="shrink-0" />}
+                          <span className="truncate">{l.name}</span>
+                        </span>
+                        <span className="shrink-0">{on ? "✓" : ""}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))
+            )}
           </div>
         )}
       </div>

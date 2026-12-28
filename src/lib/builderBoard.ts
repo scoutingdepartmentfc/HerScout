@@ -160,10 +160,17 @@ export function playerMatchesBoardFilters(p: any, raw?: Partial<BoardFilters> | 
     if (!f.nationalities.some((n) => c === normalizeSearchText(n))) return false;
   }
   if (f.leagues.length > 0) {
-    const lg = normalizeSearchText(p.leagueName);
-    const comps = Array.isArray(p.competitions) ? p.competitions.map((x: string) => normalizeSearchText(x)) : [];
+    const aliasLeague = (s: string) => {
+      const n = normalizeSearchText(s);
+      if (n === "national womens soccer league" || n === "national women s soccer league") return "nwsl";
+      return n;
+    };
+    const lg = aliasLeague(p.leagueName || "");
+    const comps = Array.isArray(p.competitions)
+      ? p.competitions.map((x: any) => aliasLeague(typeof x === "string" ? x : x?.name || ""))
+      : [];
     if (!f.leagues.some((l) => {
-      const nl = normalizeSearchText(l);
+      const nl = aliasLeague(l);
       return lg === nl || comps.includes(nl);
     })) return false;
   }

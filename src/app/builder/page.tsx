@@ -734,13 +734,17 @@ function BuilderContent() {
   );
 
   const hasBoardFilters = countActiveBoardFilters(boardFilters) > 0;
+  // Returns:
+  // - any[] when the slot keeps resolved players (or [] when filtered out and autoFillFiltered is off)
+  // - null when the slot should be auto-filled by autoTeam (no myTeam[r] yet, or autoFillFiltered is on)
   const effectiveMyTeamFor = (r: string): any[] | null => {
     const list = myTeam[r];
     if (!list) return null;
     const resolved = list.map((p) => playersById.get(p.id) || p);
     if (!hasBoardFilters) return resolved;
     const filtered = resolved.filter((p) => playerMatchesBoardFilters(p, boardFilters));
-    return filtered.length > 0 ? filtered : null;
+    if (filtered.length > 0) return filtered;
+    return boardFilters.autoFillFiltered ? null : [];
   };
 
   // Posiciones que siguen a los filtros: titular y 9 alternativas. La titular se elige por pasadas
@@ -1014,7 +1018,8 @@ function BuilderContent() {
     setBoardTouched(true);
     setSaveStatus("saving");
     const timer = setTimeout(async () => {
-      const snapshot: MyTeam = Object.fromEntries(roles.map((r) => [r, team[r].map(toTeamPlayer)]));
+      // Preserve hidden myTeam players when boardFilters only narrow the view
+      const snapshot: MyTeam = Object.fromEntries(roles.map((r) => [r, (myTeam[r] || team[r]).map(toTeamPlayer)]));
       const ids = new Set(Object.values(snapshot).flat().map((p) => p.id));
       const pick = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).filter(([id]) => ids.has(id)));
       const payload = {

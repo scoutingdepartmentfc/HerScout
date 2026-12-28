@@ -17,6 +17,7 @@ export interface BoardFilters {
   minMinutes: number | null;
   positionGroup: "all" | "GK" | "DEF" | "MID" | "ATT";
   bargainsOnly: boolean;
+  autoFillFiltered?: boolean;
 }
 
 export const EMPTY_BOARD_FILTERS: BoardFilters = {
@@ -33,6 +34,7 @@ export const EMPTY_BOARD_FILTERS: BoardFilters = {
   minMinutes: null,
   positionGroup: "all",
   bargainsOnly: false,
+  autoFillFiltered: false,
 };
 
 export interface BoardHistoryEntry {
@@ -101,6 +103,7 @@ export function normalizeBoardFilters(raw?: Partial<BoardFilters> | null): Board
     minMinutes: raw?.minMinutes ?? null,
     positionGroup: raw?.positionGroup || "all",
     bargainsOnly: !!raw?.bargainsOnly,
+    autoFillFiltered: !!raw?.autoFillFiltered,
   };
 }
 

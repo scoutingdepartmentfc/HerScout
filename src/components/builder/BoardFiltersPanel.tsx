@@ -304,6 +304,22 @@ export function BoardFiltersPanel({
         Bargains only
       </label>
 
+      {/* AUTO-FILL EMPTY SLOTS */}
+      <label className="flex items-start gap-2 font-mono text-[10px] uppercase text-[var(--text)] cursor-pointer pt-0.5">
+        <input
+          type="checkbox"
+          checked={!!filters.autoFillFiltered}
+          onChange={(e) => onChange({ ...filters, autoFillFiltered: e.target.checked })}
+          className="accent-white mt-0.5"
+        />
+        <span>
+          Auto-fill empty slots
+          <span className="block text-[8.5px] normal-case text-[var(--text-dim)]">
+            Add best matching players if a position has none
+          </span>
+        </span>
+      </label>
+
       {/* Footer: Clear all + N players match */}
       <div className="pt-2 border-t border-[var(--rule)] flex items-center justify-between font-mono text-[10px] uppercase">
         <button

@@ -5,6 +5,7 @@ import {
   type BoardFilters,
   EMPTY_BOARD_FILTERS,
   countActiveBoardFilters,
+  playerMatchesBoardFilters,
 } from "@/lib/builderBoard";
 import { normalizeSearchText } from "@/lib/textNormalize";
 import { Bandera } from "@/components/scouting/Bandera";
@@ -15,6 +16,7 @@ interface BoardFiltersPanelProps {
   onChange: (next: BoardFilters) => void;
   matchCount: number;
   allPlayers: any[];
+  boardPlayers?: any[];
   leagues: { id: string; name: string; country?: string | null }[];
   clubs: { id: string; name: string }[];
 }
@@ -24,6 +26,7 @@ export function BoardFiltersPanel({
   onChange,
   matchCount,
   allPlayers,
+  boardPlayers,
   leagues,
   clubs,
 }: BoardFiltersPanelProps) {
@@ -71,6 +74,21 @@ export function BoardFiltersPanel({
     for (const p of allPlayers) if (p.country) set.add(p.country);
     return Array.from(set).sort();
   }, [allPlayers]);
+
+  const availableClubs = useMemo(() => {
+    const source = boardPlayers && boardPlayers.length > 0 ? boardPlayers : [];
+    const filtersWithoutClubs: BoardFilters = { ...filters, clubs: [] };
+    const names = new Set<string>();
+    for (const p of source) {
+      if (!p?.teamName) continue;
+      if (playerMatchesBoardFilters(p, filtersWithoutClubs)) names.add(p.teamName);
+    }
+    for (const c of filters.clubs) names.add(c);
+    const byName = new Map(clubs.map((c) => [c.name, c]));
+    return Array.from(names)
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => byName.get(name) || { id: name, name });
+  }, [boardPlayers, filters, clubs]);
 
   const activeCount = countActiveBoardFilters(filters);
   const boxCls = (active: boolean) =>
@@ -229,9 +247,9 @@ export function BoardFiltersPanel({
               placeholder="Search club..."
               className="w-full px-2 py-1 bg-[#0C0C0C] border border-[var(--panel-border)] text-[11px] text-white outline-none"
             />
-            {clubs
+            {availableClubs
               .filter((c) => !clubQuery || normalizeSearchText(c.name).includes(normalizeSearchText(clubQuery)))
-              .slice(0, 30)
+              .slice(0, 50)
               .map((c) => {
                 const on = filters.clubs.includes(c.name);
                 return (
@@ -253,6 +271,9 @@ export function BoardFiltersPanel({
                   </button>
                 );
               })}
+            {availableClubs.length === 0 && (
+              <div className="px-2 py-1.5 text-[10px] font-mono text-[var(--text-dim)]">No clubs in current folder match filters</div>
+            )}
           </div>
         )}
       </div>

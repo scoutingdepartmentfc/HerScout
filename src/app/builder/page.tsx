@@ -1730,6 +1730,18 @@ function BuilderContent() {
             }}
             matchCount={boardFilteredPlayers.length}
             allPlayers={allPlayers}
+            boardPlayers={(() => {
+              const raw = Object.values(myTeam).flat();
+              const src = raw.length > 0 ? raw : Object.values(team).flat();
+              const seen = new Set<string>();
+              const out: any[] = [];
+              for (const p of src) {
+                if (!p?.id || seen.has(p.id)) continue;
+                seen.add(p.id);
+                out.push(playersById.get(p.id) || p);
+              }
+              return out;
+            })()}
             leagues={leagueOptions}
             clubs={teamOptions}
           />

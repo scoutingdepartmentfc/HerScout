@@ -8,9 +8,9 @@ Notas de fidelidad con el entrenamiento original:
 - Los flags binarios se comparaban con 'Si' (sin tilde) mientras que los datos usaban 'Sí',
   así que el modelo se entrenó con todos esos flags a 0. Se reproduce igual para no
   desplazar la distribución de entrada (tienen importancia 0 en el modelo).
-- El modelo xA se entrenó SOLO con pases que acabaron en remate (xA > 0). Por eso aquí se
-  aplica solo a pases con qualifier 210 "Assist" (pase clave); aplicarlo a todos los pases
-  inflaría el xA de cualquier jugador con mucho volumen de pase.
+- El xA de Opta (318) valora TODOS los pases completados, acaben o no en remate, y con ellos se entrenó el
+  modelo (133.041 pases con valor en NB I; solo el 2,7 % eran pases clave). Por eso se aplica a todos los pases
+  completados: sumar solo los pases clave (qualifier 210) dejaba el xA en el 57 % de las asistencias reales.
 - Los penaltis reciben el valor estándar 0.76 (el modelo no distingue penaltis).
 """
 
@@ -119,8 +119,8 @@ def aplicar_xg_xa(df: pd.DataFrame) -> pd.DataFrame:
         mask_pen = mask_tiros & (df['Penalty'] != 'No')
         df.loc[mask_pen, 'Expected Goals'] = XG_PENALTI
 
-    mask_clave = (df['Event Name'] == 'Pass') & (df['Assist'] != 'No')
-    if 'xa' in modelos and mask_clave.any():
-        pred = modelos['xa'].predict(extraer_features_xa(df[mask_clave]))
-        df.loc[mask_clave, 'Expected Assist'] = np.clip(pred, 0.0, 0.99)
+    mask_pases = (df['Event Name'] == 'Pass') & (pd.to_numeric(df['outcome'], errors='coerce') == 1)
+    if 'xa' in modelos and mask_pases.any():
+        pred = modelos['xa'].predict(extraer_features_xa(df[mask_pases]))
+        df.loc[mask_pases, 'Expected Assist'] = np.clip(pred, 0.0, 0.99)
     return df

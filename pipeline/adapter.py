@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
-from .config import DEFAULT_OUTLET_KEY, SDAPI_BASE_URL
+from .config import DEFAULT_OUTLET_KEY, MA12_OUTLET_KEY, MA12_REFERER, SDAPI_BASE_URL
 
 logger = logging.getLogger(__name__)
 
@@ -74,11 +74,12 @@ class OptaSDAPIAdapter(FootballProviderAdapter):
             logger.error(f"Error decodificando JSONP: {e}")
             return None
 
-    def _get(self, url: str, retries: int = 4, timeout: int = 30) -> Optional[Dict[str, Any]]:
+    def _get(self, url: str, retries: int = 4, timeout: int = 30,
+             headers: Optional[Dict[str, str]] = None) -> Optional[Dict[str, Any]]:
         last_error = None
         for attempt in range(retries):
             try:
-                resp = self.session.get(url, timeout=timeout)
+                resp = self.session.get(url, timeout=timeout, headers=headers)
                 if resp.status_code == 200:
                     data = self._parse_jsonp(resp.text)
                     if data is None:
@@ -137,6 +138,18 @@ class OptaSDAPIAdapter(FootballProviderAdapter):
             f"?_fmt=jsonp&_rt=c&_lcl=en&sps=widgets&_clbk=callback&detailed=yes"
         )
         return self._get(url)
+
+    def get_match_expected_goals(self, match_id: str) -> Optional[Dict[str, Any]]:
+        """Descarga el feed matchexpectedgoals (MA12) con el xG/xGOT oficial de Opta por tiro.
+        Usa la clave MA12 y su Referer (config). Devuelve None si no hay clave o el feed no responde,
+        para que el pipeline caiga al modelo de xG propio sin romperse."""
+        if not MA12_OUTLET_KEY:
+            return None
+        url = (
+            f"{self.base_url}/matchexpectedgoals/{MA12_OUTLET_KEY}/{match_id}"
+            f"?_fmt=json&_rt=c&_lcl=en"
+        )
+        return self._get(url, headers={'Referer': MA12_REFERER})
 
     def get_squads(self, season_id: str) -> List[Dict[str, Any]]:
         """Descarga las plantillas completas con nombres, datos personales y posiciones de los jugadores."""

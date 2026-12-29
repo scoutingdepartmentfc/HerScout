@@ -44,7 +44,7 @@ import pandas as pd
 
 from .adapter import OptaSDAPIAdapter
 from .config import BUCKET_PIPELINE_CACHE, MAX_WORKERS_DESCARGA, NOTA_MEDIA_LIGA, es_internacional, es_selecciones
-from .events import match_metadata
+from .events import match_metadata, merge_expected_goals
 from .metrics_engine import MetricsEngine
 from .fotos_jugadoras import sincronizar_fotos_jugadoras
 from .photos import FotMobClient, sincronizar_fotos
@@ -217,7 +217,13 @@ class IngestionPipeline:
     # ── Partidos ─────────────────────────────────────────────
     def _descargar(self, fixture: Dict[str, Any]):
         mid = fixture['matchInfo']['id']
-        return fixture, self.adapter.get_match_events(mid), self.adapter.get_match_stats(mid)
+        events = self.adapter.get_match_events(mid)
+        stats = self.adapter.get_match_stats(mid)
+        # Si hay eventos, intentamos el xG oficial de Opta (MA12) y lo fusionamos. Donde el feed no
+        # responda (sin acceso en esa liga), events queda igual y el xG lo pone el modelo propio.
+        if events:
+            merge_expected_goals(events, self.adapter.get_match_expected_goals(mid))
+        return fixture, events, stats
 
     def eventos_nuevos(self, cache: pd.DataFrame) -> set:
         """Partidos ya procesados solo con matchstats (sin xG/xA) de los que Opta ya da eventos: hay que volver a

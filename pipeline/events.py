@@ -47,6 +47,8 @@ QUALIFIER_MAPPING = {
     210: "Assist", 212: "Length", 214: "Big chance", 215: "Individual play",
     236: "Blocked pass", 245: "Serious Foul", 328: "First Touch", 348: "Penalty taker ID",
     386: "Driven cross", 387: "Floated cross", 465: "Take on overtake", 467: "Defensive 1 v 1",
+    # xG/xGOT oficiales de Opta: no vienen en matchevent (MA3); los inyecta merge_expected_goals() desde MA12.
+    321: "Opta xG", 322: "Opta xGOT",
 }
 
 # Eventos que no son acciones reales de juego
@@ -57,6 +59,35 @@ PERIODOS_DESCARTADOS = {5}
 
 def _split_csv(val: Any) -> List[str]:
     return [x.strip() for x in str(val or '').split(',') if x.strip()]
+
+
+def merge_expected_goals(match_events: Optional[Dict[str, Any]],
+                         match_xg: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Inyecta los qualifiers 321 (xG) y 322 (xGOT) del feed MA12 en los eventos de matchevent (MA3).
+
+    El join es por el `id` global de Opta del evento, que es el mismo en los dos feeds. Modifica
+    `match_events` in situ (y lo devuelve). Si falta alguno de los feeds, no hace nada.
+    """
+    if not match_events or not match_xg:
+        return match_events
+    xg_por_id: Dict[Any, List[Dict[str, Any]]] = {}
+    for ev in match_xg.get('liveData', {}).get('event', []) or []:
+        quals = [q for q in ev.get('qualifier', []) or []
+                 if str(q.get('qualifierId')) in ('321', '322')]
+        if quals and ev.get('id') is not None:
+            xg_por_id[ev['id']] = quals
+    if not xg_por_id:
+        return match_events
+    for ev in match_events.get('liveData', {}).get('event', []) or []:
+        quals = xg_por_id.get(ev.get('id'))
+        if not quals:
+            continue
+        existentes = ev.setdefault('qualifier', [])
+        ya = {str(q.get('qualifierId')) for q in existentes}
+        for q in quals:
+            if str(q.get('qualifierId')) not in ya:
+                existentes.append(q)
+    return match_events
 
 
 def events_to_dataframe(match_events: Dict[str, Any]) -> pd.DataFrame:
@@ -73,6 +104,7 @@ def events_to_dataframe(match_events: Dict[str, Any]) -> pd.DataFrame:
         row = {
             'Match ID': match_id,
             'EventId': ev.get('eventId'),
+            'OptaId': ev.get('id'),
             'typeId': type_id,
             'Event Name': EVENT_TYPE_MAPPING.get(type_id, f"Type {type_id}"),
             'periodId': ev.get('periodId'),

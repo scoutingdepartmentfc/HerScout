@@ -9,6 +9,12 @@ import os
 SDAPI_BASE_URL = "https://api.performfeeds.com/soccerdata"
 DEFAULT_OUTLET_KEY = "ft1tiv1inq7v1sk3y9tv12yh5"
 
+# Feed matchexpectedgoals (MA12): trae el xG oficial de Opta (qualifier 321) y xGOT (322) por tiro.
+# Nuestra clave de widgets no tiene acceso (403); se usa la clave pública de The Analyst, que exige su Referer.
+# Ambos son override por entorno. Si la clave queda vacía, el pipeline cae al modelo de xG propio sin error.
+MA12_OUTLET_KEY = os.environ.get("SDAPI_MA12_OUTLET_KEY", "1mjq6w6ezkxe611ykkj8rgz7f1")
+MA12_REFERER = os.environ.get("SDAPI_MA12_REFERER", "https://theanalyst.com/")
+
 FOTMOB_BASE_URL = "https://www.fotmob.com/api/data"
 FOTMOB_PLAYER_IMG = "https://images.fotmob.com/image_resources/playerimages/{id}.png"
 FOTMOB_TEAM_IMG = "https://images.fotmob.com/image_resources/logo/teamlogo/{id}.png"

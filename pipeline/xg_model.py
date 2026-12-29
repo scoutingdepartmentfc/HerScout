@@ -1,8 +1,11 @@
 """
 pipeline/xg_model.py
 Modelos de Expected Goals (xG) y Expected Assist (xA) entrenados en Debrecen_app con datos NB I
-(GradientBoostingRegressor, scikit-learn 1.8). Se aplican sobre los eventos de matchevent,
-que en la clave pública no traen los qualifiers oficiales 318/321.
+(GradientBoostingRegressor, scikit-learn 1.8). Se aplican sobre los eventos de matchevent.
+
+El xG oficial de Opta (qualifier 321, feed MA12) sí se usa cuando está disponible: merge_expected_goals()
+lo inyecta en los eventos y aquí manda sobre el modelo y la regla del penalti (el modelo queda de respaldo
+para tiros sin valor oficial). El xA oficial (318) no viene en MA12, así que el xA siempre es del modelo.
 
 Notas de fidelidad con el entrenamiento original:
 - Los flags binarios se comparaban con 'Si' (sin tilde) mientras que los datos usaban 'Sí',
@@ -113,11 +116,17 @@ def aplicar_xg_xa(df: pd.DataFrame) -> pd.DataFrame:
     modelos = cargar_modelos()
 
     mask_tiros = df['Event Name'].isin(EVENTOS_DISPARO)
-    if 'xg' in modelos and mask_tiros.any():
-        pred = modelos['xg'].predict(extraer_features_xg(df[mask_tiros]))
-        df.loc[mask_tiros, 'Expected Goals'] = np.clip(pred, 0.0, 0.99)
+    if mask_tiros.any():
+        # Prioridad: xG oficial de Opta (321, feed MA12) > penalti (regla) > modelo propio (respaldo).
+        if 'xg' in modelos:
+            pred = modelos['xg'].predict(extraer_features_xg(df[mask_tiros]))
+            df.loc[mask_tiros, 'Expected Goals'] = np.clip(pred, 0.0, 0.99)
         mask_pen = mask_tiros & (df['Penalty'] != 'No')
         df.loc[mask_pen, 'Expected Goals'] = XG_PENALTI
+        # Donde haya valor oficial de Opta para el tiro, manda sobre el modelo y la regla del penalti.
+        opta_xg = _to_num(df, 'Opta xG')
+        mask_opta = mask_tiros & opta_xg.notna()
+        df.loc[mask_opta, 'Expected Goals'] = opta_xg[mask_opta].clip(lower=0.0, upper=1.0)
 
     mask_pases = (df['Event Name'] == 'Pass') & (pd.to_numeric(df['outcome'], errors='coerce') == 1)
     if 'xa' in modelos and mask_pases.any():

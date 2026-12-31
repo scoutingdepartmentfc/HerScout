@@ -125,9 +125,10 @@ export async function POST(req: NextRequest) {
 
   const catalogueSummary = LAB_METRICS.slice(0, 45).map((m) => ({
     key: m.key,
-    label: m.label,
+    name: m.name,
+    short: m.short,
     isPct: !!m.isPct,
-    lowerBetter: !!m.lowerBetter,
+    lowerBetter: !!m.invert,
   }));
 
   const sys = [

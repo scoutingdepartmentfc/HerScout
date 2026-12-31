@@ -354,8 +354,8 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
           ? sp.positionalProfiles
           : sp.positionalProfile
           ? [sp.positionalProfile]
-          : playerProfile?.perfil
-          ? [playerProfile.perfil]
+          : (initialPlayer as any)?.perfil
+          ? [(initialPlayer as any).perfil]
           : []
       );
       const pt = Array.isArray((sp as any).playerTypes) && (sp as any).playerTypes.length

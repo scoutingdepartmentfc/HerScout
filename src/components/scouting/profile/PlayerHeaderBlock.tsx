@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Radio,
+  Rocket,
   Shield,
   Sparkles,
   Target,
@@ -31,6 +32,8 @@ import { RepresentationLine } from "@/components/agencies/RepresentationLine";
 import { ScoreBreakdownDrawer } from "./ScoreBreakdownDrawer";
 import type { ScoreBreakdown } from "@/lib/scoringV2/breakdown";
 import { ValueLine } from "@/components/value/ValueLine";
+import { RequestModal } from "@/components/scouting/RequestModal";
+import { isRisingPlayer } from "@/lib/rising";
 
 interface PlayerHeaderBlockProps {
   player: any;
@@ -182,6 +185,18 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
     : "—";
 
   const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [rocketInfo, setRocketInfo] = useState<{ given_by_name: string; given_at: string } | null>(null);
+
+  useEffect(() => {
+    if (!player.id) return;
+    fetch(`/api/requests?playerId=${encodeURIComponent(player.id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.rockets?.length) setRocketInfo(d.rockets[0]);
+      })
+      .catch(() => {});
+  }, [player.id]);
   const excludedByCheck = (breakdown?.metrics || []).filter((m) => m.excluded === "check" || m.excluded === "not_available");
 
   const tagChips = (
@@ -233,11 +248,24 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
           </div>
 
           <h1
-            className="relative z-10 font-display font-extrabold text-[var(--text)] leading-[1.05] tracking-[-0.01em] mt-1.5 pb-[0.2em] truncate"
+            className="relative z-10 font-display font-extrabold text-[var(--text)] leading-[1.05] tracking-[-0.01em] mt-1.5 pb-[0.2em] truncate flex items-center gap-2.5"
             style={{ fontSize: "clamp(46px, 4.8vw, 84px)" }}
             title={player.matchName || player.name}
           >
-            {player.matchName || player.name}
+            <span className="truncate">{player.matchName || player.name}</span>
+            {rocketInfo && (
+              <span
+                title={`Rocket by ${rocketInfo.given_by_name} · ${new Date(rocketInfo.given_at).toLocaleDateString()}`}
+                className="inline-flex items-center shrink-0"
+              >
+                <Rocket className="w-6 h-6 text-white" strokeWidth={1.75} />
+              </span>
+            )}
+            {isRisingPlayer({ age, minutes: player.recentMinutes, score: player.notaGlobal, trend: player.trend }) && (
+              <span className="px-2 py-0.5 border border-[var(--panel-border)] font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text)] shrink-0">
+                RISING
+              </span>
+            )}
           </h1>
 
           {/* Identity line: Flag · Nat · Age · Pos · Crest · Club · League */}
@@ -462,6 +490,13 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
           >
             <Plus className="w-3.5 h-3.5" /> Report
           </button>
+          <button
+            type="button"
+            onClick={() => setRequestOpen(true)}
+            className="h-[30px] w-full border border-[var(--rule-strong)] hover:border-white text-[var(--text)] font-mono text-[10.5px] uppercase tracking-[0.04em] rounded-[2px] flex items-center justify-center transition-colors cursor-pointer"
+          >
+            Request
+          </button>
           <div className="grid grid-cols-2 gap-1.5">
             <AddToWatchlistButton
               playerId={player.id}
@@ -480,6 +515,13 @@ export const PlayerHeaderBlock: React.FC<PlayerHeaderBlockProps> = ({
           </div>
         </div>
       </div>
+      <RequestModal
+        isOpen={requestOpen}
+        onClose={() => setRequestOpen(false)}
+        playerIds={[player.id]}
+        playerName={player.matchName || player.name}
+        source="profile"
+      />
     </div>
   );
 };

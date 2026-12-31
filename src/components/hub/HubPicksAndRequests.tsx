@@ -111,20 +111,49 @@ export function HubPicksAndRequests() {
             {requests.slice(0, 4).map((r) => {
               const overdue = r.due_date && new Date(r.due_date).getTime() < Date.now();
               return (
-                <div key={r.id} className="py-2 flex items-center justify-between gap-2 text-[11.5px]">
-                  <div className="min-w-0">
-                    <Link href={`/players/${r.player_id}`} className="text-white font-semibold hover:underline truncate block">
-                      {r.player_name || r.player_id} · {r.request_type.replace(/_/g, " ")}
-                    </Link>
-                    {r.note && <div className="text-[10.5px] text-[var(--text-dim)] truncate">{r.note}</div>}
+                <div key={r.id} className="py-2 space-y-1.5 text-[11.5px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <Link href={`/players/${r.player_id}`} className="text-white font-semibold hover:underline truncate block">
+                        {r.player_name || r.player_id} · {r.request_type.replace(/_/g, " ")}
+                      </Link>
+                      {r.note && <div className="text-[10.5px] text-[var(--text-dim)] truncate">{r.note}</div>}
+                    </div>
+                    {r.due_date && (
+                      <span
+                        className="font-mono text-[9.5px] uppercase shrink-0"
+                        style={{ color: overdue ? "#D21F12" : "var(--text-dim)" }}
+                      >
+                        DUE {String(r.due_date).slice(0, 10)}
+                      </span>
+                    )}
                   </div>
-                  {r.due_date && (
-                    <span
-                      className="font-mono text-[9.5px] uppercase shrink-0"
-                      style={{ color: overdue ? "#D21F12" : "var(--text-dim)" }}
-                    >
-                      DUE {String(r.due_date).slice(0, 10)}
-                    </span>
+                  {r.request_type === "take_a_look" && (
+                    <div className="flex flex-wrap gap-1">
+                      {(
+                        [
+                          ["rocket", "🚀 Rocket"],
+                          ["worth_following", "Worth following"],
+                          ["not_for_us", "Not for us"],
+                        ] as const
+                      ).map(([vd, lbl]) => (
+                        <button
+                          key={vd}
+                          type="button"
+                          onClick={async () => {
+                            await fetch("/api/requests", {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ id: r.id, verdict: vd }),
+                            });
+                            load();
+                          }}
+                          className="px-2 py-0.5 border border-[var(--panel-border)] font-mono text-[9.5px] uppercase text-[var(--text-muted)] hover:border-white hover:text-white cursor-pointer"
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
               );

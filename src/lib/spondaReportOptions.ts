@@ -58,9 +58,12 @@ export interface SpondaReportData {
   developmentPotential?: string;
   scoutingStatus?: string;
   typeOfPlayer?: string;
+  playerTypes?: string[];        // multi-select up to 3 (first = main)
   positionalProfile?: string;    // legacy single string
   positionalProfiles?: string[]; // multi-select
   pillars?: PillarEntry[];
+  templateVersion?: number;
+  mentalityComment?: string;
   scoutScore?: number;
   dataScore?: number | null;
   tecTacTags?: string[];         // flat list (backwards compatible)

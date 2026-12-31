@@ -229,10 +229,14 @@ export function ScoutReportSlidesModal({
                 <span className="font-mono text-[10px] uppercase text-[#8A8A86] block">BEST POSITION</span>
                 <span className="text-[20px] font-bold text-white">{bestPos}</span>
               </div>
-              <div>
-                <span className="font-mono text-[10px] uppercase text-[#8A8A86] block">TYPE</span>
-                <span className="text-[20px] font-bold text-white">{sp.typeOfPlayer || "—"}</span>
-              </div>
+              {((sp as any).playerTypes?.length || sp.typeOfPlayer) && (
+                <div>
+                  <span className="font-mono text-[10px] uppercase text-[#8A8A86] block">TYPE</span>
+                  <span className="text-[20px] font-bold text-white">
+                    {(sp as any).playerTypes?.length ? (sp as any).playerTypes.join(" · ") : sp.typeOfPlayer}
+                  </span>
+                </div>
+              )}
               <div>
                 <span className="font-mono text-[10px] uppercase text-[#8A8A86] block">SPECIALITY</span>
                 <span className="text-[20px] font-bold text-white">
@@ -316,12 +320,20 @@ export function ScoutReportSlidesModal({
                 <div>
                   <div className="font-mono text-[10px] uppercase text-[#8A8A86] mb-2">SCOUT&apos;S CLUB PICKS</div>
                   <div className="flex flex-wrap gap-3">
-                    {fitClubs.map((c: any) => (
-                      <div key={c.name} className="border border-[#3A3A38] px-3 py-2 flex items-center gap-2">
-                        <EscudoEquipo teamId={c.id} badgeUrl={c.badgeUrl} name={c.name} size={22} />
-                        <span className="text-[13px] font-bold text-white">{c.name}</span>
-                      </div>
-                    ))}
+                    {fitClubs.map((c: any) => {
+                      const obj = typeof c === "string" ? { id: undefined, name: c, badgeUrl: undefined, league: undefined, level: undefined } : c;
+                      return (
+                        <div key={obj.id || obj.name} className="border border-[#3A3A38] px-3 py-2 flex items-center gap-2">
+                          <EscudoEquipo teamId={obj.id} badgeUrl={obj.badgeUrl} name={obj.name} size={22} />
+                          <div>
+                            <div className="text-[13px] font-bold text-white">{obj.name}</div>
+                            {(obj.league || obj.level) && (
+                              <div className="font-mono text-[9px] text-[#8A8A86]">{[obj.league, obj.level].filter(Boolean).join(" · ")}</div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

@@ -168,7 +168,7 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
   const [playing, setPlaying] = useState<number | null>(null);
   const [scouting, setScouting] = useState<any>(null);
   const [library, setLibrary] = useState<{ label: string; category: string; kind: string }[]>([]);
-  const [catalog, setCatalog] = useState<{ leagues: any[] }>({ leagues: [] });
+  const [catalog, setCatalog] = useState<{ leagues: any[]; clubs?: any[] }>({ leagues: [], clubs: [] });
   const [similar, setSimilar] = useState<Record<string, any>>({});
   const [repData, setRepData] = useState<{ agency?: { id: string; name: string } | null; agent?: { name: string } | null } | null>(null);
 
@@ -204,15 +204,53 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
   const similarList: any[] = Array.isArray(sp.similarPlayers) ? sp.similarPlayers : [];
   const similarKey = similarList.map((s) => s.playerId).join(",");
   const leaguesPicked: string[] = sp.fitsLeagues || sp.fitLeagues || [];
-  const clubsPicked: any[] = sp.clubPicks || sp.fitClubs || [];
+  const rawClubsPicked: any[] = sp.fitClubs?.length ? sp.fitClubs : sp.clubPicks || [];
   const fitWhy: string = sp.clubFitReason || sp.fitWhy || "";
   const rolePotential: string = sp.rolePotential || sp.roleIn2Yrs || "";
 
   useEffect(() => {
     fetch("/api/tag-library").then((r) => (r.ok ? r.json() : null)).then((j) => j?.items && setLibrary(j.items)).catch(() => {});
-    if (leaguesPicked.length) fetch("/api/clubs/catalog").then((r) => (r.ok ? r.json() : null)).then((j) => j?.leagues && setCatalog(j)).catch(() => {});
+    if (leaguesPicked.length || rawClubsPicked.length) {
+      fetch("/api/clubs/catalog").then((r) => (r.ok ? r.json() : null)).then((j) => j && setCatalog({ leagues: j.leagues || [], clubs: j.clubs || [] })).catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [report.id]);
+
+  const clubsPicked = useMemo(() => {
+    const list = catalog.clubs || [];
+    return rawClubsPicked.map((item: any) => {
+      const nameStr = typeof item === "string" ? item : item?.name || "";
+      const idStr = typeof item === "object" ? item?.id : undefined;
+      const match =
+        (idStr && list.find((c: any) => c.id === idStr)) ||
+        (nameStr && list.find((c: any) => c.name?.toLowerCase() === nameStr.toLowerCase()));
+      if (typeof item === "string") {
+        return {
+          id: match?.id || null,
+          name: match?.name || item,
+          badgeUrl: match?.badgeUrl || null,
+          league: match?.leagueName || null,
+          level: match?.tier || match?.leagueTier || null,
+        };
+      }
+      return {
+        id: item.id || match?.id || null,
+        name: item.name || match?.name || "Club",
+        badgeUrl: item.badgeUrl || match?.badgeUrl || null,
+        league: item.league || item.leagueName || match?.leagueName || null,
+        level: item.level || match?.tier || match?.leagueTier || null,
+      };
+    });
+  }, [rawClubsPicked, catalog.clubs]);
+
+  const playerTypesList: string[] = Array.isArray((sp as any).playerTypes) && (sp as any).playerTypes.length
+    ? (sp as any).playerTypes
+    : sp.typeOfPlayer
+    ? [sp.typeOfPlayer]
+    : [];
+  const playerTypesDisplay = playerTypesList
+    .map((t, i) => (i === 0 && playerTypesList.length > 1 ? `${t} (main)` : t))
+    .join(" · ");
   useEffect(() => {
     if (!report.playerId) return;
     let off = false;
@@ -373,7 +411,7 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
             <div className="grid min-w-[520px] grid-cols-[150px_1fr_1fr] items-center gap-x-6">
               <span />
               <Label on className="pb-2.5">Now</Label>
-              <Label on className="pb-2.5">In 2 years</Label>
+              <Label on className="pb-2.5">Potential</Label>
               {rows.map(([l, now, then]) => (
                 <React.Fragment key={l}>
                   <span className="flex h-full items-center border-t border-[var(--rule)] py-3"><Label>{l}</Label></span>
@@ -384,10 +422,10 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
             </div>
           </div>
           <div className="grid grid-cols-2 content-start gap-x-5 gap-y-6 lg:pt-6">
-            <Fact label="Type of player" value={sp.typeOfPlayer} />
-            <Fact label="Development" value={sp.developmentPotential} />
-            <Fact label="Transfer risk" value={sp.transferRisk} />
-            <Fact label="Speciality" value={sp.specialities?.[0]} />
+            {playerTypesDisplay && <Fact label="Type of player" value={playerTypesDisplay} />}
+            {sp.developmentPotential && <Fact label="Development" value={sp.developmentPotential} />}
+            {sp.transferRisk && <Fact label="Transfer risk" value={sp.transferRisk} />}
+            {sp.specialities?.[0] && <Fact label="Speciality" value={sp.specialities[0]} />}
           </div>
         </div>
       </section>
@@ -427,8 +465,10 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
           <div className="grid grid-cols-2 gap-6">
             <Fact label="Best position" value={posName(pos)} sub={posLabel} />
             <Fact label="Secondary" value={secondary.map(posName).join(", ")} />
-            <Fact label="Positional profile" value={(sp.positionalProfiles?.length ? sp.positionalProfiles : [sp.positionalProfile]).filter(Boolean).join(", ")} />
-            <Fact label="Type of player" value={sp.typeOfPlayer} />
+            {(sp.positionalProfiles?.length || sp.positionalProfile) && (
+              <Fact label="Positional profile" value={(sp.positionalProfiles?.length ? sp.positionalProfiles : [sp.positionalProfile]).filter(Boolean).join(", ")} />
+            )}
+            {playerTypesDisplay && <Fact label="Type of player" value={playerTypesDisplay} />}
           </div>
           <div className="md:col-span-2 xl:col-span-1">
             <Label className="mb-3 block">Speciality</Label>
@@ -520,7 +560,7 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
         <div className="grid gap-x-11 gap-y-8 xl:grid-cols-2">
           <div className="overflow-x-auto">
             <div className="min-w-[520px]">
-              <div className="grid grid-cols-[44px_170px_minmax(0,1fr)_60px_80px] gap-3 px-4 pb-2 text-center"><span /><span /><span /><Label on>Now</Label><Label on>In 2 yrs</Label></div>
+              <div className="grid grid-cols-[44px_170px_minmax(0,1fr)_60px_80px] gap-3 px-4 pb-2 text-center"><span /><span /><span /><Label on>Now</Label><Label on>Potential</Label></div>
               {SPONDA_CLUB_TIERS.map((t, i) => {
                 const on = [sp.tierNow === t.id, sp.tierPotential === t.id];
                 const lit = on[0] || on[1];
@@ -554,13 +594,22 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
               <>
                 <Label className="mb-3.5 mt-7 block">Scout’s club picks</Label>
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-                  {clubsPicked.map((c) => (
-                    <div key={c.id || c.name} className="flex flex-col items-center rounded-[2px] border border-[var(--rule-strong)] p-[18px] text-center">
-                      <EscudoEquipo teamId={c.id} badgeUrl={c.badgeUrl} name={c.name} size={52} />
-                      <div className="mt-2.5 text-[16px] font-semibold">{c.name}</div>
-                      {(c.league || c.leagueName) && <Label className="mt-1">{c.league || c.leagueName}</Label>}
-                    </div>
-                  ))}
+                  {clubsPicked.map((c) => {
+                    const card = (
+                      <div className="flex flex-col items-center rounded-[2px] border border-[var(--rule-strong)] p-[18px] text-center hover:border-[var(--text)] transition-colors">
+                        <EscudoEquipo teamId={c.id || undefined} badgeUrl={c.badgeUrl || undefined} name={c.name} size={52} />
+                        <div className="mt-2.5 text-[16px] font-semibold">{c.name}</div>
+                        {(c.league || c.level) && (
+                          <Label className="mt-1">{[c.league, c.level].filter(Boolean).join(" · ")}</Label>
+                        )}
+                      </div>
+                    );
+                    return c.id ? (
+                      <Link key={c.id} href={`/clubs/${c.id}`}>{card}</Link>
+                    ) : (
+                      <div key={c.name}>{card}</div>
+                    );
+                  })}
                 </div>
               </>
             )}

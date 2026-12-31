@@ -194,6 +194,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   const [role, setRole] = useState<string>("");
   const [rolePotential, setRolePotential] = useState<string>("");
   const [typeOfPlayer, setTypeOfPlayer] = useState<string>("");
+  const [playerTypes, setPlayerTypes] = useState<string[]>([]);
   const [reputation, setReputation] = useState<string>("");
   const [reputationPotential, setReputationPotential] = useState<string>("");
   const [developmentPotential, setDevelopmentPotential] = useState<string>("");
@@ -211,7 +212,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
 
   // Leagues & Clubs catalog for dropdowns + Tier filter
   const [catalogLeagues, setCatalogLeagues] = useState<{ name: string; country?: string | null; tier?: string | null; isNational?: boolean }[]>([]);
-  const [catalogClubs, setCatalogClubs] = useState<{ id: string; name: string; leagueName?: string | null; leagueTier?: string | null; tier?: string | null; isNational?: boolean }[]>([]);
+  const [catalogClubs, setCatalogClubs] = useState<{ id: string; name: string; badgeUrl?: string | null; leagueName?: string | null; leagueTier?: string | null; tier?: string | null; isNational?: boolean }[]>([]);
   const [leagueTierFilter, setLeagueTierFilter] = useState<string>("ALL");
   const [leagueSearch, setLeagueSearch] = useState("");
   const [leagueDropOpen, setLeagueDropOpen] = useState(false);
@@ -354,9 +355,17 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
           ? sp.positionalProfiles
           : sp.positionalProfile
           ? [sp.positionalProfile]
+          : playerProfile?.perfil
+          ? [playerProfile.perfil]
           : []
       );
-      setTypeOfPlayer(sp.typeOfPlayer || "");
+      const pt = Array.isArray((sp as any).playerTypes) && (sp as any).playerTypes.length
+        ? (sp as any).playerTypes
+        : sp.typeOfPlayer
+        ? [sp.typeOfPlayer]
+        : [];
+      setPlayerTypes(pt.slice(0, 3));
+      setTypeOfPlayer(pt[0] || sp.typeOfPlayer || "");
       setRolePotential((sp as any).rolePotential || "");
       setFitsLeagues((sp as any).fitsLeagues || []);
       setClubPicks((sp as any).clubPicks || []);
@@ -643,10 +652,27 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
         developmentPotential,
         scoutingStatus,
         ...(fitsLeagues.length ? { fitsLeagues } : {}),
-        ...(clubPicks.length ? { clubPicks } : {}),
+        ...(clubPicks.length
+          ? {
+              clubPicks,
+              fitClubs: clubPicks.map((cp) => {
+                const found = catalogClubs.find((c) => c.name.toLowerCase() === cp.toLowerCase());
+                return found
+                  ? {
+                      id: found.id,
+                      name: found.name,
+                      badgeUrl: found.badgeUrl || null,
+                      league: found.leagueName || null,
+                      level: found.tier || found.leagueTier || null,
+                    }
+                  : { name: cp };
+              }),
+            }
+          : {}),
         ...(clubFitReason.trim() ? { clubFitReason: clubFitReason.trim() } : {}),
         ...(similarPlayers.length ? { similarPlayers } : {}),
-        typeOfPlayer,
+        typeOfPlayer: playerTypes[0] || typeOfPlayer,
+        ...(playerTypes.length ? { playerTypes } : {}),
         positionalProfile: positionalProfiles[0] || "",
         positionalProfiles,
         pillars: pillarEntries,
@@ -1289,7 +1315,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                     NOW AND IN 2 YEARS · ONE CHOICE PER COLUMN
                   </span>
                   <span className="font-mono text-[10px] text-[var(--text-dim)]">
-                    NOW: {tierNow || "—"} · IN 2 YRS: {tierPotential || "—"}
+                    NOW: {tierNow || "—"} · POTENTIAL: {tierPotential || "—"}
                   </span>
                 </div>
 
@@ -1297,7 +1323,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                   <div className="grid grid-cols-[1fr_72px_84px] items-center px-3 py-1.5 bg-[#0C0C0C] font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
                     <span>CLUB LEVEL</span>
                     <span className="text-center">NOW</span>
-                    <span className="text-center">IN 2 YRS</span>
+                    <span className="text-center">POTENTIAL</span>
                   </div>
                   {SPONDA_CLUB_TIERS.map((t) => {
                     const isPrimaryNow = tierNow === t.id;

@@ -185,7 +185,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   const [mentalityComment, setMentalityComment] = useState("");
   const [templateVersion, setTemplateVersion] = useState<number>(1);
   const [templateConfigs, setTemplateConfigs] = useState<Record<PillarPosition, PositionPillarTemplate>>(defaultAllTemplates);
-  const [focusedPillar, setFocusedPillar] = useState<PillarName>("Technique");
+  const [focusedPillar, setFocusedPillar] = useState<string>("Technique");
   const [step4Tab, setStep4Tab] = useState<"tags" | "weaknesses" | "similar">("tags");
   const [tagCreateToast, setTagCreateToast] = useState<{ label: string; kind: "tag" | "weakness" } | null>(null);
 

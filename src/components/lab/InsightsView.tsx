@@ -15,7 +15,6 @@ import { Question, Shortcut, aboveTeamGaps, answer, answerable } from "./insight
 import { useLab } from "./labState";
 import { fmtMoney, shownValue } from "@/lib/valueDisplay";
 import { AskQuestion } from "./AskQuestion";
-import { ShortcutBuilderDrawer } from "./ShortcutBuilderDrawer";
 import { STANDS_OUT_KEYS } from "./askKeywords";
 
 const ICONS: Record<string, LucideIcon> = { star: Star, hand: Hand, "trending-up": TrendingUp, gem: Gem, calendar: Calendar, target: Target, sparkles: Sparkles };
@@ -68,6 +67,41 @@ export function InsightsView() {
   const [all, setAll] = useState(false);
   const [groupBy, setGroupBy] = useState<"none" | "league" | "country" | "club">("none");
   const [msg, setMsg] = useState<string | null>(null);
+  const [askText, setAskText] = useState("");
+  const [askParsed, setAskParsed] = useState<any>(null);
+  const [askLoading, setAskLoading] = useState(false);
+  const [askSaveName, setAskSaveName] = useState("");
+
+  const runAskSponda = async (qText: string) => {
+    const clean = qText.trim();
+    if (!clean) return;
+    setAskLoading(true);
+    try {
+      const res = await fetch("/api/lab/ask-sponda", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: clean }),
+      });
+      if (res.ok) {
+        const j = await res.json();
+        const pq = j.query;
+        setAskParsed(pq);
+        setAskSaveName(pq?.suggestedName || "Custom shortcut");
+        setCustom({
+          text: clean,
+          metric: pq.metric || "@ovr",
+          positions: pq.positions,
+          levels: pq.levels,
+          compNames: pq.compNames,
+          ageMin: pq.ageMin ?? undefined,
+          ageMax: pq.ageMax ?? undefined,
+          minMinutes: pq.minMinutes ?? 450,
+        });
+      }
+    } finally {
+      setAskLoading(false);
+    }
+  };
 
   const load = useCallback(() => {
     call<{ shortcuts: Shortcut[]; builtin?: boolean }>("/api/lab/shortcuts")
@@ -228,6 +262,16 @@ export function InsightsView() {
             ))}
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => {
+            setEditId(null);
+            setBuilderOpen(true);
+          }}
+          className="inline-flex items-center gap-1 border border-[var(--panel-border)] px-2.5 py-0.5 text-[var(--text)] hover:border-white cursor-pointer"
+        >
+          <Plus className="h-3 w-3" /> New shortcut
+        </button>
         <button type="button" onClick={() => setEditing((e) => !e)} className="hover:text-[var(--text)]">
           {editing ? "Done" : hidden.length ? `Shortcuts = saved questions · ${hidden.length} hidden · Show / reorder` : "Shortcuts = saved questions · Reorder"}
         </button>
@@ -306,6 +350,115 @@ export function InsightsView() {
           </span>
         </button>
         {builderOpen && (
+          <div className="px-5 pb-4 space-y-3 border-b border-[var(--rule)]">
+            <div className="flex flex-wrap gap-2">
+              <input
+                value={askText}
+                onChange={(e) => setAskText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    runAskSponda(askText);
+                  }
+                }}
+                placeholder="Ask Sponda in Spanish, English or any language (e.g. ¿Quiénes son las jugadoras de la liga española con más goles por toque en el área?)"
+                className="flex-1 min-w-[260px] px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-xs text-white outline-none focus:border-[var(--paper)]"
+              />
+              <button
+                type="button"
+                disabled={askLoading}
+                onClick={() => runAskSponda(askText)}
+                className="px-4 py-2 bg-[var(--paper)] text-[var(--ink)] font-mono text-[11px] font-bold uppercase cursor-pointer"
+              >
+                {askLoading ? "READING..." : "ASK SPONDA"}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                "¿Quiénes son las jugadoras de la liga española que más goles marcan con menos toques en el área?",
+                "U21 L1 centre-backs top 10% aerials",
+                "Rising wingers in WSL ≥ 450'",
+              ].map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => {
+                    setAskText(ex);
+                    runAskSponda(ex);
+                  }}
+                  className="px-2 py-0.5 border border-dashed border-[var(--panel-border)] font-mono text-[9.5px] text-[var(--text-dim)] hover:text-white cursor-pointer"
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+            {askParsed && (
+              <div className="border border-[var(--panel-border)] bg-[#0E0E0D] p-3 space-y-2">
+                <div className="font-mono text-[9.5px] uppercase text-[var(--text-dim)]">HOW I READ IT</div>
+                <p className="text-xs text-white">{askParsed.interpretation}</p>
+                {askParsed.unmeasurableNote && (
+                  <p className="text-[11px] text-[#F4C35C]">{askParsed.unmeasurableNote}</p>
+                )}
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  <span className="px-2 py-0.5 border border-[var(--paper)] font-mono text-[10px] text-white">
+                    Metric: {askParsed.derived ? `${askParsed.derived.label} (Derived metric)` : metricOf(askParsed.metric).short}
+                  </span>
+                  {askParsed.minMinutes != null && (
+                    <span className="px-2 py-0.5 border border-[var(--panel-border)] font-mono text-[10px] text-[var(--text-muted)]">
+                      ≥ {askParsed.minMinutes}&apos;
+                    </span>
+                  )}
+                  {askParsed.minGoals != null && (
+                    <span className="px-2 py-0.5 border border-[var(--panel-border)] font-mono text-[10px] text-[var(--text-muted)]">
+                      ≥ {askParsed.minGoals} goals
+                    </span>
+                  )}
+                  {(askParsed.compNames || []).map((c: string) => (
+                    <span key={c} className="px-2 py-0.5 border border-[var(--panel-border)] font-mono text-[10px] text-[var(--text-muted)]">
+                      {c}
+                    </span>
+                  ))}
+                  {(askParsed.positions || []).map((pos: string) => (
+                    <span key={pos} className="px-2 py-0.5 border border-[var(--panel-border)] font-mono text-[10px] text-[var(--text-muted)]">
+                      {pos}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--rule)]">
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={askSaveName}
+                      onChange={(e) => setAskSaveName(e.target.value)}
+                      placeholder="Shortcut name..."
+                      className="px-2.5 py-1 bg-[#0C0C0C] border border-[var(--panel-border)] font-mono text-[11px] text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!custom) return;
+                        if (editId) await call("/api/lab/shortcuts", { method: "PATCH", body: { id: editId, name: askSaveName, question: custom } });
+                        else await call("/api/lab/shortcuts", { method: "POST", body: { name: askSaveName, icon: "sparkles", question: custom } });
+                        setBuilderOpen(false);
+                        setEditId(null);
+                        load();
+                      }}
+                      className="px-3 py-1 bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase cursor-pointer"
+                    >
+                      SAVE AS SHORTCUT
+                    </button>
+                  </div>
+                  <Link
+                    href={`/lab?tab=explore`}
+                    className="font-mono text-[10px] uppercase underline text-[var(--text-muted)] hover:text-white"
+                  >
+                    OPEN IN EXPLORE →
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {builderOpen && (
           <AskQuestion
             data={data}
             pcts={pcts}
@@ -344,26 +497,6 @@ export function InsightsView() {
         )}
         {builderOpen && custom && groupBy !== "none" && !loading && <Grouped players={players} by={groupBy} />}
       </div>
-      {builderOpen && (
-        <ShortcutBuilderDrawer
-          isOpen={builderOpen}
-          onClose={() => setBuilderOpen(false)}
-          initialQuestion={custom || { metric: "@ovr", topPct: 10, minMinutes: 900 }}
-          initialName={editId ? shortcuts?.find((x) => x.id === editId)?.name : undefined}
-          data={data}
-          pcts={pcts}
-          onPreview={(q) => setCustom(q)}
-          onSave={async (newName, q, pinToHub) => {
-            if (editId) {
-              await call("/api/lab/shortcuts", { method: "PATCH", body: { id: editId, name: newName, question: q, pinToHub } });
-            } else {
-              await call("/api/lab/shortcuts", { method: "POST", body: { name: newName, icon: "sparkles", question: q, pinToHub } });
-            }
-            setCustom(q);
-            load();
-          }}
-        />
-      )}
     </div>
   );
 }

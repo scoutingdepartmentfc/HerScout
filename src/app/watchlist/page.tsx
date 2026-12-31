@@ -3,7 +3,7 @@
 import { useScoreMode, formatCompactScore } from "@/context/ScoreModeContext";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUp, Bell, Circle, GitCompare, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
+import { ArrowUp, Bell, Circle, Download, GitCompare, Maximize2, Minimize2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { PlayerSearchModal } from "@/components/compare/PlayerSearchModal";
 import { getPositionBadge } from "@/lib/positions";
@@ -108,7 +108,47 @@ export default function WatchlistPage() {
   const [view, setView] = useState<View>("table");
   const [quick, setQuick] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [menu, setMenu] = useState<null | "more" | "share" | "bell" | "rules">(null);
+  const [menu, setMenu] = useState<null | "more" | "share" | "bell" | "rules" | "cols">(null);
+  const [posFilter, setPosFilter] = useState<"ALL" | "GK" | "DEF" | "MID" | "ATT">("ALL");
+  const [focusMode, setFocusMode] = useState(false);
+  const [localNotes, setLocalNotes] = useState<Record<string, string>>({});
+  const ALL_COLS = ["pos", "age", "score", "form", "min", "ga", "value", "contract", "report", "status", "lastChange", "note"] as const;
+  const [visibleCols, setVisibleCols] = useState<string[]>([...ALL_COLS]);
+
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFocusMode(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focusMode]);
+
+  useEffect(() => {
+    if (!activeId) return;
+    fetch(`/api/user/prefs?key=watchlist_cols_${activeId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.value?.cols)) setVisibleCols(d.value.cols);
+        else setVisibleCols([...ALL_COLS]);
+      })
+      .catch(() => {});
+  }, [activeId]);
+
+  const toggleCol = (col: string) => {
+    setVisibleCols((prev) => {
+      const next = prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col];
+      if (activeId) {
+        fetch("/api/user/prefs", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: `watchlist_cols_${activeId}`, value: { cols: next } }),
+        }).catch(() => {});
+      }
+      return next;
+    });
+  };
+  const showCol = (c: string) => visibleCols.includes(c);
   const [creating, setCreating] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -298,46 +338,67 @@ export default function WatchlistPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-5 items-start">
-        {/* Lists */}
-        <aside className="lg:sticky lg:top-4">
-          <div className="flex items-center justify-between px-3 pb-2 font-mono text-[11.5px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-            <span>Watchlists</span>
-            <button type="button" onClick={() => setCreating("")} className="hover:text-[var(--text)]" disabled={pending}>
+      {/* Full-width lists tabs */}
+      <div className={focusMode ? "fixed inset-0 z-50 bg-[var(--bg)] overflow-y-auto p-4 sm:p-6 space-y-4" : "space-y-4"}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {allLists.map((l) => {
+              const on = l.id === activeId;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => setActiveId(l.id)}
+                  className={`px-3 py-1.5 border font-mono text-[11px] uppercase tracking-[0.06em] cursor-pointer ${
+                    on
+                      ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                      : "border-[var(--rule-strong)] text-[var(--text-muted)] hover:text-white"
+                  }`}
+                >
+                  {l.name} · {l.count}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setCreating("")}
+              disabled={pending}
+              className="px-2.5 py-1.5 border border-dashed border-[var(--rule-strong)] font-mono text-[11px] uppercase text-[var(--text-muted)] hover:text-white cursor-pointer"
+            >
               + New
             </button>
           </div>
-          {creating !== null && (
-            <div className="flex gap-1.5 px-1 pb-2">
-              <input
-                autoFocus
-                value={creating}
-                onChange={(e) => setCreating(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") createList();
-                  if (e.key === "Escape") setCreating(null);
-                }}
-                placeholder="List name"
-                className="h-9 flex-1 min-w-0 border border-[var(--rule-strong)] bg-black/40 px-2.5 text-[14px] outline-none focus:border-[var(--text-muted)]"
-              />
-              <button type="button" onClick={createList} className="h-9 px-2.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[11px] font-bold uppercase">
-                Add
-              </button>
-            </div>
+          {focusMode && (
+            <button
+              type="button"
+              onClick={() => setFocusMode(false)}
+              className="px-2.5 py-1 border border-[var(--rule-strong)] font-mono text-[10px] uppercase text-white cursor-pointer"
+            >
+              ESC · Exit focus
+            </button>
           )}
-          <ListRows lists={lists?.mine || []} activeId={activeId} onPick={setActiveId} />
-          {!!lists?.shared.length && (
-            <>
-              <div className="px-3 pt-5 pb-2 font-mono text-[11.5px] uppercase tracking-[0.06em] text-[var(--text-dim)]">Shared with me</div>
-              <ListRows lists={lists.shared} activeId={activeId} onPick={setActiveId} />
-            </>
-          )}
-          {lists && !allLists.length && !pending && (
-            <p className="px-3 py-3 text-[13px] text-[var(--text-dim)]">No watchlists yet. Create one, or use ☆ on any player.</p>
-          )}
-        </aside>
+        </div>
 
-        {/* Active list */}
+        {creating !== null && (
+          <div className="flex gap-1.5 max-w-sm">
+            <input
+              autoFocus
+              value={creating}
+              onChange={(e) => setCreating(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") createList();
+                if (e.key === "Escape") setCreating(null);
+              }}
+              placeholder="List name"
+              className="h-9 flex-1 min-w-0 border border-[var(--rule-strong)] bg-black/40 px-2.5 text-[14px] outline-none focus:border-[var(--text-muted)]"
+            />
+            <button type="button" onClick={createList} className="h-9 px-2.5 bg-[var(--paper)] text-[var(--ink)] font-mono text-[11px] font-bold uppercase">
+              Add
+            </button>
+          </div>
+        )}
+
+        {/* Active list (full width) */}
         <section className="pn min-w-0 p-4 sm:p-6">
           {!active ? (
             <p className="py-16 text-center text-[13px] text-[var(--text-dim)]">{lists ? "Pick or create a watchlist." : "Loading…"}</p>
@@ -382,6 +443,38 @@ export default function WatchlistPage() {
                   <Link href={`/lab?view=rankings&players=${(detail?.items || []).map((i) => i.playerId).join(",")}`} className={`${ghostBtn} hidden sm:inline-flex`}>
                     Open in The Lab
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!detail?.items?.length) return;
+                      const hdr = "Player,Pos,Age,Club,League,World,Minutes,Goals,Assists,Contract";
+                      const lines = detail.items.map((it) => {
+                        const q = quickPlayer(it);
+                        return [
+                          `"${q.name}"`,
+                          getPositionBadge(q.position).code,
+                          ageFrom(q.birthDate) ?? "",
+                          `"${q.teamName || ""}"`,
+                          q.ovr ?? "",
+                          q.ovrWorld ?? "",
+                          (q as any).minutes ?? "",
+                          (q as any).goals ?? "",
+                          (q as any).assists ?? "",
+                          q.contractUntil || "",
+                        ].join(",");
+                      });
+                      const blob = new Blob([[hdr, ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `${active.name.replace(/\s+/g, "_")}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className={`${ghostBtn} hidden sm:inline-flex`}
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export
+                  </button>
                   <button type="button" onClick={() => setMenu(menu === "more" ? null : "more")} className={`${ghostBtn} w-10 justify-center px-0`} aria-label="More">
                     <MoreHorizontal className="h-4 w-4" />
                   </button>
@@ -517,12 +610,23 @@ export default function WatchlistPage() {
                     </button>
                   ))}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 relative">
+                  <select
+                    value={posFilter}
+                    onChange={(e) => setPosFilter(e.target.value as any)}
+                    className="h-9 border border-[var(--rule-strong)] bg-black/30 px-2.5 font-mono text-[11px] uppercase text-[var(--text)] outline-none"
+                  >
+                    <option value="ALL">Position: All</option>
+                    <option value="GK">GK</option>
+                    <option value="DEF">DEF</option>
+                    <option value="MID">MID</option>
+                    <option value="ATT">ATT</option>
+                  </select>
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search…"
-                    className="h-9 w-[200px] max-w-full border border-[var(--rule-strong)] bg-black/30 px-3 text-[14px] outline-none focus:border-[var(--text-muted)]"
+                    className="h-9 w-[180px] max-w-full border border-[var(--rule-strong)] bg-black/30 px-3 text-[14px] outline-none focus:border-[var(--text-muted)]"
                   />
                   <div className="flex border border-[var(--rule-strong)]">
                     {(["table", "board", "pitch"] as View[]).map((v) => (
@@ -538,6 +642,31 @@ export default function WatchlistPage() {
                       </button>
                     ))}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setMenu(menu === "cols" ? null : "cols")}
+                    className="h-9 border border-[var(--rule-strong)] px-2.5 font-mono text-[11px] uppercase text-[var(--text-muted)] hover:text-white cursor-pointer"
+                  >
+                    Columns ▾
+                  </button>
+                  {menu === "cols" && (
+                    <div className="absolute right-0 top-11 z-40 w-44 border border-[var(--rule-strong)] bg-[var(--panel)] p-2 space-y-1 shadow-xl">
+                      {ALL_COLS.map((c) => (
+                        <label key={c} className="flex items-center gap-2 font-mono text-[10.5px] uppercase text-[var(--text)] cursor-pointer">
+                          <input type="checkbox" checked={showCol(c)} onChange={() => toggleCol(c)} />
+                          <span>{c}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setFocusMode((f) => !f)}
+                    title="Focus mode (Esc to exit)"
+                    className="h-9 border border-[var(--rule-strong)] px-2.5 font-mono text-[11px] uppercase text-[var(--text-muted)] hover:text-white cursor-pointer"
+                  >
+                    {focusMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                  </button>
                 </div>
               </div>
 
@@ -549,20 +678,36 @@ export default function WatchlistPage() {
                     <table className="w-full min-w-[860px] border-collapse text-left">
                       <thead>
                         <tr className="border-b border-[var(--rule-strong)] font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-dim)]">
-                          <th className="py-2.5 pl-3 font-normal">Player</th>
-                          <th className="py-2.5 font-normal">Pos</th>
-                          <th className="py-2.5 font-normal">Age</th>
-                          <th className="py-2.5 font-normal text-right pr-3">Ovr</th>
-                          <th className="py-2.5 font-normal">Form</th>
-                          <th className="py-2.5 font-normal">Contract</th>
-                          <th className="py-2.5 font-normal">Report</th>
-                          <th className="py-2.5 font-normal">Status</th>
-                          <th className="py-2.5 font-normal w-[150px]" />
+                          <th className="py-2.5 pl-2 w-6 font-normal" />
+                          <th className="py-2.5 pl-2 font-normal">Player</th>
+                          {showCol("pos") && <th className="py-2.5 font-normal">Pos</th>}
+                          {showCol("age") && <th className="py-2.5 font-normal">Age</th>}
+                          {showCol("score") && <th className="py-2.5 font-normal text-right pr-3">League · World</th>}
+                          {showCol("form") && <th className="py-2.5 font-normal">Form</th>}
+                          {showCol("min") && <th className="py-2.5 font-normal text-right">Min</th>}
+                          {showCol("ga") && <th className="py-2.5 font-normal text-right">G / A</th>}
+                          {showCol("value") && <th className="py-2.5 font-normal text-right">Value</th>}
+                          {showCol("contract") && <th className="py-2.5 font-normal">Contract</th>}
+                          {showCol("report") && <th className="py-2.5 font-normal">Report</th>}
+                          {showCol("status") && <th className="py-2.5 font-normal">Status</th>}
+                          {showCol("lastChange") && <th className="py-2.5 font-normal">Last change</th>}
+                          {showCol("note") && <th className="py-2.5 font-normal">Note</th>}
+                          <th className="py-2.5 font-normal w-[130px]" />
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.map((it) => {
+                        {rows
+                          .filter((it) => {
+                            if (posFilter === "ALL") return true;
+                            const code = getPositionBadge(quickPlayer(it).position).code;
+                            if (posFilter === "GK") return code === "GK";
+                            if (posFilter === "DEF") return ["CB", "LB", "RB", "FB", "LWB", "RWB"].includes(code);
+                            if (posFilter === "ATT") return ["ST", "CF", "LW", "RW", "W"].includes(code);
+                            return !["GK", "CB", "LB", "RB", "FB", "LWB", "RWB", "ST", "CF", "LW", "RW", "W"].includes(code);
+                          })
+                          .map((it) => {
                           const q = quickPlayer(it);
+                          const lp = byId.get(it.playerId) as any;
                           const st = statusBy.get(it.statusId || "");
                           const faded = !!st?.is_discarded;
                           return (
@@ -575,50 +720,106 @@ export default function WatchlistPage() {
                               onClick={() => setQuick(it.id)}
                               className={`group h-[60px] cursor-pointer border-b border-[var(--rule)] hover:bg-[#151514] ${faded ? "opacity-45" : ""} ${dragId === it.id ? "opacity-40" : ""}`}
                             >
-                              <td className="py-2 pl-3">
+                              <td className="pl-2 font-mono text-xs text-[var(--text-dim)] cursor-grab">⋮⋮</td>
+                              <td className="py-2 pl-2">
                                 <div className="flex items-center gap-3 min-w-0">
                                   <Avatar url={q.photoUrl} size={40} />
                                   <div className="min-w-0">
                                     <div className="truncate text-[15px] font-semibold text-[var(--text)]">{q.name}</div>
                                     <div className="flex items-center gap-1.5 font-mono text-[11.5px] uppercase text-[var(--text-muted)] min-w-0">
                                       <EscudoEquipo teamId={q.teamId} badgeUrl={q.badgeUrl} name={q.teamName || ""} size={14} />
-                                      <span className="truncate">{q.teamName || "—"}</span>
+                                      <span className="truncate">{[q.teamName, lp?.leagueName].filter(Boolean).join(" · ") || "—"}</span>
                                     </div>
                                   </div>
                                 </div>
                               </td>
-                              <td className="font-mono text-[13px] text-[var(--text)]">{getPositionBadge(q.position).code}</td>
-                              <td className="font-mono text-[13px] text-[var(--text)]">{ageFrom(q.birthDate) ?? "—"}</td>
-                              <td className="pr-3 text-right font-num text-[19px]" style={{ color: scoreOf(q) != null ? scoreColor(scoreOf(q)!, 100) : "var(--text-dim)" }}>
-                                {formatCompactScore(q.ovr, q.ovrWorld, scoreMode)}
-                              </td>
-                              <td>
-                                <FormBars ratings={q.last5} />
-                              </td>
-                              <td className="font-mono text-[13px]">
-                                <ContractText until={q.contractUntil} />
-                              </td>
-                              <td>
-                                <ChromeStars rating={it.report?.rating} />
-                              </td>
-                              <td onClick={(e) => e.stopPropagation()}>
-                                <div className="flex items-center gap-2 text-[14px] text-[var(--text)]">
-                                  {st && <StatusDot color={st.color} />}
-                                  <select
-                                    value={it.statusId || ""}
-                                    disabled={!detail.canEdit}
-                                    onChange={(e) => setItemStatus(it.id, e.target.value)}
-                                    className="bg-transparent outline-none cursor-pointer appearance-none group-hover:underline decoration-dotted"
-                                    aria-label="Change status"
-                                  >
-                                    {statuses.map((s) => (
-                                      <option key={s.id} value={s.id} className="bg-[var(--panel)]">
-                                        {s.name}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              </td>
+                              {showCol("pos") && <td className="font-mono text-[13px] text-[var(--text)]">{getPositionBadge(q.position).code}</td>}
+                              {showCol("age") && <td className="font-mono text-[13px] text-[var(--text)]">{ageFrom(q.birthDate) ?? "—"}</td>}
+                              {showCol("score") && (
+                                <td className="pr-3 text-right font-num text-[17px] whitespace-nowrap">
+                                  <span style={{ color: q.ovr != null ? scoreColor(q.ovr, 100) : "var(--text-dim)" }}>
+                                    {q.ovr != null ? Math.round(q.ovr) : "—"}
+                                  </span>
+                                  <span className="mx-1 text-[var(--text-dim)]">·</span>
+                                  <span style={{ color: q.ovrWorld != null ? scoreColor(q.ovrWorld, 100) : "var(--text-dim)" }}>
+                                    {q.ovrWorld != null ? Math.round(q.ovrWorld) : "—"}
+                                  </span>
+                                </td>
+                              )}
+                              {showCol("form") && (
+                                <td>
+                                  <FormBars ratings={q.last5} />
+                                </td>
+                              )}
+                              {showCol("min") && (
+                                <td className="text-right font-mono text-[12px] text-[var(--text-muted)]">
+                                  {lp?.recentMinutes ? `${Number(lp.recentMinutes).toLocaleString()}'` : "—"}
+                                </td>
+                              )}
+                              {showCol("ga") && (
+                                <td className="text-right font-mono text-[12px] text-[var(--text-muted)]">
+                                  {lp?.recentGoals != null ? `${lp.recentGoals} / ${lp.recentAssists ?? 0}` : "—"}
+                                </td>
+                              )}
+                              {showCol("value") && (
+                                <td className="text-right font-mono text-[12px] text-[var(--text-muted)]">
+                                  {lp?.marketValue ? `€${Math.round(Number(lp.marketValue) / 1000)}k` : lp?.estimatedValue ? `€${Math.round(Number(lp.estimatedValue) / 1000)}k est.` : "—"}
+                                </td>
+                              )}
+                              {showCol("contract") && (
+                                <td className="font-mono text-[13px]">
+                                  <ContractText until={q.contractUntil} />
+                                </td>
+                              )}
+                              {showCol("report") && (
+                                <td onClick={(e) => e.stopPropagation()}>
+                                  {it.report ? (
+                                    <ChromeStars rating={it.report.rating} />
+                                  ) : (
+                                    <Link
+                                      href={`/players/${it.playerId}`}
+                                      className="px-2 py-0.5 border border-[var(--rule-strong)] font-mono text-[10px] uppercase text-[var(--text-muted)] hover:text-white"
+                                    >
+                                      + Report
+                                    </Link>
+                                  )}
+                                </td>
+                              )}
+                              {showCol("status") && (
+                                <td onClick={(e) => e.stopPropagation()}>
+                                  <div className="flex items-center gap-2 text-[14px] text-[var(--text)]">
+                                    {st && <StatusDot color={st.color} />}
+                                    <select
+                                      value={it.statusId || ""}
+                                      disabled={!detail.canEdit}
+                                      onChange={(e) => setItemStatus(it.id, e.target.value)}
+                                      className="bg-transparent outline-none cursor-pointer appearance-none group-hover:underline decoration-dotted"
+                                      aria-label="Change status"
+                                    >
+                                      {statuses.map((s) => (
+                                        <option key={s.id} value={s.id} className="bg-[var(--panel)]">
+                                          {s.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </td>
+                              )}
+                              {showCol("lastChange") && (
+                                <td className="font-mono text-[11px] text-[var(--text-dim)] whitespace-nowrap">
+                                  {it.alert?.text ? it.alert.text : `Added · ${relTime(it.addedAt)}`}
+                                </td>
+                              )}
+                              {showCol("note") && (
+                                <td onClick={(e) => e.stopPropagation()}>
+                                  <input
+                                    value={localNotes[it.id] ?? ""}
+                                    onChange={(e) => setLocalNotes((p) => ({ ...p, [it.id]: e.target.value }))}
+                                    placeholder="Add note..."
+                                    className="w-28 bg-transparent border-b border-transparent focus:border-[var(--rule-strong)] text-[11.5px] text-[var(--text)] outline-none"
+                                  />
+                                </td>
+                              )}
                               <td className="pr-2" onClick={(e) => e.stopPropagation()}>
                                 <div className="flex items-center justify-end gap-1">
                                   <span className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">

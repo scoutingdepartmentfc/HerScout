@@ -8,6 +8,7 @@ import { RosterTab, type RosterPlayerRow } from "./RosterTab";
 import { CalendarTab } from "./CalendarTab";
 import { OverviewTab } from "./OverviewTab";
 import { NextOpponentTab } from "./NextOpponentTab";
+import { FinancialLabTab } from "./FinancialLabTab";
 
 export type MyClubTab = "overview" | "calendar" | "opponent" | "roster" | "finance";
 
@@ -230,11 +231,9 @@ export function MyClubShell() {
           teamIdOverride={opponentOverrideId}
           onChangeTeam={(id) => setOpponentOverrideId(id)}
         />
-      ) : (
-        <div className="border border-[var(--panel-border)] bg-[var(--panel)] p-5 font-mono text-[11px] text-[var(--text-muted)]">
-          {tab === "finance" && ctx.hasFinanceAccess && "Financial Lab tab — coming in Step 6"}
-        </div>
-      )}
+      ) : tab === "finance" && ctx.hasFinanceAccess ? (
+        <FinancialLabTab orgQuery={orgQuery} />
+      ) : null}
     </div>
   );
 }

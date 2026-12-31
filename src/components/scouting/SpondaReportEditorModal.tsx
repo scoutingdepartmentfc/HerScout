@@ -31,6 +31,13 @@ import {
 } from "@/lib/spondaReportOptions";
 import { scoreColor } from "@/lib/scorePalette";
 import {
+  defaultAllTemplates,
+  normalizePillarPos,
+  computeRescaledPillarScore,
+  type PillarPosition,
+  type PositionPillarTemplate,
+} from "@/lib/ratingPillars";
+import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
@@ -172,20 +179,12 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
   const [secondaryPositions, setSecondaryPositions] = useState<PositionCode[]>([]);
 
   // Step 2: 5 Pillars (1-10, default 5)
-  const [pillarValues, setPillarValues] = useState<Record<PillarName, number>>({
-    Technique: 5,
-    "Game Vision": 5,
-    "Decision Making": 5,
-    Pace: 5,
-    Strength: 5,
-  });
-  const [pillarComments, setPillarComments] = useState<Record<PillarName, string>>({
-    Technique: "",
-    "Game Vision": "",
-    "Decision Making": "",
-    Pace: "",
-    Strength: "",
-  });
+  const [pillarValues, setPillarValues] = useState<Record<string, number | null>>({});
+  const [pillarNA, setPillarNA] = useState<Record<string, boolean>>({});
+  const [pillarComments, setPillarComments] = useState<Record<string, string>>({});
+  const [mentalityComment, setMentalityComment] = useState("");
+  const [templateVersion, setTemplateVersion] = useState<number>(1);
+  const [templateConfigs, setTemplateConfigs] = useState<Record<PillarPosition, PositionPillarTemplate>>(defaultAllTemplates);
   const [focusedPillar, setFocusedPillar] = useState<PillarName>("Technique");
   const [step4Tab, setStep4Tab] = useState<"tags" | "weaknesses" | "similar">("tags");
   const [tagCreateToast, setTagCreateToast] = useState<{ label: string; kind: "tag" | "weakness" } | null>(null);
@@ -496,20 +495,49 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
     scoutOpinion,
   ]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch("/api/admin/report-pillars")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.configs) setTemplateConfigs(d.configs);
+        if (d?.version && !existingReport?.spondaData?.templateVersion) {
+          setTemplateVersion(d.version);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, existingReport]);
+
+  const activePillarPos = normalizePillarPos(bestPosition);
+  const activeTpl = templateConfigs[activePillarPos] || defaultAllTemplates()[activePillarPos];
+  const activePillarDefs = useMemo(
+    () => [...activeTpl.base, ...activeTpl.position],
+    [activeTpl]
+  );
+
   // Computed Scout Score
   const pillarEntries: PillarEntry[] = useMemo(() => {
-    return SPONDA_PILLARS.map((pillar) => ({
-      pillar,
-      value: pillarValues[pillar],
-      score: PILLAR_BLOCKS_TO_SCORE[pillarValues[pillar]] ?? 62,
-      comment: pillarComments[pillar] || undefined,
-    }));
-  }, [pillarValues, pillarComments]);
+    return activePillarDefs.map((def) => {
+      const isNA = Boolean(pillarNA[def.name]);
+      const val = isNA ? null : (pillarValues[def.name] ?? 5);
+      return {
+        pillar: def.name as any,
+        description: def.description,
+        weight: def.weight,
+        isNA,
+        value: val,
+        score: val != null ? (PILLAR_BLOCKS_TO_SCORE[val] ?? 62) : null,
+        comment: pillarComments[def.name] || undefined,
+      } as any;
+    });
+  }, [activePillarDefs, pillarNA, pillarValues, pillarComments]);
 
-  const scoutScore = useMemo(
-    () => computeScoutScore(pillarEntries, bestPosition),
-    [pillarEntries, bestPosition]
-  );
+  const scoutScore = useMemo(() => {
+    const rescaled = computeRescaledPillarScore(
+      pillarEntries.map((e: any) => ({ value: e.value, weight: e.weight, isNA: e.isNA }))
+    );
+    return rescaled ?? computeScoutScore(pillarEntries, bestPosition);
+  }, [pillarEntries, bestPosition]);
 
   const dataScore: number | null = null;
 
@@ -676,6 +704,8 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
         positionalProfile: positionalProfiles[0] || "",
         positionalProfiles,
         pillars: pillarEntries,
+        templateVersion,
+        ...(mentalityComment.trim() ? { mentalityComment: mentalityComment.trim() } : {}),
         scoutScore,
         dataScore,
         tecTacTags: Object.keys(tagLevels),
@@ -717,9 +747,9 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
         tacticalContext: `${role} • ${positionalProfiles.join(", ")} (${tierNow})`,
         scoutName: currentUser.name || "Scout",
         ratings: {
-          technical: pillarValues.Technique,
-          tactical: Math.round((pillarValues["Game Vision"] + pillarValues["Decision Making"]) / 2),
-          physical: Math.round((pillarValues.Pace + pillarValues.Strength) / 2),
+          technical: pillarValues.Technique ?? 5,
+          tactical: pillarValues["Game intelligence"] ?? pillarValues["Game Vision"] ?? 5,
+          physical: pillarValues.Physical ?? pillarValues.Pace ?? 5,
           psychological: null,
         },
         strengths: prosList.length ? prosList : specialities,
@@ -1236,38 +1266,42 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
               </div>
             </div>
 
-            {/* 5 Pillars with large optional comment boxes */}
+            {/* 6 Pillars (3 base + 3 position) with N/A + optional comment boxes + Mentality */}
             <div className="pn p-5 divide-y divide-[var(--rule)]">
-              {SPONDA_PILLARS.map((pillar) => {
-                const val = pillarValues[pillar];
+              {activePillarDefs.map((def) => {
+                const pillar = def.name;
+                const isNA = Boolean(pillarNA[pillar]);
+                const val = pillarValues[pillar] ?? 5;
                 const sc = PILLAR_BLOCKS_TO_SCORE[val] ?? 62;
-                const col = scoreColor(sc, 100);
-                const weight = (PILLAR_WEIGHTS_BY_POSITION[bestPosition] || PILLAR_WEIGHTS_BY_POSITION.MF)[pillar];
+                const col = isNA ? "var(--text-dim)" : scoreColor(sc, 100);
+                const weight = def.weight;
                 const isFocused = focusedPillar === pillar;
 
                 return (
                   <div
                     key={pillar}
                     onClick={() => setFocusedPillar(pillar)}
-                    className={`py-4 grid grid-cols-1 lg:grid-cols-[150px_1fr_64px_1.15fr] items-start gap-4 transition-colors ${
+                    className={`py-4 grid grid-cols-1 lg:grid-cols-[180px_1fr_92px_1.15fr] items-start gap-4 transition-colors ${
                       isFocused ? "bg-[var(--hi)]/40 -mx-2 px-2" : ""
                     }`}
                   >
                     <div className="pt-1">
                       <span className="text-[14px] font-semibold text-[var(--text)] block">{pillar}</span>
+                      <span className="text-[11px] text-[var(--text-dim)] block leading-snug">{def.description}</span>
                       <span className="font-mono text-[10px] text-[var(--text-muted)]">Weight {weight}%</span>
                     </div>
 
                     {/* 10-block clickable bar */}
-                    <div className="grid grid-cols-10 gap-1 pt-1">
+                    <div className={`grid grid-cols-10 gap-1 pt-1 ${isNA ? "opacity-35" : ""}`}>
                       {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
-                        const filled = n <= val;
+                        const filled = !isNA && n <= val;
                         return (
                           <button
                             key={n}
                             type="button"
                             onClick={() => {
                               setFocusedPillar(pillar);
+                              setPillarNA((prev) => ({ ...prev, [pillar]: false }));
                               setPillarValues((prev) => ({ ...prev, [pillar]: n }));
                             }}
                             title={`${pillar}: ${n}/10 (${PILLAR_BLOCKS_TO_SCORE[n]})`}
@@ -1278,17 +1312,31 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                       })}
                     </div>
 
-                    {/* Score */}
-                    <div className="flex items-center justify-end font-score pt-1">
+                    {/* Score + N/A toggle */}
+                    <div className="flex items-center justify-end gap-2 font-score pt-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPillarNA((prev) => ({ ...prev, [pillar]: !prev[pillar] }));
+                        }}
+                        className={`px-1.5 py-0.5 border font-mono text-[9.5px] uppercase cursor-pointer ${
+                          isNA
+                            ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                            : "border-[var(--panel-border)] text-[var(--text-dim)] hover:text-white"
+                        }`}
+                      >
+                        N/A
+                      </button>
                       <span className="text-[22px] font-bold tabular-nums leading-none" style={{ color: col }}>
-                        {val}
+                        {isNA ? "—" : val}
                       </span>
                     </div>
 
                     {/* Large optional comment box */}
                     <textarea
                       rows={2}
-                      value={pillarComments[pillar]}
+                      value={pillarComments[pillar] || ""}
                       onChange={(e) => setPillarComments((prev) => ({ ...prev, [pillar]: e.target.value }))}
                       placeholder="Why this score? What did you see? (optional)"
                       className="w-full px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-[12px] leading-snug focus:outline-none focus:border-[var(--text)] resize-y"
@@ -1296,6 +1344,25 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                   </div>
                 );
               })}
+
+              {/* Mentality: comment only */}
+              <div className="py-4 grid grid-cols-1 lg:grid-cols-[180px_1fr_1.15fr] items-start gap-4">
+                <div className="pt-1">
+                  <span className="text-[14px] font-semibold text-[var(--text)] block">Mentality</span>
+                  <span className="font-mono text-[10px] uppercase text-[var(--text-dim)]">
+                    {activeTpl.mentalityMode === "rated" ? "Rated" : "Comment only · Not rated"}
+                  </span>
+                </div>
+                <div className="lg:col-span-2">
+                  <textarea
+                    rows={2}
+                    value={mentalityComment}
+                    onChange={(e) => setMentalityComment(e.target.value)}
+                    placeholder="Attitude, body language, reaction to mistakes, leadership..."
+                    className="w-full px-3 py-2 bg-[#0C0C0C] border border-[var(--panel-border)] text-[var(--text)] placeholder:text-[var(--text-dim)] text-[12px] leading-snug focus:outline-none focus:border-[var(--text)] resize-y"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}

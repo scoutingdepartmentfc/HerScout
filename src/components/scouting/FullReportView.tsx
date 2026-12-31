@@ -142,22 +142,39 @@ export function reportPillars(report: ScoutingReport) {
   const pos = normalizePositionCode(sp.bestPosition?.[0] || report.primaryPosition || "MF");
   const weights = PILLAR_WEIGHTS_BY_POSITION[pos] || PILLAR_WEIGHTS_BY_POSITION.MF;
   const list: PillarEntry[] = Array.isArray(sp.pillars) ? sp.pillars : [];
+  const hasDynamicPillars = list.length > 0 && (sp.templateVersion != null || list.some((x: any) => !SPONDA_PILLARS.includes(x.pillar)));
   return {
     pos,
+    templateVersion: sp.templateVersion || 1,
+    mentalityComment: sp.mentalityComment || "",
     // null = the scout did not score them: never invented
     scoutScore: sp.scoutScore ?? (list.length ? computeScoutScore(list, pos) : null),
-    pillars: SPONDA_PILLARS.map((name) => {
-      const e = list.find((x) => x.pillar === name);
-      const value = e?.value != null ? Math.max(1, Math.min(10, Math.round(e.value))) : null;
-      return {
-        name: name.charAt(0) + name.slice(1).toLowerCase(),
-        value,
-        score: value != null ? e?.score ?? PILLAR_BLOCKS_TO_SCORE[value] : null,
-        weight: weights[name],
-        // Older reports kept the scout's words in the data-comparison note
-        comment: e?.comment?.trim() || e?.consistencyNote?.trim() || "",
-      };
-    }),
+    pillars: hasDynamicPillars
+      ? list.map((e: any) => {
+          const isNA = Boolean(e?.isNA);
+          const value = !isNA && e?.value != null ? Math.max(1, Math.min(10, Math.round(e.value))) : null;
+          return {
+            name: String(e?.pillar || "Pillar"),
+            value,
+            isNA,
+            score: value != null ? e?.score ?? PILLAR_BLOCKS_TO_SCORE[value] : null,
+            weight: e?.weight ?? 15,
+            comment: e?.comment?.trim() || e?.consistencyNote?.trim() || "",
+          };
+        })
+      : SPONDA_PILLARS.map((name) => {
+          const e = list.find((x) => x.pillar === name);
+          const value = e?.value != null ? Math.max(1, Math.min(10, Math.round(e.value))) : null;
+          return {
+            name: name.charAt(0) + name.slice(1).toLowerCase(),
+            value,
+            isNA: false,
+            score: value != null ? e?.score ?? PILLAR_BLOCKS_TO_SCORE[value] : null,
+            weight: weights[name],
+            // Older reports kept the scout's words in the data-comparison note
+            comment: e?.comment?.trim() || e?.consistencyNote?.trim() || "",
+          };
+        }),
   };
 }
 
@@ -193,7 +210,7 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
   const photo = p.photoUrl || report.playerPhotoUrl;
   const club = p.teamName || report.playerClub || "Unattached";
 
-  const { pos, pillars, scoutScore } = useMemo(() => reportPillars(report), [report]);
+  const { pos, templateVersion, mentalityComment, pillars, scoutScore } = useMemo(() => reportPillars(report), [report]);
   const posLabel = SPONDA_POSITIONS.find((x) => x.code === pos)?.label || getPositionBadge(pos).fullEn;
   const secondary: string[] = (sp.secondaryPositions || []).map((s: string) => normalizePositionCode(s)).filter((s: string) => s !== pos);
 
@@ -402,6 +419,7 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
             <div className="text-center">
               <Ring value={scoutScore} />
               <Label className="mt-2 block">Scout score</Label>
+              <Label className="mt-0.5 block opacity-70">Template v{templateVersion}</Label>
             </div>
           </div>
         </div>

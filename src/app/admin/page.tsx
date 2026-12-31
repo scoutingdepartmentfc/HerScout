@@ -7,6 +7,7 @@ import { useThemeContext } from "@/context/ThemeContext";
 import { useRouter } from "next/navigation";
 import { ShieldAlert, LogOut } from "lucide-react";
 import { ClubsManager } from "@/components/admin/ClubsManager";
+import { RatingPillarsManager } from "@/components/admin/RatingPillarsManager";
 import { OptaRankingsImport } from "@/components/admin/OptaRankingsImport";
 import { TagLibraryManager } from "@/components/admin/TagLibraryManager";
 import { SoccerdonnaLeagues } from "@/components/admin/SoccerdonnaLeagues";
@@ -52,6 +53,7 @@ export default function AdminPage() {
 
       {/* Clubs with a subscription and their contracted leagues */}
       <ClubsManager />
+      <RatingPillarsManager />
 
       {/* Opta Power Rankings CSV import */}
       <OptaRankingsImport />

@@ -12,6 +12,7 @@ import { MorningBrief } from "@/components/hub/MorningBrief";
 import { NewsTile } from "@/components/hub/NewsTile";
 import { HighlightsTile } from "@/components/hub/HighlightsTile";
 import { ActivityTile, ContractsTile, MovesTile, ReportsTile, SpottedTile, StandingsTile, TotwTile } from "@/components/hub/StaticTiles";
+import { HubPicksAndRequests } from "@/components/hub/HubPicksAndRequests";
 
 /**
  * THE HUB (SPEC_HUB §5g): the home page after login. One-screen summary of today; every tile expands in
@@ -256,6 +257,7 @@ export default function HubPage() {
 
         {!editing && <MorningBrief />}
         {!editing && <FormTicker />}
+        {!editing && <HubPicksAndRequests />}
 
         <Grid />
       </div>

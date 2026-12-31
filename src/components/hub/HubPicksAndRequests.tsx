@@ -1,0 +1,137 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+
+export function HubPicksAndRequests() {
+  const [picks, setPicks] = useState<{ key: string; name: string; why: string; question: any }[]>([]);
+  const [picksEnabled, setPicksEnabled] = useState(true);
+  const [requests, setRequests] = useState<any[]>([]);
+  const [reviewCount, setReviewCount] = useState(0);
+
+  const load = useCallback(async () => {
+    try {
+      const [pkRes, reqRes] = await Promise.all([
+        fetch("/api/lab/picks", { cache: "no-store" }),
+        fetch("/api/requests", { cache: "no-store" }).catch(() => null),
+      ]);
+      if (pkRes.ok) {
+        const pd = await pkRes.json();
+        setPicksEnabled(pd.enabled !== false);
+        setPicks(pd.picks || []);
+      }
+      if (reqRes && reqRes.ok) {
+        const rd = await reqRes.json();
+        setRequests((rd.requests || []).filter((r: any) => r.status === "open" || r.status === "in_progress"));
+        setReviewCount(rd.reportsToReview || 0);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const actPick = async (pk: any, action: "saved" | "dismissed") => {
+    if (action === "saved") {
+      await fetch("/api/lab/shortcuts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: pk.name, icon: "sparkles", question: pk.question }),
+      }).catch(() => {});
+    }
+    await fetch("/api/lab/picks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pickKey: pk.key, action }),
+    }).catch(() => {});
+    setPicks((prev) => prev.filter((x) => x.key !== pk.key));
+  };
+
+  if ((!picksEnabled || picks.length === 0) && requests.length === 0 && reviewCount === 0) {
+    return null;
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {picksEnabled && picks.length > 0 && (
+        <div className="border border-[var(--panel-border)] bg-[var(--panel)] p-4 space-y-3">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+            <span>✦ SPONDA PICKS · TODAY</span>
+            <Link href="/lab?view=insights" className="hover:text-white">INSIGHTS →</Link>
+          </div>
+          <div className="divide-y divide-[var(--rule)]">
+            {picks.map((pk) => (
+              <div key={pk.key} className="py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-bold text-white truncate">{pk.name}</div>
+                  <div className="text-[11px] text-[var(--text-muted)] truncate">{pk.why}</div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0 font-mono text-[9.5px] uppercase">
+                  <button
+                    type="button"
+                    onClick={() => actPick(pk, "saved")}
+                    className="px-2 py-1 bg-[var(--paper)] text-[var(--ink)] font-bold cursor-pointer"
+                  >
+                    SAVE
+                  </button>
+                  <Link
+                    href="/lab?view=insights"
+                    className="px-2 py-1 border border-[var(--panel-border)] text-[var(--text)] hover:border-white"
+                  >
+                    SEE
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => actPick(pk, "dismissed")}
+                    className="px-2 py-1 border border-[var(--panel-border)] text-[var(--text-dim)] hover:text-white cursor-pointer"
+                  >
+                    NOT FOR ME
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(requests.length > 0 || reviewCount > 0) && (
+        <div className="border border-[var(--panel-border)] bg-[var(--panel)] p-4 space-y-3">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)]">
+            <span>MY REQUESTS · {requests.length}</span>
+            <Link href="/watchlist" className="hover:text-white">WATCHLIST →</Link>
+          </div>
+          {reviewCount > 0 && (
+            <div className="border border-[var(--rule-strong)] bg-[#0E0E0D] px-3 py-2 flex items-center justify-between font-mono text-[10.5px]">
+              <span className="text-white">{reviewCount} of your reports use an older template</span>
+              <Link href="/reports" className="underline text-[var(--text)]">REVIEW →</Link>
+            </div>
+          )}
+          <div className="divide-y divide-[var(--rule)]">
+            {requests.slice(0, 4).map((r) => {
+              const overdue = r.due_date && new Date(r.due_date).getTime() < Date.now();
+              return (
+                <div key={r.id} className="py-2 flex items-center justify-between gap-2 text-[11.5px]">
+                  <div className="min-w-0">
+                    <Link href={`/players/${r.player_id}`} className="text-white font-semibold hover:underline truncate block">
+                      {r.player_name || r.player_id} · {r.request_type.replace(/_/g, " ")}
+                    </Link>
+                    {r.note && <div className="text-[10.5px] text-[var(--text-dim)] truncate">{r.note}</div>}
+                  </div>
+                  {r.due_date && (
+                    <span
+                      className="font-mono text-[9.5px] uppercase shrink-0"
+                      style={{ color: overdue ? "#D21F12" : "var(--text-dim)" }}
+                    >
+                      DUE {String(r.due_date).slice(0, 10)}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

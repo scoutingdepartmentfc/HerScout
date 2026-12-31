@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LAB_VIEWS, LabViewId } from "@/components/lab/views";
 import { CompareView } from "@/components/lab/CompareView";
@@ -18,6 +18,16 @@ function LabInner() {
   const available = LAB_VIEWS.filter((v) => v.ready);
   const requested = params.get("view") as LabViewId | null;
   const view = available.find((v) => v.id === requested) ?? available[0];
+  const [picksCount, setPicksCount] = useState(0);
+
+  useEffect(() => {
+    fetch("/api/lab/picks")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.enabled && Array.isArray(d.picks)) setPicksCount(d.picks.length);
+      })
+      .catch(() => {});
+  }, []);
 
   const go = (id: LabViewId) => {
     const next = new URLSearchParams(params.toString());
@@ -52,6 +62,7 @@ function LabInner() {
               <Icon className="h-[19px] w-6 opacity-75" strokeWidth={1.75} />
               {v.label}
               {v.id === "compare" && tray.length > 0 && <span className="font-num text-[12px] font-normal opacity-60">{tray.length}</span>}
+              {v.id === "insights" && picksCount > 0 && <span className="font-mono text-[11px] opacity-75">✦ {picksCount}</span>}
             </button>
           );
         })}

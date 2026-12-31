@@ -71,6 +71,16 @@ export function InsightsView() {
   const [askParsed, setAskParsed] = useState<any>(null);
   const [askLoading, setAskLoading] = useState(false);
   const [askSaveName, setAskSaveName] = useState("");
+  const [spondaPicks, setSpondaPicks] = useState<{ key: string; name: string; why: string; question: Question }[]>([]);
+
+  useEffect(() => {
+    fetch("/api/lab/picks")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.enabled && Array.isArray(d.picks)) setSpondaPicks(d.picks.slice(0, 3));
+      })
+      .catch(() => {});
+  }, []);
 
   const runAskSponda = async (qText: string) => {
     const clean = qText.trim();
@@ -239,6 +249,20 @@ export function InsightsView() {
             </div>
           );
         })}
+        {spondaPicks.map((pk) => (
+          <button
+            key={pk.key}
+            type="button"
+            title={pk.why}
+            onClick={() => {
+              setCustom(pk.question);
+              setAll(false);
+            }}
+            className={`${mono} flex h-11 items-center gap-1.5 border border-dashed border-[var(--rule-strong)] px-3.5 text-[11.5px] text-[var(--text-muted)] hover:border-white hover:text-white cursor-pointer`}
+          >
+            <span>✦</span> {pk.name}
+          </button>
+        ))}
         <button
           type="button"
           onClick={() => {

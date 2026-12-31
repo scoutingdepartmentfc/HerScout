@@ -693,7 +693,7 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                       league: found.leagueName || undefined,
                       level: found.tier || found.leagueTier || undefined,
                     }
-                  : { name: cp };
+                  : { id: "", name: cp };
               }),
             }
           : {}),

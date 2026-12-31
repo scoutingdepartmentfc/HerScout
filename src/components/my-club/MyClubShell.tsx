@@ -144,9 +144,9 @@ export function MyClubShell() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <EscudoEquipo
-              teamName={ctx.club.name}
+              name={ctx.club.name}
               badgeUrl={ctx.club.badgeUrl || undefined}
-              size="lg"
+              size={44}
               className="shrink-0"
             />
             <div className="min-w-0">

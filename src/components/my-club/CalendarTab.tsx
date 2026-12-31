@@ -387,7 +387,7 @@ export function CalendarTab({
                     onClick={() => { setSelectedMatch(m); setSelectedMeeting(null); setSelectedTrip(null); }}
                     className="w-full text-left px-1.5 py-1 bg-[var(--paper)] text-[var(--ink)] flex items-center gap-1.5 text-[10px] font-bold cursor-pointer"
                   >
-                    <EscudoEquipo teamName={m.rivalName} badgeUrl={m.rivalBadgeUrl || undefined} size="xs" className="shrink-0" />
+                    <EscudoEquipo name={m.rivalName} badgeUrl={m.rivalBadgeUrl || undefined} size={14} className="shrink-0" />
                     <span className="truncate">{m.rivalName} · {hhmm(m.date)}</span>
                   </button>
                 ))}
@@ -575,7 +575,7 @@ export function CalendarTab({
               <span>{[selectedMatch.competition, selectedMatch.week ? `MD${selectedMatch.week}` : null].filter(Boolean).join(" · ")}</span>
             </div>
             <div className="flex items-center gap-3">
-              <EscudoEquipo teamName={selectedMatch.rivalFullName} badgeUrl={selectedMatch.rivalBadgeUrl || undefined} size="md" />
+              <EscudoEquipo name={selectedMatch.rivalFullName} badgeUrl={selectedMatch.rivalBadgeUrl || undefined} size={32} />
               <div>
                 <div className="font-display text-xl font-extrabold uppercase text-white">{selectedMatch.rivalFullName}</div>
                 <div className="font-mono text-[10px] uppercase text-[var(--text-dim)]">

@@ -66,7 +66,7 @@ export function NextOpponentTab({
       {/* Opponent header */}
       <div className="border border-[var(--panel-border)] bg-[var(--panel)] p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <EscudoEquipo teamName={rival.name} badgeUrl={rival.badgeUrl || undefined} size="md" />
+          <EscudoEquipo name={rival.name} badgeUrl={rival.badgeUrl || undefined} size={32} />
           <div>
             <h2 className="font-display text-2xl font-extrabold uppercase text-white">{rival.name}</h2>
             <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-dim)]">

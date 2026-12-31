@@ -64,9 +64,9 @@ export function OverviewTab({
             <>
               <div className="flex flex-wrap items-center gap-3">
                 <EscudoEquipo
-                  teamName={nm.isHome ? clubName : nm.rivalFullName}
+                  name={nm.isHome ? clubName : nm.rivalFullName}
                   badgeUrl={(nm.isHome ? clubBadgeUrl : nm.rivalBadgeUrl) || undefined}
-                  size="md"
+                  size={30}
                 />
                 <span className="font-display text-2xl md:text-3xl font-extrabold uppercase text-white">
                   {nm.isHome ? clubName : nm.rivalName}
@@ -76,9 +76,9 @@ export function OverviewTab({
                   {nm.isHome ? nm.rivalName : clubName}
                 </span>
                 <EscudoEquipo
-                  teamName={nm.isHome ? nm.rivalFullName : clubName}
+                  name={nm.isHome ? nm.rivalFullName : clubName}
                   badgeUrl={(nm.isHome ? nm.rivalBadgeUrl : clubBadgeUrl) || undefined}
-                  size="md"
+                  size={30}
                 />
               </div>
 
@@ -175,7 +175,7 @@ export function OverviewTab({
                     <span className="font-mono text-[10px] uppercase text-[var(--text-dim)] w-16 shrink-0">
                       {new Date(m.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).toUpperCase()}
                     </span>
-                    <EscudoEquipo teamName={m.rivalFullName} badgeUrl={m.rivalBadgeUrl || undefined} size="xs" className="shrink-0" />
+                    <EscudoEquipo name={m.rivalFullName} badgeUrl={m.rivalBadgeUrl || undefined} size={16} className="shrink-0" />
                     <span className="text-white truncate">{m.rivalFullName}</span>
                   </div>
                   <span className="font-mono text-[10px] uppercase text-[var(--text-dim)] shrink-0">

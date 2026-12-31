@@ -21,7 +21,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const fullWidth =
     pathname?.startsWith("/players") ||
     pathname?.startsWith("/clubs") ||
-    pathname?.startsWith("/reports");
+    pathname?.startsWith("/reports") ||
+    pathname?.startsWith("/watchlist") ||
+    pathname?.startsWith("/my-club");
 
   // Login screen: no navigation until signed in
   if (pathname === "/login") {

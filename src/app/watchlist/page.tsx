@@ -677,22 +677,22 @@ export default function WatchlistPage() {
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full min-w-[860px] border-collapse text-left">
                       <thead>
-                        <tr className="border-b border-[var(--rule-strong)] font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-dim)]">
+                        <tr className="border-b border-[var(--rule-strong)] font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-dim)] whitespace-nowrap">
                           <th className="py-2.5 pl-2 w-6 font-normal" />
-                          <th className="py-2.5 pl-2 font-normal">Player</th>
-                          {showCol("pos") && <th className="py-2.5 font-normal">Pos</th>}
-                          {showCol("age") && <th className="py-2.5 font-normal">Age</th>}
-                          {showCol("score") && <th className="py-2.5 font-normal text-right pr-3">League · World</th>}
-                          {showCol("form") && <th className="py-2.5 font-normal">Form</th>}
-                          {showCol("min") && <th className="py-2.5 font-normal text-right">Min</th>}
-                          {showCol("ga") && <th className="py-2.5 font-normal text-right">G / A</th>}
-                          {showCol("value") && <th className="py-2.5 font-normal text-right">Value</th>}
-                          {showCol("contract") && <th className="py-2.5 font-normal">Contract</th>}
-                          {showCol("report") && <th className="py-2.5 font-normal">Report</th>}
-                          {showCol("status") && <th className="py-2.5 font-normal">Status</th>}
-                          {showCol("lastChange") && <th className="py-2.5 font-normal">Last change</th>}
-                          {showCol("note") && <th className="py-2.5 font-normal">Note</th>}
-                          <th className="py-2.5 font-normal w-[130px]" />
+                          <th className="py-2.5 px-2 font-normal">Player</th>
+                          {showCol("pos") && <th className="py-2.5 px-2 font-normal">Pos</th>}
+                          {showCol("age") && <th className="py-2.5 px-2 font-normal">Age</th>}
+                          {showCol("score") && <th className="py-2.5 px-3 font-normal text-right">League · World</th>}
+                          {showCol("form") && <th className="py-2.5 px-2 font-normal">Form</th>}
+                          {showCol("min") && <th className="py-2.5 px-2 font-normal text-right">Min</th>}
+                          {showCol("ga") && <th className="py-2.5 px-2 font-normal text-right">G / A</th>}
+                          {showCol("value") && <th className="py-2.5 px-2 font-normal text-right">Value</th>}
+                          {showCol("contract") && <th className="py-2.5 px-2 font-normal">Contract</th>}
+                          {showCol("report") && <th className="py-2.5 px-2 font-normal">Report</th>}
+                          {showCol("status") && <th className="py-2.5 px-2 font-normal">Status</th>}
+                          {showCol("lastChange") && <th className="py-2.5 px-2 font-normal">Last change</th>}
+                          {showCol("note") && <th className="py-2.5 px-2 font-normal">Note</th>}
+                          <th className="py-2.5 px-2 font-normal w-[130px]" />
                         </tr>
                       </thead>
                       <tbody>
@@ -733,10 +733,10 @@ export default function WatchlistPage() {
                                   </div>
                                 </div>
                               </td>
-                              {showCol("pos") && <td className="font-mono text-[13px] text-[var(--text)]">{getPositionBadge(q.position).code}</td>}
-                              {showCol("age") && <td className="font-mono text-[13px] text-[var(--text)]">{ageFrom(q.birthDate) ?? "—"}</td>}
+                              {showCol("pos") && <td className="px-2 font-mono text-[13px] text-[var(--text)] whitespace-nowrap">{getPositionBadge(q.position).code}</td>}
+                              {showCol("age") && <td className="px-2 font-mono text-[13px] text-[var(--text)] whitespace-nowrap">{ageFrom(q.birthDate) ?? "—"}</td>}
                               {showCol("score") && (
-                                <td className="pr-3 text-right font-num text-[17px] whitespace-nowrap">
+                                <td className="px-3 text-right font-num text-[17px] whitespace-nowrap">
                                   <span style={{ color: q.ovr != null ? scoreColor(q.ovr, 100) : "var(--text-dim)" }}>
                                     {q.ovr != null ? Math.round(q.ovr) : "—"}
                                   </span>
@@ -747,27 +747,27 @@ export default function WatchlistPage() {
                                 </td>
                               )}
                               {showCol("form") && (
-                                <td>
+                                <td className="px-2 whitespace-nowrap">
                                   <FormBars ratings={q.last5} />
                                 </td>
                               )}
                               {showCol("min") && (
-                                <td className="text-right font-mono text-[12px] text-[var(--text-muted)]">
+                                <td className="px-2 text-right font-mono text-[12px] text-[var(--text-muted)] whitespace-nowrap">
                                   {lp?.recentMinutes ? `${Number(lp.recentMinutes).toLocaleString()}'` : "—"}
                                 </td>
                               )}
                               {showCol("ga") && (
-                                <td className="text-right font-mono text-[12px] text-[var(--text-muted)]">
+                                <td className="px-2 text-right font-mono text-[12px] text-[var(--text-muted)] whitespace-nowrap">
                                   {lp?.recentGoals != null ? `${lp.recentGoals} / ${lp.recentAssists ?? 0}` : "—"}
                                 </td>
                               )}
                               {showCol("value") && (
-                                <td className="text-right font-mono text-[12px] text-[var(--text-muted)]">
+                                <td className="px-2 text-right font-mono text-[12px] text-[var(--text-muted)] whitespace-nowrap">
                                   {lp?.marketValue ? `€${Math.round(Number(lp.marketValue) / 1000)}k` : lp?.estimatedValue ? `€${Math.round(Number(lp.estimatedValue) / 1000)}k est.` : "—"}
                                 </td>
                               )}
                               {showCol("contract") && (
-                                <td className="font-mono text-[13px]">
+                                <td className="px-2 font-mono text-[13px] whitespace-nowrap">
                                   <ContractText until={q.contractUntil} />
                                 </td>
                               )}

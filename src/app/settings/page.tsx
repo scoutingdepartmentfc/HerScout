@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -32,6 +32,23 @@ export default function SettingsPage() {
   const [primaryColor, setPrimaryColor] = useState(currentClub.primaryColor);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [contrastWarning, setContrastWarning] = useState(false);
+  const [freeTextLang, setFreeTextLang] = useState<"original" | "en" | "es">("original");
+  const [spondaPicksOn, setSpondaPicksOn] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/user/prefs?key=free_text_lang")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.value?.lang) setFreeTextLang(d.value.lang);
+      })
+      .catch(() => {});
+    fetch("/api/user/prefs?key=sponda_picks_enabled")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (typeof d?.value?.enabled === "boolean") setSpondaPicksOn(d.value.enabled);
+      })
+      .catch(() => {});
+  }, []);
 
   const isClubAdmin = userRole === "chief_scout" || isPlatformAdmin;
 
@@ -272,6 +289,76 @@ export default function SettingsPage() {
           <p className="text-xs text-muted-foreground">
             No club members yet. Members are added when each club gets its own logins.
           </p>
+        </CardContent>
+      </Card>
+
+      {/* Language & Sponda Picks Preferences */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Language &amp; Sponda Picks</CardTitle>
+          <CardDescription>
+            Choose how free-text scouting notes are displayed (original text is never overwritten) and enable/disable Sponda picks.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium text-white">Show free text in</div>
+              <div className="text-xs text-muted-foreground">Reports, watchlist notes, requests and My Club meetings</div>
+            </div>
+            <div className="flex gap-1">
+              {(
+                [
+                  ["original", "Original"],
+                  ["en", "English"],
+                  ["es", "Español"],
+                ] as const
+              ).map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setFreeTextLang(id);
+                    fetch("/api/user/prefs", {
+                      method: "PUT",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ key: "free_text_lang", value: { lang: id } }),
+                    }).catch(() => {});
+                  }}
+                  className={`px-3 py-1 border font-mono text-xs uppercase cursor-pointer ${
+                    freeTextLang === id
+                      ? "bg-[var(--paper)] text-[var(--ink)] border-[var(--paper)] font-bold"
+                      : "border-[var(--panel-border)] text-[var(--text-muted)] hover:text-white"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
+            <div>
+              <div className="text-sm font-medium text-white">Sponda picks</div>
+              <div className="text-xs text-muted-foreground">Show smart shortcut suggestions in Insights and The Hub</div>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-white cursor-pointer">
+              <input
+                type="checkbox"
+                checked={spondaPicksOn}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setSpondaPicksOn(next);
+                  fetch("/api/user/prefs", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ key: "sponda_picks_enabled", value: { enabled: next } }),
+                  }).catch(() => {});
+                }}
+              />
+              {spondaPicksOn ? "Enabled" : "Disabled"}
+            </label>
+          </div>
         </CardContent>
       </Card>
 

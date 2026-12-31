@@ -188,6 +188,8 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
   const [catalog, setCatalog] = useState<{ leagues: any[]; clubs?: any[] }>({ leagues: [], clubs: [] });
   const [similar, setSimilar] = useState<Record<string, any>>({});
   const [repData, setRepData] = useState<{ agency?: { id: string; name: string } | null; agent?: { name: string } | null } | null>(null);
+  const [textLang, setTextLang] = useState<"original" | "en" | "es">("original");
+  const [trMap, setTrMap] = useState<Record<string, { translated: string; sourceLang: string }>>({});
 
   useEffect(() => {
     if (!report.playerId) return;
@@ -334,6 +336,48 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
     }
   };
 
+  const tText = (raw: string) => (textLang === "original" ? raw : trMap[raw]?.translated || raw);
+  const tMeta = (raw: string) => (textLang !== "original" && trMap[raw] && trMap[raw].translated !== raw ? trMap[raw] : null);
+
+  useEffect(() => {
+    fetch("/api/user/prefs?key=free_text_lang")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.value?.lang === "en" || d?.value?.lang === "es") setTextLang(d.value.lang);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (textLang === "original") return;
+    const allTexts = Array.from(
+      new Set(
+        [
+          verdict,
+          fitWhy,
+          mentalityComment,
+          ...pros,
+          ...cons,
+          ...pillars.map((p) => p.comment),
+        ].filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+      )
+    );
+    if (!allTexts.length) return;
+    fetch("/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texts: allTexts, targetLang: textLang }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d?.results) return;
+        const map: Record<string, { translated: string; sourceLang: string }> = {};
+        for (const r of d.results) map[r.original] = { translated: r.translated, sourceLang: r.sourceLang };
+        setTrMap(map);
+      })
+      .catch(() => {});
+  }, [textLang, verdict, fitWhy, mentalityComment, pros, cons, pillars]);
+
   const tier = (id?: string) => SPONDA_CLUB_TIERS.find((t) => t.id === id);
   const level = (id?: string) => (id ? <><b>{id}</b> <span className="text-[var(--text-muted)]">{tier(id)?.name}</span></> : "—");
   const role = (r?: string, t?: string) => (r ? <><b>{r}</b>{t && <span className="text-[var(--text-muted)]"> at {t}</span>}</> : "—");
@@ -361,6 +405,26 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
               {history.map((r, i) => <option key={r.id} value={r.id}>Report {i + 1} of {history.length} · {date(r.createdAt)}</option>)}
             </select>
           )}
+          <div className="inline-flex border border-[var(--rule-strong)]">
+            {(
+              [
+                ["original", "Original"],
+                ["en", "English"],
+                ["es", "Español"],
+              ] as const
+            ).map(([id, lbl]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTextLang(id)}
+                className={`px-2.5 h-9 font-mono text-[10.5px] uppercase cursor-pointer ${
+                  textLang === id ? "bg-[var(--paper)] text-[var(--ink)] font-bold" : "text-[var(--text-muted)] hover:text-white"
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
           <button type="button" onClick={onEdit} className={plain}>✎ Edit</button>
           <button type="button" onClick={() => setSlides(true)} className={plain}>⤓ PDF · slides</button>
           <button type="button" onClick={share} className={`${btn} border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)]`}>{copied ? "Link copied" : "Share"}</button>
@@ -639,7 +703,17 @@ export function FullReportView({ report, playerData, playerReports, isDeleting, 
       <Separator n="06" name="Verdict" />
       <Panel title="Scout’s verdict" note={`${scoutName} · ${date(report.createdAt)}`}>
         {verdict ? (
-          <blockquote className="max-w-[1300px] border-l-[3px] border-[var(--text)] pl-7 text-[26px] leading-[1.32] tracking-[-0.01em] md:text-[34px]">“{verdict}”</blockquote>
+          <div>
+            <blockquote className="max-w-[1300px] border-l-[3px] border-[var(--text)] pl-7 text-[26px] leading-[1.32] tracking-[-0.01em] md:text-[34px]">“{tText(verdict)}”</blockquote>
+            {tMeta(verdict) && (
+              <div className="mt-2 pl-7 font-mono text-[10px] uppercase text-[var(--text-dim)]">
+                Translated from {tMeta(verdict)!.sourceLang === "es" ? "Spanish" : "English"} ·{" "}
+                <button type="button" onClick={() => setTextLang("original")} className="underline hover:text-white cursor-pointer">
+                  Show original
+                </button>
+              </div>
+            )}
+          </div>
         ) : <p className="text-[16px] text-[var(--text-muted)]">No verdict written.</p>}
         <div className="mt-8 grid gap-x-11 gap-y-6 md:grid-cols-2">
           {([["Pros", "+", pros, true], ["Cons", "−", cons, false]] as const).map(([title, sign, list, isPro]) => (

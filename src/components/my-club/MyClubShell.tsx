@@ -7,6 +7,7 @@ import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { RosterTab, type RosterPlayerRow } from "./RosterTab";
 import { CalendarTab } from "./CalendarTab";
 import { OverviewTab } from "./OverviewTab";
+import { NextOpponentTab } from "./NextOpponentTab";
 
 export type MyClubTab = "overview" | "calendar" | "opponent" | "roster" | "finance";
 
@@ -223,9 +224,14 @@ export function MyClubShell() {
           }}
           onOpenFinance={() => switchTab("finance")}
         />
+      ) : tab === "opponent" ? (
+        <NextOpponentTab
+          orgQuery={orgQuery}
+          teamIdOverride={opponentOverrideId}
+          onChangeTeam={(id) => setOpponentOverrideId(id)}
+        />
       ) : (
         <div className="border border-[var(--panel-border)] bg-[var(--panel)] p-5 font-mono text-[11px] text-[var(--text-muted)]">
-          {tab === "opponent" && `Next opponent tab (${opponentOverrideId || "auto"}) — coming in Step 5`}
           {tab === "finance" && ctx.hasFinanceAccess && "Financial Lab tab — coming in Step 6"}
         </div>
       )}

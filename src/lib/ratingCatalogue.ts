@@ -59,6 +59,7 @@ const d = (
 export const RATING_METRICS: Record<string, RatingMetricDef> = Object.fromEntries(
   [
     d("rt_np_goals_p90", "NP goals /90", "NP goals", "volume", "goals − attPenGoal", "Non-penalty goals per 90", "Exacta", { production: true }),
+    d("rt_goal_contrib_p90", "Goal contributions /90", "G+A", "volume", "(goals − attPenGoal + goalAssist) × 90 ÷ min", "(NP goals + assists) / 90", "Exacta", { production: true }),
     d("rt_np_xg_p90", "NP xG /90", "NP xG", "volume", "xG sin penaltis (eventos, modelo propio)", "(xG − 0,76 × Penalties taken) ÷ min × 90", "Buena", {
       approx: "Wyscout: xG − 0,76 × penaltis lanzados; modelos de xG distintos",
     }),
@@ -69,6 +70,7 @@ export const RATING_METRICS: Record<string, RatingMetricDef> = Object.fromEntrie
     d("rt_box_touches_p90", "Touches in box /90", "Box touches", "volume", "touchesInOppBox", "Touches in box per 90", "Exacta"),
     d("rt_dribbles_p90", "Successful dribbles /90", "Dribbles", "volume", "wonContest", "Dribbles per 90 × Successful dribbles, %", "Buena"),
     d("rt_through_p90", "Accurate through balls /90", "Through balls", "volume", "accurateThroughBall", "Through passes per 90 × Accurate through passes, %", "Buena"),
+    d("rt_prog_passes_p90", "Progressive passes /90", "Prog. passes", "volume", "progressivePasses (fwdZonePass fallback)", "Progressive passes per 90", "Buena"),
     d("rt_box_passes_p90", "Passes into box /90", "Into box", "volume", "penAreaEntries × % éxito", "Passes to penalty area per 90 × Accurate, %", "Aproximada", {
       approx: "Opta: penAreaEntries puede incluir conducciones",
     }),
@@ -160,6 +162,9 @@ export function ratingInputs(
   const ka = val(m, "of_asistencias_p90");
   const ga = val(m, "of_asistencia_gol_p90");
   set("rt_shot_assists_p90", ka == null && ga == null ? null : (ka ?? 0) + (ga ?? 0));
+  if (npGoals != null || ga != null) {
+    set("rt_goal_contrib_p90", (npGoals ?? 0) + (ga ?? 0));
+  }
 
   const shots = val(m, "of_tiros_p90");
   if (shots != null && goals != null) {
@@ -189,6 +194,7 @@ export function ratingInputs(
   const lp = val(m, "of_pases_largos_p90");
   set("rt_long_passes_p90", lp == null ? null : lp + (gk && !wy ? val(m, "of_envios_largos_p90") ?? 0 : 0));
   set("rt_fwd_passes_p90", val(m, "of_pases_adelante_p90") ?? val(m, "of_progresivos_p90"));
+  set("rt_prog_passes_p90", val(m, "of_progresivos_p90") ?? val(m, "of_pases_adelante_p90"));
 
   const du = fromRate(val(m, "def_duelos_ganados_p90"), val(m, "def_duelos_ganados_pct"), m90);
   if (du) set("rt_duels_pct", ...du);
@@ -298,9 +304,9 @@ export const DEFAULT_WEIGHTS: Record<RatingPosition, PositionWeights> = {
   FB: w([["rt_crosses_p90", 15], ["rt_cross_pct", 10], ["rt_final_third_p90", 15], ["rt_xa_p90", 15], ["rt_dribbles_p90", 10], ["rt_duels_pct", 15], ["rt_interceptions_p90", 10], ["rt_pass_pct", 10]], true),
   DMF: w([["rt_interceptions_p90", 15], ["rt_duels_pct", 15], ["rt_aerial_pct", 10], ["rt_pass_pct", 15], ["rt_fwd_passes_p90", 15], ["rt_final_third_p90", 15], ["rt_long_passes_p90", 10], ["rt_blocks_p90", 5]], true),
   CMF: w([["rt_final_third_p90", 15], ["rt_pass_pct", 15], ["rt_xa_p90", 15], ["rt_shot_assists_p90", 10], ["rt_np_xg_p90", 15], ["rt_dribbles_p90", 10], ["rt_duels_pct", 10], ["rt_interceptions_p90", 10]]),
-  AMF: w([["rt_xa_p90", 20], ["rt_shot_assists_p90", 10], ["rt_np_xg_p90", 15], ["rt_np_goals_p90", 10], ["rt_box_touches_p90", 15], ["rt_dribbles_p90", 10], ["rt_through_p90", 10], ["rt_box_passes_p90", 10]]),
-  W: w([["rt_dribbles_p90", 20], ["rt_xa_p90", 15], ["rt_np_xg_p90", 15], ["rt_np_goals_p90", 10], ["rt_box_touches_p90", 10], ["rt_crosses_p90", 10], ["rt_shot_assists_p90", 10], ["rt_team_xg_share", 10]]),
-  CF: w([["rt_np_goals_p90", 20], ["rt_np_xg_p90", 20], ["rt_box_touches_p90", 15], ["rt_conversion_pct", 10], ["rt_sot_pct", 5], ["rt_aerial_pct", 10], ["rt_xa_p90", 10], ["rt_team_xg_share", 10]]),
+  AMF: w([["rt_xa_p90", 20], ["rt_np_xg_p90", 15], ["rt_goal_contrib_p90", 15], ["rt_box_touches_p90", 10], ["rt_shot_assists_p90", 10], ["rt_dribbles_p90", 10], ["rt_prog_passes_p90", 10], ["rt_box_passes_p90", 10]]),
+  W: w([["rt_dribbles_p90", 15], ["rt_xa_p90", 15], ["rt_np_xg_p90", 15], ["rt_goal_contrib_p90", 15], ["rt_box_touches_p90", 10], ["rt_crosses_p90", 10], ["rt_shot_assists_p90", 10], ["rt_team_xg_share", 10]]),
+  CF: w([["rt_np_goals_p90", 20], ["rt_np_xg_p90", 15], ["rt_goal_contrib_p90", 15], ["rt_box_touches_p90", 10], ["rt_conversion_pct", 10], ["rt_aerial_pct", 10], ["rt_team_xg_share", 10], ["rt_xa_p90", 10]]),
 };
 
 export const RATING_POSITIONS = Object.keys(DEFAULT_WEIGHTS) as RatingPosition[];

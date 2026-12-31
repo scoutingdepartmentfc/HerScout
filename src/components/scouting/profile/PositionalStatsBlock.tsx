@@ -52,6 +52,14 @@ export interface PositionalStatItem {
   excludedReason?: string | null;
   /** Goals prevented /90 = xGOT faced − goals conceded */
   parts?: { xgot: number; goals: number } | null;
+  /** Goal contributions /90 breakdown for Expected tooltip & check */
+  contribParts?: {
+    npGoals: number;
+    assists: number;
+    npXgP90: number;
+    xaP90: number;
+    xaTotal: number;
+  } | null;
   /** RATING_SPEC: weight of the metric in the rating of the position (the 8 add up to 100) */
   weight?: number;
   distribution: {
@@ -123,11 +131,14 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedMetric]);
 
-  const displayValue = (v: number | null, isPct?: boolean, mins = 0) => {
+  const displayValue = (v: number | null, isPct?: boolean, mins = 0, key?: string) => {
     if (v == null) return "—";
     if (isPct) return `${Math.round(v)}%`;
     const scaled = metricMode === "totals" && mins > 0 ? (v * mins) / 90 : v;
-    if (metricMode === "totals") return Math.abs(scaled) >= 10 ? Math.round(scaled).toString() : scaled.toFixed(1);
+    if (metricMode === "totals") {
+      const n = Math.abs(scaled) >= 10 ? Math.round(scaled).toString() : scaled.toFixed(1).replace(/\.0$/, "");
+      return key === "rt_goal_contrib_p90" ? `${n} G+A` : n;
+    }
     return Math.abs(scaled) >= 10 ? scaled.toFixed(1) : scaled.toFixed(2);
   };
 
@@ -145,9 +156,9 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
         const pct = (useWorld ? st.worldPercentile : st.leaguePercentile) ?? 0;
         const hasPct = (useWorld ? st.worldPercentile : st.leaguePercentile) != null;
         const col = hasPct ? scoreColor(pct, 100) : "#5a6884";
-        const valText = displayValue(useWorld ? (st.worldValue ?? st.value) : st.value, st.isPct, st.playerMinutes);
+        const valText = displayValue(useWorld ? (st.worldValue ?? st.value) : st.value, st.isPct, st.playerMinutes, st.key);
         const medVal = useWorld ? (st.worldMedian ?? st.leagueAvg) : st.leagueAvg;
-        const avgText = displayValue(medVal, st.isPct, st.playerMinutes);
+        const avgText = displayValue(medVal, st.isPct, st.playerMinutes, st.key);
         const avgPos = Math.max(4, Math.min(92, (useWorld ? st.worldMedianPercentile : st.leagueAvgPercentile) ?? 50));
         const rankNum = useWorld ? (st.worldRank ?? st.leagueRank) : st.leagueRank;
 
@@ -396,6 +407,38 @@ export const PositionalStatsBlock: React.FC<PositionalStatsBlockProps> = ({
                 ))}
               </div>
             )}
+
+            {selectedMetric.contribParts && (() => {
+              const cp = selectedMetric.contribParts;
+              const mins = selectedMetric.playerMinutes;
+              const actualP90 = selectedMetric.value ?? 0;
+              const expP90 = (cp.npXgP90 || 0) + (cp.xaP90 || 0);
+              const diff = actualP90 - expP90;
+              const aboveExpected = mins >= 450 && diff >= 0.15;
+              const checkAssists = cp.assists >= 3 && (cp.xaTotal === 0 || cp.assists / cp.xaTotal >= 3);
+              return (
+                <div className="mb-3 shrink-0 border border-[var(--rule-strong)] p-3 space-y-1.5 text-[12px]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--text)]">
+                      {cp.npGoals} NP goals + {cp.assists} assists · {mins.toLocaleString()}&apos;
+                    </span>
+                    {aboveExpected && (
+                      <span className="px-1.5 py-0.5 border border-[var(--panel-border)] font-mono text-[9.5px] uppercase text-[var(--text)]">
+                        ↑ Above expected
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                    Expected (NP xG + xA): {expP90.toFixed(2)} · {diff >= 0 ? "+" : ""}{diff.toFixed(2)} {diff >= 0 ? "above" : "below"}
+                  </div>
+                  {checkAssists && (
+                    <div className="font-mono text-[10.5px] text-[#F4C35C]">
+                      Assists {cp.assists} vs xA {cp.xaTotal.toFixed(1)} — check assists data
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Drawer Tab Switcher (§2.6) */}
             <div className="flex items-center justify-between gap-2 mb-3 shrink-0">

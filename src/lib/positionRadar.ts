@@ -132,7 +132,7 @@ export const RADAR_TEMPLATES: Record<RadarTemplateId, RadarTemplate> = {
   AMF: {
     id: "AMF", name: "Attacking Midfielder", grupo: "Mediapuntas", stats: [
       s("of_toques_area_rival_p90", "Touches opp. box", "touchesInOppBox", 0.13),
-      s("of_goles_p90", "Goals", "goals", 0.12),
+      s("of_goles_p90", "G+A", "goals", 0.12),
       s("of_pases_ultimo_tercio_p90", "Final third passes", "successfulFinalThirdPasses", 0.11),
       s("of_asistencia_gol_p90", "Assists", "goalAssist", 0.11),
       s("of_xG_p90", "xG", "expectedGoals", 0.10),
@@ -145,7 +145,7 @@ export const RADAR_TEMPLATES: Record<RadarTemplateId, RadarTemplate> = {
   },
   W: {
     id: "W", name: "Winger", grupo: "Extremos", stats: [
-      s("of_goles_p90", "Goals", "goals", 0.15),
+      s("of_goles_p90", "G+A", "goals", 0.15),
       s("of_asistencia_gol_p90", "Assists", "goalAssist", 0.13),
       s("of_xG_p90", "xG", "expectedGoals", 0.12),
       s("of_regates_p90", "Dribbles won", "wonContest", 0.12),
@@ -159,7 +159,7 @@ export const RADAR_TEMPLATES: Record<RadarTemplateId, RadarTemplate> = {
   },
   CF: {
     id: "CF", name: "Centre-Forward", grupo: "Delanteros", stats: tpl([
-      GOALS,
+      ["of_goles_p90", "G+A", "goals"],
       XG,
       ["of_conversion_pct", "Goal %", "goalConversionPct"],
       ["of_tiros_puerta_pct", "Shots on target %", "shotsOnTargetPct"],

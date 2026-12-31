@@ -74,9 +74,9 @@ export const Navbar: React.FC = () => {
   }, [pathname]);
 
   const hasMyClub = Boolean(
-    currentClub?.clubId ||
-      authenticatedScout?.clubId ||
-      (isPlatformAdmin && clubs.some((c) => Boolean(c.clubId)))
+    isPlatformAdmin ||
+      currentClub?.clubId ||
+      authenticatedScout?.clubId
   );
 
   const visibleNavigation = navigation.filter((item) => {

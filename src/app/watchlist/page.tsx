@@ -707,7 +707,7 @@ export default function WatchlistPage() {
                           })
                           .map((it) => {
                           const q = quickPlayer(it);
-                          const lp = byId.get(it.playerId) as any;
+                          const lp = byPlayer.get(it.playerId) as any;
                           const st = statusBy.get(it.statusId || "");
                           const faded = !!st?.is_discarded;
                           return (

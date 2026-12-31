@@ -27,6 +27,7 @@ import {
 
 const navigation = [
   { name: "The Hub", href: "/hub", icon: LayoutDashboard },
+  { name: "My Club", href: "/my-club", icon: Shield },
   { name: "Player Database", href: "/players", icon: Users },
   { name: "Clubs", href: "/clubs", icon: Building2 },
   { name: "The Lab", href: "/lab", icon: FlaskConical },
@@ -72,8 +73,15 @@ export const Navbar: React.FC = () => {
     el?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [pathname]);
 
+  const hasMyClub = Boolean(
+    currentClub?.clubId ||
+      authenticatedScout?.clubId ||
+      (isPlatformAdmin && clubs.some((c) => Boolean(c.clubId)))
+  );
+
   const visibleNavigation = navigation.filter((item) => {
     if (item.href === "/admin") return isPlatformAdmin;
+    if (item.href === "/my-club") return hasMyClub;
     if (!authenticatedScout) return true;
     const key = item.href.replace(/^\//, "");
     return authenticatedScout.permissions?.[key] !== false;

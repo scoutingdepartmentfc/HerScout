@@ -7,6 +7,7 @@ export type ClubTheme = {
   name: string;
   shortName: string;
   badgeUrl?: string;
+  clubId?: string | null;
   primaryColor: string; // HSL e.g. "217 91% 60%"
   secondaryColor: string;
   accentColor: string;
@@ -28,6 +29,8 @@ export interface AuthenticatedScout {
   name: string;
   email: string;
   role: "admin" | "scout" | "viewer";
+  clubRole?: "coach" | "analyst" | "scout" | "sporting_director" | "admin";
+  clubId?: string | null;
   permissions: Record<string, boolean>;
   organizationId: string | null;
 }
@@ -92,6 +95,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
             id: c.id,
             name: c.name,
             shortName: c.short_name || c.name,
+            clubId: c.club_id || null,
+            badgeUrl: c.club_badge_url || undefined,
             primaryColor: c.primary_color || DEFAULT_THEME.primaryColor,
             secondaryColor: c.secondary_color || DEFAULT_THEME.secondaryColor,
             accentColor: c.accent_color || DEFAULT_THEME.accentColor,

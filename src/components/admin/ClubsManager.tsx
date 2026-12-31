@@ -17,9 +17,20 @@ interface ClubRow {
   subscription_plan: string;
   subscription_status: string;
   seat_limit: number;
+  club_id?: string | null;
+  club_name?: string | null;
+  finance_roles?: string[];
   members: number;
   leagues: string[];
 }
+
+const FINANCE_ROLES: { id: string; label: string }[] = [
+  { id: "sporting_director", label: "Sporting director" },
+  { id: "admin", label: "Admin" },
+  { id: "coach", label: "Coach" },
+  { id: "analyst", label: "Analyst" },
+  { id: "scout", label: "Scout" },
+];
 
 interface LeagueRow {
   competition_id: string;
@@ -51,6 +62,24 @@ export function ClubsManager() {
   const [newPlan, setNewPlan] = useState("standard");
   const [editing, setEditing] = useState<string | null>(null);
   const [draftLeagues, setDraftLeagues] = useState<Set<string>>(new Set());
+  const [linkingClub, setLinkingClub] = useState<string | null>(null);
+  const [teamQuery, setTeamQuery] = useState("");
+  const [teamResults, setTeamResults] = useState<{ id: string; name: string; country?: string | null; league_name?: string | null }[]>([]);
+
+  useEffect(() => {
+    if (!linkingClub || teamQuery.trim().length < 2) {
+      setTeamResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/admin/clubs?teamQuery=${encodeURIComponent(teamQuery.trim())}`, { headers: HEADERS });
+        const data = await res.json();
+        if (res.ok) setTeamResults(data.teams || []);
+      } catch {}
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [linkingClub, teamQuery]);
 
   const load = useCallback(async () => {
     try {
@@ -279,6 +308,89 @@ export function ClubsManager() {
                 <Button variant="ghost" size="xs" leftIcon={<Pencil className="w-3 h-3" />} onClick={() => startEditing(club)}>
                   Edit
                 </Button>
+              </div>
+            )}
+
+            {/* My Club link + finance roles */}
+            <div className="pt-2 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-muted-foreground">My Club:</span>
+                {club.club_name ? (
+                  <Badge variant="success" size="sm">{club.club_name}</Badge>
+                ) : (
+                  <span className="text-muted-foreground">Not linked</span>
+                )}
+                {linkingClub === club.id ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Input
+                      value={teamQuery}
+                      onChange={(e) => setTeamQuery(e.target.value)}
+                      placeholder="Search Sponda club..."
+                      className="h-7 w-48 text-xs"
+                    />
+                    {club.club_id && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={async () => {
+                          await send(`club-${club.id}`, { action: "update", id: club.id, clubId: null });
+                          setLinkingClub(null);
+                          setTeamQuery("");
+                        }}
+                      >
+                        Unlink
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="xs" onClick={() => { setLinkingClub(null); setTeamQuery(""); }}>
+                      Close
+                    </Button>
+                  </div>
+                ) : (
+                  <Button variant="ghost" size="xs" leftIcon={<Pencil className="w-3 h-3" />} onClick={() => { setLinkingClub(club.id); setTeamQuery(""); }}>
+                    {club.club_id ? "Change club" : "Link club"}
+                  </Button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-muted-foreground">Finance access:</span>
+                {FINANCE_ROLES.map((fr) => {
+                  const active = (club.finance_roles || ["sporting_director", "admin"]).includes(fr.id);
+                  return (
+                    <label key={fr.id} className="flex items-center gap-1 cursor-pointer text-[11px] text-white">
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        onChange={() => {
+                          const cur = new Set(club.finance_roles || ["sporting_director", "admin"]);
+                          if (active) cur.delete(fr.id);
+                          else cur.add(fr.id);
+                          send(`fin-${club.id}`, { action: "update", id: club.id, financeRoles: Array.from(cur) });
+                        }}
+                      />
+                      {fr.label}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            {linkingClub === club.id && teamResults.length > 0 && (
+              <div className="rounded border border-border bg-black/40 p-1.5 max-h-40 overflow-y-auto space-y-1">
+                {teamResults.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={async () => {
+                      await send(`club-${club.id}`, { action: "update", id: club.id, clubId: t.id });
+                      setLinkingClub(null);
+                      setTeamQuery("");
+                    }}
+                    className="w-full text-left px-2 py-1 rounded hover:bg-white/10 text-xs text-white flex justify-between"
+                  >
+                    <span>{t.name}</span>
+                    <span className="text-[10px] text-muted-foreground">{[t.league_name, t.country].filter(Boolean).join(" · ")}</span>
+                  </button>
+                ))}
               </div>
             )}
           </div>

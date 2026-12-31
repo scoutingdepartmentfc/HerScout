@@ -37,6 +37,7 @@ interface ScoutUser {
   name: string;
   email: string | null;
   role: "admin" | "scout" | "viewer";
+  club_role?: "coach" | "analyst" | "scout" | "sporting_director" | "admin";
   status: "invited" | "active" | "disabled";
   permissions: Record<string, boolean>;
   login_count: number;
@@ -65,6 +66,7 @@ export function UsersManager() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "scout" | "viewer">("scout");
+  const [clubRole, setClubRole] = useState<"coach" | "analyst" | "scout" | "sporting_director" | "admin">("scout");
   const [perms, setPerms] = useState<Record<string, boolean>>({ ...ALL_PERMS });
   const [saving, setSaving] = useState(false);
 
@@ -107,6 +109,7 @@ export function UsersManager() {
     setName("");
     setEmail("");
     setRole("scout");
+    setClubRole("scout");
     setPerms({ ...ALL_PERMS });
     setInviteLink(null);
     setInviteNote(null);
@@ -118,6 +121,7 @@ export function UsersManager() {
     setName(u.name);
     setEmail(u.email || "");
     setRole(u.role);
+    setClubRole(u.club_role || (u.role === "admin" ? "admin" : u.role === "viewer" ? "analyst" : "scout"));
     setPerms({ ...ALL_PERMS, ...(u.permissions || {}) });
     setInviteLink(null);
     setInviteNote(null);
@@ -135,7 +139,7 @@ export function UsersManager() {
         const res = await fetch("/api/admin/users", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: editing.id, name, email, role, permissions: perms }),
+          body: JSON.stringify({ id: editing.id, name, email, role, club_role: clubRole, permissions: perms }),
         });
         const j = await res.json();
         if (!res.ok) throw new Error(j.error || "Could not update user");
@@ -144,7 +148,7 @@ export function UsersManager() {
         const res = await fetch("/api/admin/users", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, email, role, permissions: perms, sendEmail: true }),
+          body: JSON.stringify({ name, email, role, club_role: clubRole, permissions: perms, sendEmail: true }),
         });
         const j = await res.json();
         if (!res.ok) throw new Error(j.error || "Could not invite user");
@@ -298,6 +302,20 @@ export function UsersManager() {
                   <option value="scout">Scout (all except Admin)</option>
                   <option value="viewer">Viewer (read-only)</option>
                   <option value="admin">Admin (full access)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-mono uppercase text-[var(--text-muted)] mb-1">Club Role (My Club)</label>
+                <select
+                  value={clubRole}
+                  onChange={(e) => setClubRole(e.target.value as any)}
+                  className="h-9 w-full rounded-md border border-[var(--rule-strong)] bg-[var(--panel)] px-2.5 text-sm text-[var(--text)]"
+                >
+                  <option value="coach">Coach</option>
+                  <option value="analyst">Analyst</option>
+                  <option value="scout">Scout</option>
+                  <option value="sporting_director">Sporting director</option>
+                  <option value="admin">Admin</option>
                 </select>
               </div>
             </div>

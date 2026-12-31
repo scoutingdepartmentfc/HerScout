@@ -28,16 +28,33 @@ export async function GET(req: NextRequest) {
   if (!db) {
     return NextResponse.json({ authenticated: false, isPlatformAdmin: false, scout: null });
   }
-  const { data: scout } = await db
+  let { data: scout } = await db
     .from("scouts")
-    .select("id, name, email, role, status, permissions, organization_id")
+    .select("id, name, email, role, club_role, status, permissions, organization_id")
     .eq("id", scoutSession.scoutId)
     .maybeSingle();
+  if (!scout) {
+    ({ data: scout } = await db
+      .from("scouts")
+      .select("id, name, email, role, status, permissions, organization_id")
+      .eq("id", scoutSession.scoutId)
+      .maybeSingle());
+  }
 
   if (!scout || scout.status === "disabled") {
     const res = NextResponse.json({ authenticated: false, isPlatformAdmin: false, scout: null });
     res.cookies.set(SCOUT_COOKIE, "", { path: "/", maxAge: 0 });
     return res;
+  }
+
+  let orgClubId: string | null = null;
+  if (scout.organization_id) {
+    const { data: org } = await db
+      .from("organizations")
+      .select("club_id")
+      .eq("id", scout.organization_id)
+      .maybeSingle();
+    orgClubId = org?.club_id || null;
   }
 
   return NextResponse.json({
@@ -49,6 +66,8 @@ export async function GET(req: NextRequest) {
       name: scout.name,
       email: scout.email,
       role: sanitizeRole(scout.role),
+      clubRole: scout.club_role || (scout.role === "admin" ? "admin" : scout.role === "viewer" ? "analyst" : "scout"),
+      clubId: orgClubId,
       permissions: normalizePermissions(scout.permissions),
       organizationId: scout.organization_id || null,
     },

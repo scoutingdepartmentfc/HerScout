@@ -41,10 +41,29 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
   const db = supabaseAdmin as any;
   try {
-    const [orgs, members, clubLeagues, targets] = await Promise.all([
-      db.from("organizations")
+    const teamQuery = new URL(req.url).searchParams.get("teamQuery")?.trim() || "";
+    if (teamQuery) {
+      const { data: teams } = await db
+        .from("teams")
+        .select("id, name, country, league_name, badge_url")
+        .ilike("name", `%${teamQuery}%`)
+        .order("name")
+        .limit(20);
+      return NextResponse.json({ teams: teams || [] });
+    }
+
+    let orgs = await db
+      .from("organizations")
+      .select("id, name, short_name, slug, primary_color, secondary_color, accent_color, subscription_plan, subscription_status, seat_limit, club_id, finance_roles, created_at")
+      .order("name");
+    if (orgs.error && /column .* does not exist/i.test(orgs.error.message || "")) {
+      orgs = await db
+        .from("organizations")
         .select("id, name, short_name, slug, primary_color, secondary_color, accent_color, subscription_plan, subscription_status, seat_limit, created_at")
-        .order("name"),
+        .order("name");
+    }
+
+    const [members, clubLeagues, targets] = await Promise.all([
       db.from("organization_members").select("organization_id"),
       db.from("organization_leagues").select("organization_id, competition_id"),
       db.from("sd_leagues").select("opta_competition_id").eq("enabled", true).not("opta_competition_id", "is", null),
@@ -52,6 +71,13 @@ export async function GET(req: NextRequest) {
     // Same name per Opta competition as the matches API (src/lib/sdNames.ts), so the league filter matches
     const sdLeagues = await getSdLeagues();
     for (const r of [orgs, members, clubLeagues, targets]) if (r.error) throw r.error;
+
+    const linkedClubIds = Array.from(new Set((orgs.data || []).map((o: any) => o.club_id).filter(Boolean)));
+    const clubNameById = new Map<string, { name: string; badge_url: string | null }>();
+    if (linkedClubIds.length) {
+      const { data: teamRows } = await db.from("teams").select("id, name, badge_url").in("id", linkedClubIds);
+      for (const t of teamRows || []) clubNameById.set(t.id, { name: t.name, badge_url: t.badge_url || null });
+    }
 
     const seatsUsed = new Map<string, number>();
     for (const m of members.data) seatsUsed.set(m.organization_id, (seatsUsed.get(m.organization_id) || 0) + 1);
@@ -70,6 +96,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       clubs: orgs.data.map((o: any) => ({
         ...o,
+        club_id: o.club_id || null,
+        club_name: o.club_id ? clubNameById.get(o.club_id)?.name || o.club_id : null,
+        club_badge_url: o.club_id ? clubNameById.get(o.club_id)?.badge_url || null : null,
+        finance_roles: Array.isArray(o.finance_roles) ? o.finance_roles : ["sporting_director", "admin"],
         members: seatsUsed.get(o.id) || 0,
         leagues: leaguesByClub.get(o.id) || [],
       })),
@@ -104,7 +134,13 @@ export async function POST(req: NextRequest) {
       if (error) throw error;
     } else if (body.action === "update") {
       if (!body.id) return NextResponse.json({ error: "Missing club id" }, { status: 400 });
-      const { error } = await db.from("organizations").update({ ...clubFields(body), updated_at: now }).eq("id", body.id);
+      const patch: Record<string, any> = { ...clubFields(body), updated_at: now };
+      if (body.clubId !== undefined) patch.club_id = body.clubId || null;
+      if (Array.isArray(body.financeRoles)) {
+        const valid = new Set(["coach", "analyst", "scout", "sporting_director", "admin"]);
+        patch.finance_roles = Array.from(new Set(body.financeRoles.filter((r: unknown) => typeof r === "string" && valid.has(r))));
+      }
+      const { error } = await db.from("organizations").update(patch).eq("id", body.id);
       if (error) throw error;
     } else if (body.action === "setLeagues") {
       if (!body.id || !Array.isArray(body.competitionIds)) {

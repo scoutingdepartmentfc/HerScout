@@ -66,10 +66,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ logs: data || [] });
   }
 
-  const { data, error } = await db
+  let { data, error } = await db
     .from("scouts")
-    .select("id, name, email, auth_user_id, role, status, permissions, login_count, last_login_at, invited_at, created_at, active")
+    .select("id, name, email, auth_user_id, role, club_role, status, permissions, login_count, last_login_at, invited_at, created_at, active")
     .order("name");
+  if (error && /club_role/i.test(error.message || "")) {
+    ({ data, error } = await db
+      .from("scouts")
+      .select("id, name, email, auth_user_id, role, status, permissions, login_count, last_login_at, invited_at, created_at, active")
+      .order("name"));
+  }
 
   if (error) {
     return NextResponse.json(
@@ -81,6 +87,7 @@ export async function GET(req: NextRequest) {
     users: (data || []).map((u: any) => ({
       ...u,
       role: sanitizeRole(u.role),
+      club_role: u.club_role || (u.role === "admin" ? "admin" : u.role === "viewer" ? "analyst" : "scout"),
       permissions: normalizePermissions(u.permissions),
     })),
   });
@@ -97,6 +104,14 @@ export async function POST(req: NextRequest) {
   const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : "";
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const role = sanitizeRole(body.role);
+  const validClubRoles = new Set(["coach", "analyst", "scout", "sporting_director", "admin"]);
+  const clubRole = typeof body.club_role === "string" && validClubRoles.has(body.club_role)
+    ? body.club_role
+    : role === "admin"
+    ? "admin"
+    : role === "viewer"
+    ? "analyst"
+    : "scout";
   const permissions = normalizePermissions(body.permissions ?? DEFAULT_SCOUT_PERMISSIONS);
   const sendEmail = body.sendEmail !== false;
 
@@ -117,6 +132,7 @@ export async function POST(req: NextRequest) {
     name,
     email,
     role,
+    club_role: clubRole,
     status: "invited",
     active: true,
     permissions,
@@ -207,6 +223,9 @@ export async function PATCH(req: NextRequest) {
   if (typeof body.name === "string" && body.name.trim()) patch.name = body.name.trim().slice(0, 60);
   if (typeof body.email === "string" && body.email.trim()) patch.email = body.email.trim().toLowerCase();
   if (body.role !== undefined) patch.role = sanitizeRole(body.role);
+  if (typeof body.club_role === "string" && ["coach", "analyst", "scout", "sporting_director", "admin"].includes(body.club_role)) {
+    patch.club_role = body.club_role;
+  }
   if (body.permissions !== undefined) patch.permissions = normalizePermissions(body.permissions);
   if (body.status === "active" || body.status === "disabled" || body.status === "invited") {
     patch.status = body.status;

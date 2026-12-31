@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useThemeContext } from "@/context/ThemeContext";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
+import { RosterTab, type RosterPlayerRow } from "./RosterTab";
 
 export type MyClubTab = "overview" | "calendar" | "opponent" | "roster" | "finance";
 
@@ -43,6 +44,7 @@ export function MyClubShell() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<MyClubTab>("overview");
   const [opponentOverrideId, setOpponentOverrideId] = useState<string | null>(null);
+  const [meetTarget, setMeetTarget] = useState<RosterPlayerRow | null>(null);
 
   const orgQuery =
     currentClub?.id && currentClub.id !== "sponda-default"
@@ -182,14 +184,24 @@ export function MyClubShell() {
         </div>
       </div>
 
-      {/* Tab content placeholders (filled in steps 2-6) */}
-      <div className="border border-[var(--panel-border)] bg-[var(--panel)] p-5 font-mono text-[11px] text-[var(--text-muted)]">
-        {tab === "overview" && "Overview tab — coming in Step 4"}
-        {tab === "calendar" && "Calendar tab — coming in Step 3"}
-        {tab === "opponent" && `Next opponent tab (${opponentOverrideId || "auto"}) — coming in Step 5`}
-        {tab === "roster" && "Roster tab — coming in Step 2"}
-        {tab === "finance" && ctx.hasFinanceAccess && "Financial Lab tab — coming in Step 6"}
-      </div>
+      {/* Tab content */}
+      {tab === "roster" ? (
+        <RosterTab
+          orgQuery={orgQuery}
+          hasFinanceAccess={ctx.hasFinanceAccess}
+          onMeetPlayer={(p) => {
+            setMeetTarget(p);
+            switchTab("calendar");
+          }}
+        />
+      ) : (
+        <div className="border border-[var(--panel-border)] bg-[var(--panel)] p-5 font-mono text-[11px] text-[var(--text-muted)]">
+          {tab === "overview" && "Overview tab — coming in Step 4"}
+          {tab === "calendar" && `Calendar tab (${meetTarget ? `Meet: ${meetTarget.name}` : "ready"}) — coming in Step 3`}
+          {tab === "opponent" && `Next opponent tab (${opponentOverrideId || "auto"}) — coming in Step 5`}
+          {tab === "finance" && ctx.hasFinanceAccess && "Financial Lab tab — coming in Step 6"}
+        </div>
+      )}
     </div>
   );
 }

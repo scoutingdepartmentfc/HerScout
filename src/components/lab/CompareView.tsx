@@ -66,8 +66,8 @@ export const P_STYLE = [
 
 type Shape = "radar" | "side" | "bars";
 type Panel = "heat" | "dots";
-type HeatColour = "scale" | "score";
-const DEFAULTS = { template: "auto", metrics: [] as string[], shape: "radar" as Shape, panel: "heat" as Panel, unit: "pct" as "pct" | "p90" | "total", heatColour: "scale" as HeatColour };
+type HeatColour = "between" | "position" | "score";
+const DEFAULTS = { template: "auto", metrics: [] as string[], shape: "radar" as Shape, panel: "heat" as Panel, unit: "pct" as "pct" | "p90" | "total", heatColour: "between" as HeatColour };
 
 /** The Lab · Compare (SPEC v3.7 §5d · 10f). Up to 4 players; the first one is the reference. */
 export function CompareView() {
@@ -399,12 +399,13 @@ export function CompareView() {
                   <div className="flex items-center gap-1.5 mr-1">
                     <span className={`${mono} text-[10px] text-[var(--text-dim)]`}>COLOUR</span>
                     <Segmented
-                      value={s.heatColour || "scale"}
+                      value={(s.heatColour as string) === "scale" ? "position" : s.heatColour || "between"}
                       options={[
-                        { id: "scale", label: "Scale" },
+                        { id: "between", label: "Between them" },
+                        { id: "position", label: "vs position" },
                         { id: "score", label: "Score" },
                       ]}
-                      onChange={(heatColour) => set({ heatColour })}
+                      onChange={(heatColour) => set({ heatColour: heatColour as HeatColour })}
                     />
                   </div>
                 )}
@@ -433,7 +434,7 @@ export function CompareView() {
               <MetricPanel
                 kind={s.panel === "dots" ? "dots" : "heat"}
                 unit={s.unit}
-                heatColour={s.heatColour || "scale"}
+                heatColour={(s.heatColour as string) === "scale" ? "position" : s.heatColour || "between"}
                 metrics={metrics}
                 players={labPlayers}
                 order={ids}
@@ -518,7 +519,10 @@ function MetricPanel({
     if (unit === "pct") return (pct(p.id, k) ?? "—").toString();
     const v = rawUnitVal(p, k);
     if (v == null) return "—";
-    if (unit === "total" && !metricOf(k).isPct) return Math.round(v).toLocaleString("en-GB");
+    if (unit === "total" && !metricOf(k).isPct) {
+      const n = Math.round(v).toLocaleString("en-GB");
+      return k === "rt_goal_contrib_p90" ? `${n} G+A` : n;
+    }
     return fmtMetric(k, v);
   };
   const initialsOf = (name: string) => {
@@ -527,29 +531,41 @@ function MetricPanel({
     return name.slice(0, 2).toUpperCase();
   };
   const best = (k: string) => {
+    if (ps.length <= 1) return null;
+    const lowerBetter = Boolean(metricOf(k).invert);
     let b: string | null = null;
-    let bv = -1;
+    let bv: number | null = null;
     for (const p of ps) {
-      const v = pct(p.id, k);
-      if (v != null && v > bv) {
+      const v = unit === "pct" ? pct(p.id, k) : rawUnitVal(p, k);
+      if (v == null) continue;
+      if (bv == null || (lowerBetter ? v < bv : v > bv)) {
         bv = v;
         b = p.id;
       }
     }
-    return ps.length > 1 ? b : null;
+    return b;
   };
   const last = (p: LabPlayer) => p.name.split(" ").slice(-1)[0];
 
   if (kind === "heat")
     return (
       <div className="mt-4 overflow-x-auto space-y-2">
-        {heatColour === "scale" && (
-          <div className="flex items-center justify-end gap-2 font-mono text-[9.5px] uppercase text-[var(--text-dim)]">
-            <span>LOW</span>
-            <span className="h-2 w-16 inline-block" style={{ background: "linear-gradient(90deg, rgb(27,27,26), rgb(228,226,220))" }} />
-            <span>HIGH · VS POSITION</span>
-          </div>
-        )}
+        <div className="flex items-center justify-end gap-2 font-mono text-[9.5px] uppercase text-[var(--text-dim)]">
+          {heatColour === "between" ? (
+            <>
+              <span className="px-1.5 py-0.5 bg-white text-[#0B0B0B] font-bold">BEST ▲</span>
+              <span>SHADED BY % OF BEST SELECTED PLAYER</span>
+            </>
+          ) : heatColour === "position" ? (
+            <>
+              <span>LOW</span>
+              <span className="h-2 w-16 inline-block" style={{ background: "linear-gradient(90deg, rgb(27,27,26), rgb(228,226,220))" }} />
+              <span>HIGH · VS OWN POSITION GROUP</span>
+            </>
+          ) : (
+            <span>SCORE 0–100 BANDS</span>
+          )}
+        </div>
         <table className="w-full min-w-[480px] border-separate border-spacing-[2px]">
           <thead>
             <tr className={`${mono} text-[11px] text-[var(--text-dim)]`}>
@@ -567,6 +583,11 @@ function MetricPanel({
           <tbody>
             {metrics.map((k) => {
               const b = best(k);
+              const lowerBetter = Boolean(metricOf(k).invert);
+              const rowVals = ps.map((p) => (unit === "pct" ? pct(p.id, k) : rawUnitVal(p, k))).filter((v): v is number => v != null);
+              const bestVal = rowVals.length ? (lowerBetter ? Math.min(...rowVals) : Math.max(...rowVals)) : null;
+              const worstVal = rowVals.length ? (lowerBetter ? Math.max(...rowVals) : Math.min(...rowVals)) : null;
+
               return (
                 <tr key={k} className="h-[46px]">
                   <td onClick={() => onMetric(k)} className="cursor-pointer pl-3 text-[14.5px] hover:underline">
@@ -574,26 +595,41 @@ function MetricPanel({
                   </td>
                   {ps.map((p) => {
                     const pc = pct(p.id, k);
-                    const cellStyle: React.CSSProperties =
-                      heatColour === "scale"
-                        ? pc != null
-                          ? heatScaleStyle(pc / 100)
-                          : { background: "#161615", color: "var(--text)" }
-                        : (() => {
-                            const col = scoreColor(pc, 100);
-                            const hot = pc != null && pc >= 60;
-                            return {
-                              background: hot ? `color-mix(in srgb, ${col} 22%, #121211)` : "#161615",
-                              color: hot ? col : "var(--text)",
-                            };
-                          })();
+                    const rv = unit === "pct" ? pc : rawUnitVal(p, k);
+                    const isBest = b === p.id;
+                    let cellStyle: React.CSSProperties;
+                    if (heatColour === "between") {
+                      if (isBest) {
+                        cellStyle = { background: "#FFFFFF", color: "#0B0B0B" };
+                      } else if (rv != null && bestVal != null && bestVal !== worstVal) {
+                        const ratio = lowerBetter
+                          ? Math.max(0, Math.min(1, bestVal > 0 ? bestVal / rv : 1 - (rv - bestVal) / Math.max(1e-6, (worstVal ?? 1) - bestVal)))
+                          : Math.max(0, Math.min(1, bestVal > 0 ? rv / bestVal : 0));
+                        cellStyle = {
+                          background: `rgba(255,255,255,${(0.06 + ratio * 0.34).toFixed(2)})`,
+                          color: "var(--text)",
+                        };
+                      } else {
+                        cellStyle = { background: "#161615", color: "var(--text)" };
+                      }
+                    } else if (heatColour === "position") {
+                      cellStyle = pc != null ? heatScaleStyle(pc / 100) : { background: "#161615", color: "var(--text)" };
+                    } else {
+                      const col = scoreColor(pc, 100);
+                      const hot = pc != null && pc >= 60;
+                      cellStyle = {
+                        background: hot ? `color-mix(in srgb, ${col} 22%, #121211)` : "#161615",
+                        color: hot ? col : "var(--text)",
+                      };
+                    }
                     return (
                       <td
                         key={p.id}
-                        className={`text-center font-num text-[16.5px] ${b === p.id ? "font-bold" : ""}`}
+                        className={`text-center font-num text-[16.5px] ${isBest ? "font-bold" : ""}`}
                         style={cellStyle}
                       >
                         {show(p, k)}
+                        {heatColour === "between" && isBest ? " ▲" : ""}
                       </td>
                     );
                   })}

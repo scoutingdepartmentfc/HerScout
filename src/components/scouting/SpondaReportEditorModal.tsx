@@ -689,9 +689,9 @@ export const SpondaReportEditorModal: React.FC<SpondaReportEditorProps> = ({
                   ? {
                       id: found.id,
                       name: found.name,
-                      badgeUrl: found.badgeUrl || null,
-                      league: found.leagueName || null,
-                      level: found.tier || found.leagueTier || null,
+                      badgeUrl: found.badgeUrl || undefined,
+                      league: found.leagueName || undefined,
+                      level: found.tier || found.leagueTier || undefined,
                     }
                   : { name: cp };
               }),

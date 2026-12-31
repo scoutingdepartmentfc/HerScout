@@ -6,6 +6,7 @@ import { useThemeContext } from "@/context/ThemeContext";
 import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 import { RosterTab, type RosterPlayerRow } from "./RosterTab";
 import { CalendarTab } from "./CalendarTab";
+import { OverviewTab } from "./OverviewTab";
 
 export type MyClubTab = "overview" | "calendar" | "opponent" | "roster" | "finance";
 
@@ -186,7 +187,21 @@ export function MyClubShell() {
       </div>
 
       {/* Tab content */}
-      {tab === "roster" ? (
+      {tab === "overview" ? (
+        <OverviewTab
+          orgQuery={orgQuery}
+          clubName={ctx.club.name}
+          clubBadgeUrl={ctx.club.badgeUrl}
+          hasFinanceAccess={ctx.hasFinanceAccess}
+          onOpenOpponent={(rivalId) => {
+            if (rivalId) setOpponentOverrideId(rivalId);
+            switchTab("opponent");
+          }}
+          onOpenCalendar={() => switchTab("calendar")}
+          onOpenRoster={() => switchTab("roster")}
+          onOpenFinance={() => switchTab("finance")}
+        />
+      ) : tab === "roster" ? (
         <RosterTab
           orgQuery={orgQuery}
           hasFinanceAccess={ctx.hasFinanceAccess}
@@ -210,7 +225,6 @@ export function MyClubShell() {
         />
       ) : (
         <div className="border border-[var(--panel-border)] bg-[var(--panel)] p-5 font-mono text-[11px] text-[var(--text-muted)]">
-          {tab === "overview" && "Overview tab — coming in Step 4"}
           {tab === "opponent" && `Next opponent tab (${opponentOverrideId || "auto"}) — coming in Step 5`}
           {tab === "finance" && ctx.hasFinanceAccess && "Financial Lab tab — coming in Step 6"}
         </div>

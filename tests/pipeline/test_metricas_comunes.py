@@ -51,14 +51,15 @@ class TestMetricasComunes(unittest.TestCase):
 
     def test_obligatorias_siempre(self):
         """Pipeline — porteras: Goals Prevented y Save %; AMF, W y CF: Goal % y Shots on target %.
-        Web (RATING_SPEC, DEFAULT_WEIGHTS): lo mismo en GK y CF; en AMF y W la spec las cambia por otras métricas."""
+        Web (RATING_SPEC, DEFAULT_WEIGHTS): lo mismo en GK; en CF solo Goal % (Shots on target % salió al entrar
+        Goal contributions /90); en AMF y W la spec las cambia por otras métricas."""
         for t, g in GRUPO_PLANTILLA.items():
             if g in OBLIGATORIAS and t != 'DMF' and t != 'CMF':
                 self.assertTrue(OBLIGATORIAS[g] <= set(PLANTILLAS_POSICION[t]), t)
         txt = (RAIZ / 'src/lib/ratingCatalogue.ts').read_text(encoding='utf-8')
         cuerpo = txt[txt.index('export const DEFAULT_WEIGHTS'):]
         for t, claves in (('GK', {'rt_goals_prevented_p90', 'rt_save_pct'}),
-                          ('CF', {'rt_conversion_pct', 'rt_sot_pct'})):
+                          ('CF', {'rt_conversion_pct'})):
             fila = re.search(r'^  ' + t + r': w\((.*)\),$', cuerpo, re.M)
             self.assertIsNotNone(fila, f'{t} no está en DEFAULT_WEIGHTS')
             pesos = {k: int(p) for k, p in re.findall(r'\["(rt_\w+)", (\d+)\]', fila.group(1))}

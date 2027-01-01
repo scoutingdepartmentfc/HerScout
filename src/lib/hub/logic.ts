@@ -425,6 +425,7 @@ export type TileKey =
   | "reports"
   | "standings"
   | "totw"
+  | "picks"
   | "spotted"
   | "activity"
   | "moves";
@@ -444,12 +445,13 @@ export const TILE_SPANS: Record<TileKey, Record<TileSize, number>> = {
   reports: { S: 3, M: 4, L: 6 },
   standings: { S: 3, M: 4, L: 6 },
   totw: { S: 3, M: 4, L: 6 },
+  picks: { S: 3, M: 4, L: 6 },
   spotted: { S: 3, M: 5, L: 8 },
   activity: { S: 3, M: 4, L: 6 },
   moves: { S: 3, M: 4, L: 6 },
 };
 
-/** Default of §1: rows 4·4·4 / 3·3·3·3 / 5·4·3. */
+/** Default of §1: rows 4·4·4 / 3·3·3·3 / 3·3·3·3. */
 export const DEFAULT_LAYOUT: TileLayout[] = (
   [
     ["mustwatch", "M"],
@@ -459,8 +461,9 @@ export const DEFAULT_LAYOUT: TileLayout[] = (
     ["reports", "S"],
     ["standings", "S"],
     ["totw", "S"],
-    ["spotted", "M"],
-    ["activity", "M"],
+    ["picks", "S"],
+    ["spotted", "S"],
+    ["activity", "S"],
     ["moves", "S"],
   ] as [TileKey, TileSize][]
 ).map(([key, size], order) => ({ key, size, order, hidden: false }));
@@ -471,13 +474,16 @@ export function mergeLayout(saved: unknown): TileLayout[] {
   const rows = Array.isArray(saved) ? saved : [];
   const out: TileLayout[] = [];
   const seen = new Set<string>();
+  const hasPicks = rows.some((r: any) => r?.key === "picks");
   for (const r of rows as any[]) {
     if (!r || !known.has(r.key) || seen.has(r.key)) continue;
     seen.add(r.key);
+    let size = r.size === "S" || r.size === "M" || r.size === "L" ? r.size : known.get(r.key)!.size;
+    if (!hasPicks && (r.key === "spotted" || r.key === "activity")) size = "S";
     out.push({
       key: r.key,
       order: Number.isFinite(r.order) ? r.order : out.length,
-      size: r.size === "S" || r.size === "M" || r.size === "L" ? r.size : known.get(r.key)!.size,
+      size,
       hidden: !!r.hidden,
     });
   }

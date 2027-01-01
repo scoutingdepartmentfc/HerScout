@@ -12,7 +12,7 @@ import { MorningBrief } from "@/components/hub/MorningBrief";
 import { NewsTile } from "@/components/hub/NewsTile";
 import { HighlightsTile } from "@/components/hub/HighlightsTile";
 import { ActivityTile, ContractsTile, MovesTile, ReportsTile, SpottedTile, StandingsTile, TotwTile } from "@/components/hub/StaticTiles";
-import { HubPicksAndRequests } from "@/components/hub/HubPicksAndRequests";
+import { HubPicksAndRequests, HubPicksTile } from "@/components/hub/HubPicksAndRequests";
 
 /**
  * THE HUB (SPEC_HUB §5g): the home page after login. One-screen summary of today; every tile expands in
@@ -27,6 +27,7 @@ const TILES: Partial<Record<TileKey, React.ComponentType>> = {
   reports: ReportsTile,
   standings: StandingsTile,
   totw: TotwTile,
+  picks: HubPicksTile,
   spotted: SpottedTile,
   activity: ActivityTile,
   moves: MovesTile,
@@ -40,6 +41,7 @@ const TITLES: Record<TileKey, [string, string]> = {
   reports: ["New reports", "/reports"],
   standings: ["Standings", "/clubs"],
   totw: ["Team of the week", "/builder"],
+  picks: ["Sponda picks", "/lab?view=insights"],
   spotted: ["Sponda spotted", "/lab"],
   activity: ["Watchlist activity", "/watchlist"],
   moves: ["Moves", "/clubs?tab=moves"],

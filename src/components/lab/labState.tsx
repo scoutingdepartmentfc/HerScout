@@ -146,10 +146,38 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try {
       const s = JSON.parse(localStorage.getItem(STORE) || "{}");
-      if (s.filters) setFiltersState({ ...DEFAULT_FILTERS, ...s.filters });
+      let nextFilters = s.filters ? { ...DEFAULT_FILTERS, ...s.filters } : { ...DEFAULT_FILTERS };
+      let nextVS = s.viewState ? { ...s.viewState } : {};
+
+      const qs = new URLSearchParams(window.location.search);
+      const hasUrlFilter =
+        qs.has("positions") || qs.has("ageMax") || qs.has("tiers") || qs.has("minMinutes") || qs.has("contractMonths") || qs.has("metric");
+      if (hasUrlFilter) {
+        nextFilters = {
+          ...DEFAULT_FILTERS,
+          positions: qs.get("positions") ? qs.get("positions")!.split(",").filter(Boolean) : [],
+          tiers: qs.get("tiers") ? qs.get("tiers")!.split(",").filter(Boolean) : [],
+          age: qs.get("ageMax") ? [15, Number(qs.get("ageMax"))] : null,
+          minMinutes: qs.get("minMinutes") ? Number(qs.get("minMinutes")) : 450,
+          contractMonths: qs.get("contractMonths") ? Number(qs.get("contractMonths")) : null,
+        };
+        const metric = qs.get("metric");
+        if (metric) {
+          nextVS = {
+            ...nextVS,
+            explore: {
+              ...(nextVS.explore || {}),
+              y: metric,
+              colour: metric,
+            },
+          };
+        }
+      }
+
+      setFiltersState(nextFilters);
       if (s.display) setDisplayState({ ...DEFAULT_DISPLAY, ...s.display });
       if (Array.isArray(s.tray)) setTrayState(s.tray.slice(0, TRAY_MAX));
-      if (s.viewState) setVS(s.viewState);
+      setVS(nextVS);
     } catch {}
     setLoaded(true);
   }, []);

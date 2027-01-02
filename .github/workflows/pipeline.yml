@@ -1,6 +1,6 @@
 name: Pipeline de datos (Soccerdonna + Opta + FotMob)
 run-name: >-
-  ${{ github.event_name == 'schedule' && (github.event.schedule != '17 4 * * 0,1,3,4,6' && 'Semanal: Soccerdonna + Opta' || 'Diario: partidos Opta')
+  ${{ github.event_name == 'schedule' && (github.event.schedule == '7 7 * * 5' && 'Mensual (primer viernes): Soccerdonna + Opta' || github.event.schedule == '7 6 * * 1,4' && 'Movimientos: Opta + plantillas' || 'Diario: partidos Opta')
   || inputs.cola && 'Cola de descargas de /admin'
   || format('Manual: {0} {1}', inputs.pasos, inputs.liga) }}
 
@@ -17,13 +17,16 @@ on:
     # no caer en la hora en punto, la más saturada.
     # Completa (Soccerdonna → Opta última temporada → vincular). Solo lo que falta: partidos sin procesar, fichas
     # nuevas o de hace más de 25 días. Las fotos van aparte, una vez al mes (fotos.yml):
-    #   lunes 23:07 en España (22:07 UTC; en verano será las 00:07 del martes)
-    - cron: '7 22 * * 1'
-    #   viernes 08:07 en España (07:07 UTC; en verano será las 09:07)
+    #   PRIMER viernes de mes, 08:07 en España (07:07 UTC; en verano será las 09:07). Cron no sabe decir "primer
+    #   viernes" (día del mes y de la semana se suman): salta cada viernes y el job plan lo deja en nada si no toca
     - cron: '7 7 * * 5'
-    # Diario 04:17 UTC salvo martes y viernes (ya los cubre la completa): partidos Opta de las ligas activas en
+    # Movimientos, lunes y jueves 07:07 en España (06:07 UTC; en verano será las 08:07): partidos Opta y después
+    # pipeline/plantillas_semanal.py (fichajes de cada liga y jugadoras de Opta fuera de su plantilla → solo se
+    # actualizan esos equipos)
+    - cron: '7 6 * * 1,4'
+    # Diario 04:17 UTC salvo lunes y jueves (los cubre la de movimientos): partidos Opta de las ligas activas en
     # /admin (resultados, calendario y notas por partido)
-    - cron: '17 4 * * 0,1,3,4,6'
+    - cron: '17 4 * * 0,2,3,5,6'
   workflow_dispatch:
     inputs:
       cola:
@@ -32,7 +35,7 @@ on:
         required: false
         default: false
       pasos:
-        description: 'todo (soccerdonna,opta; sin fotos) | soccerdonna | opta | fotmob (varias con comas: soccerdonna,fotmob) | partidos | recalcular | catalogo | puntuar (solo notas League/World)'
+        description: 'todo (soccerdonna,opta; sin fotos) | soccerdonna | opta | fotmob (varias con comas: soccerdonna,fotmob) | plantillas (partidos Opta + equipos con movimientos) | partidos | recalcular | catalogo | puntuar (solo notas League/World)'
         required: false
         default: todo
       liga:
@@ -48,6 +51,11 @@ on:
         description: 'Soccerdonna: releer las fichas guardadas hace más de N días (en blanco = 25; 0 = todas)'
         required: false
         default: ''
+      prueba:
+        description: 'plantillas: solo informe, sin guardar nada'
+        type: boolean
+        required: false
+        default: false
       limite:
         description: 'Solo N jugadoras por liga (pruebas; en blanco = todas)'
         required: false
@@ -107,10 +115,14 @@ jobs:
             echo "::error::Código de liga no válido: $LIGA"; exit 1
           fi
           if [ "$EVENTO" = "schedule" ]; then
-            [ "$CRON" = "17 4 * * 0,1,3,4,6" ] && PASOS=partidos || PASOS=soccerdonna,opta
+            case "$CRON" in
+              '7 6 * * 1,4') PASOS=plantillas ;;
+              '7 7 * * 5')   [ "$(date -u +%-d)" -le 7 ] && PASOS=soccerdonna,opta || PASOS=nada ;;
+              *)             PASOS=partidos ;;
+            esac
           fi
           PASOS="$(echo "${PASOS:-todo}" | tr -d ' ')"
-          if ! echo "$PASOS" | grep -Eq '^(todo|partidos|recalcular|catalogo|puntuar|(soccerdonna|opta|fotmob)(,(soccerdonna|opta|fotmob))*)$'; then
+          if ! echo "$PASOS" | grep -Eq '^(todo|nada|plantillas|partidos|recalcular|catalogo|puntuar|(soccerdonna|opta|fotmob)(,(soccerdonna|opta|fotmob))*)$'; then
             echo "::error::Pasos no válidos: $PASOS"; exit 1
           fi
           echo "pasos=$PASOS" >> "$GITHUB_OUTPUT"
@@ -139,7 +151,7 @@ jobs:
 
   descarga:
     needs: plan
-    if: needs.plan.outputs.pasos != 'puntuar'   # solo notas: no hay nada que descargar
+    if: needs.plan.outputs.pasos != 'puntuar' && needs.plan.outputs.pasos != 'nada'   # solo notas: no hay nada que descargar
     name: descarga ${{ matrix.liga || inputs.liga || '' }}
     runs-on: ubuntu-latest
     # Máximo de GitHub: 360. La descarga se corta antes (340 min) para poder dejarla en la cola.
@@ -179,6 +191,7 @@ jobs:
           LIMITE: ${{ inputs.limite }}
           MAX_MATCHES: ${{ inputs.max_matches }}
           COLA: ${{ inputs.cola }}
+          PRUEBA: ${{ inputs.prueba }}
         run: |
           # Corta a los 340 min (código 124) para que quede tiempo de dejar el resto en la cola
           T="timeout --kill-after=2m 340m"
@@ -193,6 +206,19 @@ jobs:
               python -m pipeline.sd_ligas reencolar
               exit 0
             fi
+            exit $RC
+          fi
+          if [ "$PASOS" = "plantillas" ]; then
+            L=""; [ -n "$LIGA" ] && L="--liga $LIGA"
+            RC=0
+            if [ "$PRUEBA" = "true" ]; then
+              MODO=""
+            else
+              MODO="--aplicar"
+              # Un fallo de Opta no deja sin repasar las plantillas, pero la ejecución sale en rojo
+              timeout --kill-after=2m 120m python -m pipeline.sd_ligas opta-partidos $L || RC=$?
+            fi
+            timeout --kill-after=2m 200m python -m pipeline.plantillas_semanal $L $MODO || RC=$?
             exit $RC
           fi
           ARGS=""
@@ -226,7 +252,7 @@ jobs:
   # demarcaciones pendientes, movimientos y cola quedan para la siguiente descarga.
   cierre:
     needs: [plan, descarga]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.pasos != 'nada' && !inputs.prueba }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

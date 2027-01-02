@@ -405,8 +405,11 @@ def catalogo_logo(store: Store, code: str) -> Dict[str, Any]:
 
 
 def descargar(store: Store, sd: SDClient, liga_code: Optional[str], limit: Optional[int],
-              refresco_dias: int = REFRESCO_DIAS, con_fotos: bool = True, fase: str = "todas"):
-    """`fase`: "antes_de_opta" (ligas con página en Soccerdonna), "desde_opta" (copas que Soccerdonna no tiene:
+              refresco_dias: int = REFRESCO_DIAS, con_fotos: bool = True, fase: str = "todas",
+              solo_clubes: Optional[set] = None, club_de: Optional[Dict[int, int]] = None):
+    """`solo_clubes` / `club_de` (plantillas_semanal): leer solo esos clubes (sd_id), con el club que corresponde a
+    las que están en dos plantillas ya resuelto.
+    `fase`: "antes_de_opta" (ligas con página en Soccerdonna), "desde_opta" (copas que Soccerdonna no tiene:
     sus clubes salen de los equipos Opta, así que van después del paso opta) o "todas"."""
     ligas = [l for l in store.select_all("sd_leagues", "code,name,country,url,enabled,level,opta_competition_id")
              if (l["code"] == liga_code if liga_code else l["enabled"])]
@@ -446,7 +449,7 @@ def descargar(store: Store, sd: SDClient, liga_code: Optional[str], limit: Optio
     activas = {c for c, l in catalogo_sd.items() if l.get("enabled") and not es_copa_internacional(l)} | \
               {l["code"] for l in ligas if not es_copa_internacional(l)}
     limite = time.time() - refresco_dias * 86400
-    club_de = club_preferido(store, sd, ligas)
+    club_de = club_preferido(store, sd, ligas) if club_de is None else club_de
     equipos_sd = {t["id"] for t in store.select_all("teams", "id")} if any(map(es_selecciones_sd, ligas)) else set()
     desde_opta: set = set()  # fichas leídas de las copas sin página en Soccerdonna (ver copas_desde_opta)
     for liga in ligas:
@@ -507,7 +510,7 @@ def descargar(store: Store, sd: SDClient, liga_code: Optional[str], limit: Optio
                                     "sd_league_code": liga["code"], "league_name": liga["name"], "league_logo_url": logo,
                                     "updated_at": r["updated_at"]} for r in raw_sd_teams])
         hechas = 0
-        for club in clubes:
+        for club in [c for c in clubes if solo_clubes is None or c["sd_id"] in solo_clubes]:
             club_badge = imagen_sd(store, sd, SD_MEDIUM.format(id=club["sd_id"]), f"sd/{club['sd_id']}.jpg")
             pendiente: Dict[str, List[Dict[str, Any]]] = {}
             votos_liga: Dict[str, int] = {}
@@ -641,7 +644,8 @@ def descargar(store: Store, sd: SDClient, liga_code: Optional[str], limit: Optio
             logger.info(f"  {club['name']}: {tot} ({sd.peticiones} peticiones)")
             if limit and hechas >= limit:
                 break
-        store.update("sd_leagues", {"last_download_at": now_iso()}, code=liga["code"])
+        if solo_clubes is None:
+            store.update("sd_leagues", {"last_download_at": now_iso()}, code=liga["code"])
     logger.info(f"Soccerdonna completado: {tot}")
     return desde_opta
 

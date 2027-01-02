@@ -22,6 +22,8 @@ import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from rapidfuzz import fuzz
+
 from . import traducciones as en
 from .ceroacero import CZ_BASE, CZClient, _id_traspaso, _temporada
 from .config import BUCKET_PLAYER_PHOTOS
@@ -74,9 +76,13 @@ def _ruta(url: str) -> str:
 
 
 def edicion_actual(cz: CZClient, url_competicion: str) -> Optional[str]:
-    """La edición más reciente de la competición (la de id más alto)."""
+    """La edición más reciente de la competición (la de id más alto de las suyas). La página enlaza también ediciones
+    de otras ligas (menú, portada, masculinas): solo valen las que se llaman como la competición, quitando el año
+    ("torneo-apertura-femenino-2026" ↔ "torneo-apertura-femenina")."""
+    m = re.search(r"/competicion/([^/?]+)/\d+", url_competicion)
     html = cz.get(_ruta(url_competicion)) or ""
-    ediciones = {int(i): f"/edicion/{s}/{i}" for s, i in re.findall(r'href="/edicion/([^"/?]+)/(\d+)"', html)}
+    ediciones = {int(i): f"/edicion/{s}/{i}" for s, i in re.findall(r'href="/edicion/([^"/?]+)/(\d+)"', html)
+                 if m and fuzz.ratio(re.sub(r"-\d{4}(-\d{2,4})?$", "", s), m.group(1)) >= 90}
     return ediciones[max(ediciones)] if ediciones else None
 
 
@@ -101,6 +107,7 @@ def clubes(cz: CZClient, edicion: str) -> Tuple[List[Dict[str, Any]], Optional[s
 def plantilla(cz: CZClient, club: Dict[str, Any], epoca: Optional[str]) -> List[Dict[str, Any]]:
     """Jugadoras del club en la temporada: [{cz_id, slug, name}]."""
     html = cz.get(f"/equipo/{club['slug']}/{club['cz_id']}/jugadores?epoca_stats_id={epoca}") or ""
+    html = re.sub(r'<li class="\s*sub_item\s*">.*?</li>', "", html, flags=re.S)  # menú de la web: Neymar, Bale...
     res: Dict[int, Dict[str, Any]] = {}
     for slug, jid, nombre in re.findall(r'href="/jugador/([^"/]+)/(\d+)"><span[^>]*>([^<]+)</span>', html):
         res.setdefault(int(jid), {"cz_id": int(jid), "slug": slug, "name": nombre.strip()})
@@ -169,8 +176,10 @@ def foto_respaldo(store: Store, cz: CZClient, pid: str, cz_url: Optional[str]) -
     return foto(store, cz, pid, prof.get("foto")) if prof else None
 
 
-def descargar_liga(store: Store, liga: Dict[str, Any], limit: Optional[int], refresco_dias: int):
-    """Clubes de la edición actual → plantilla de cada uno → ficha de cada jugadora → Supabase."""
+def descargar_liga(store: Store, liga: Dict[str, Any], limit: Optional[int], refresco_dias: int,
+                   solo: Optional[Dict[int, set]] = None):
+    """Clubes de la edición actual → plantilla de cada uno → ficha de cada jugadora → Supabase.
+    `solo` (plantillas_semanal): club → jugadoras (cz_id) que hay que leer; el resto no se toca."""
     cz = CZClient(cache_days=1)  # las fichas se refrescan según refresco_dias, no por la caché
     edicion = edicion_actual(cz, liga["url"])
     if not edicion:
@@ -187,9 +196,11 @@ def descargar_liga(store: Store, liga: Dict[str, Any], limit: Optional[int], ref
     limite = time.time() - refresco_dias * 86400
     tot = {"jugadoras": 0, "nuevas": 0, "al_dia": 0, "fotos": 0, "sin_ficha": 0}
     hechas = 0
-    for club in lista:
+    for club in [c for c in lista if solo is None or c["cz_id"] in solo]:
         pendiente: Dict[str, List[Dict[str, Any]]] = {}
         for j in plantilla(cz, club, epoca):
+            if solo is not None and j["cz_id"] not in solo[club["cz_id"]]:
+                continue
             if limit and hechas >= limit:
                 break
             previa = guardadas.get(j["cz_id"])
@@ -220,5 +231,6 @@ def descargar_liga(store: Store, liga: Dict[str, Any], limit: Optional[int], ref
         logger.info(f"  {club['name']}: {tot} ({cz.peticiones} peticiones)")
         if limit and hechas >= limit:
             break
-    store.update("sd_leagues", {"last_download_at": now_iso()}, code=liga["code"])
+    if solo is None:
+        store.update("sd_leagues", {"last_download_at": now_iso()}, code=liga["code"])
     logger.info(f"ceroacero {liga['name']} completado: {tot}")

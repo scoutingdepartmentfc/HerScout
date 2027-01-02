@@ -116,8 +116,8 @@ export const MarketValueBlock: React.FC<MarketValueBlockProps> = ({
       for (let y = minYear; y <= maxYear; y++) {
         const mv = byYear.get(y);
         const val = mv?.market_value != null && Number(mv.market_value) > 0 ? Number(mv.market_value) : null;
-        const club = mv?.club_name || (y >= lastMvYear ? currentClubName : prevClub);
-        const badge = mv?.club_badge_url || (y >= lastMvYear ? currentClubBadge : prevBadge);
+        const club: string | null = mv?.club_name || (y >= lastMvYear ? currentClubName : prevClub);
+        const badge: string | null = mv?.club_badge_url || (y >= lastMvYear ? currentClubBadge : prevBadge);
         const clubChanged = Boolean(prevClub && club && prevClub.toLowerCase() !== club.toLowerCase());
         if (club) prevClub = club;
         if (badge) prevBadge = badge;

@@ -22,6 +22,7 @@ import { RatingEvolutionBlock } from "@/components/scouting/profile/RatingEvolut
 import { NationalTeamBlock } from "@/components/scouting/profile/NationalTeamBlock";
 import { InjuryMedicalBlock } from "@/components/scouting/profile/InjuryMedicalBlock";
 import { UpcomingMatchesBlock } from "@/components/scouting/profile/UpcomingMatchesBlock";
+import { MarketValueBlock } from "@/components/scouting/profile/MarketValueBlock";
 import { StrengthsWeaknessesBlock } from "@/components/scouting/profile/StrengthsWeaknessesBlock";
 import { ScoutingHistoryBlock } from "@/components/scouting/profile/ScoutingHistoryBlock";
 import { FitToScreenCanvas, FitMode } from "@/components/scouting/profile/FitToScreenCanvas";
@@ -835,8 +836,19 @@ export default function PlayerProfilePage() {
               </>
             )}
 
-            {/* Row 5: Upcoming matches strip */}
-            {upcomingBlock}
+            {/* Row 5: Bottom row split (Upcoming matches | Market value) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
+              {upcomingBlock}
+              <MarketValueBlock
+                marketValues={data.marketValues || []}
+                valueEst={p.valueEst ?? null}
+                currentClubName={p.teamName || null}
+                currentClubId={p.teamId || null}
+                currentClubBadge={p.badgeUrl || null}
+                currentClubTier={p.teams?.tier || null}
+                updatedAt={data.marketValueUpdatedAt || data.latestUpdatedAt || null}
+              />
+            </div>
           </div>
         )}
 

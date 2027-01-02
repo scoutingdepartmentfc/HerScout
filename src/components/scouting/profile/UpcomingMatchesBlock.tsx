@@ -4,6 +4,7 @@ import { ModalPortal } from "./ModalPortal";
 import React, { useState } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
+import { EscudoEquipo } from "@/components/scouting/EscudoEquipo";
 
 export interface UpcomingMatchItem {
   id: string;
@@ -13,7 +14,8 @@ export interface UpcomingMatchItem {
   venue?: string | null;
   isHome: boolean;
   competition: string;
-  opponent: { id?: string; name: string; badgeUrl?: string | null };
+  isFormerClub?: boolean;
+  opponent: { id?: string; name: string; badgeUrl?: string | null; tier?: string | null };
   assignment: { id: string; scoutName: string; mode: "live" | "video"; status: string } | null;
 }
 
@@ -88,67 +90,80 @@ export const UpcomingMatchesBlock: React.FC<UpcomingMatchesBlockProps> = ({
 
   return (
     <>
-      <div className="pn px-4 py-3.5 flex flex-col min-h-0">
+      <div className="pn px-4 py-3.5 flex flex-col min-h-0 h-full">
         <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
           <span className="s1-title whitespace-nowrap">Upcoming matches</span>
-          <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
-            <span>{assignedCount}/{matches.length} assigned</span>
+          <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
+            <span>{assignedCount}/{Math.min(5, matches.length)} assigned · next 5</span>
             <span>·</span>
             <Link href="/matches" className="hover:text-[var(--text)] transition-colors whitespace-nowrap">
-              Assignments appear in Matches →
+              All in Matches →
             </Link>
           </div>
         </div>
 
         {matches.length === 0 ? (
-          <div className="py-3 text-xs text-[var(--text-muted)]">
+          <div className="py-6 text-xs text-[var(--text-muted)]">
             No upcoming fixtures scheduled for this club.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {matches.slice(0, 3).map((m) => {
+          <div className="divide-y divide-[var(--rule)] flex-1 flex flex-col justify-center">
+            {matches.slice(0, 5).map((m) => {
               const dt = new Date(m.date);
               const dayNum = dt.toLocaleDateString("en-GB", { day: "2-digit" });
-              const weekdayMonth = dt
-                .toLocaleDateString("en-GB", { weekday: "short", month: "short" })
-                .toUpperCase();
               const timeStr = m.timeConfirmed
                 ? dt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
                 : "TBD";
 
               return (
-                <div
-                  key={m.id}
-                  className="flex items-center gap-3.5 py-1 md:pr-4 md:border-r md:border-[var(--rule)] md:last:border-r-0 md:last:pr-0 min-w-0"
-                >
-                  <div className="shrink-0 font-num text-[14px] font-light text-[var(--text)] whitespace-nowrap w-[62px]">
+                <div key={m.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0 min-w-0">
+                  <div className="shrink-0 font-num text-[13.5px] font-light text-[var(--text)] whitespace-nowrap w-[52px]">
                     {dayNum} {dt.toLocaleDateString("en-GB", { month: "short" })}
                   </div>
 
+                  <EscudoEquipo
+                    teamId={m.opponent.id}
+                    badgeUrl={m.opponent.badgeUrl}
+                    name={m.opponent.name}
+                    size={22}
+                    className="shrink-0"
+                  />
+
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-semibold text-[var(--text)] truncate">
-                      {m.isHome ? "vs " : "at "}
-                      {m.opponent.name}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[13px] font-semibold text-[var(--text)] truncate">
+                        {m.isHome ? "vs " : "at "}
+                        {m.opponent.name}
+                      </span>
+                      <span className="shrink-0 border border-[var(--rule-strong)] px-1 py-[1px] font-mono text-[9px] uppercase text-[var(--text-muted)]">
+                        {m.opponent.tier || "T–"}
+                      </span>
                     </div>
-                    <div className="font-mono text-[11px] uppercase tracking-[0.03em] text-[var(--text-muted)] truncate mt-0.5">
+                    <div className="font-mono text-[10.5px] uppercase tracking-[0.03em] text-[var(--text-muted)] truncate mt-0.5">
                       {m.competition}
                       {m.week ? ` · J${m.week}` : ""} · {timeStr}
                     </div>
                   </div>
 
+                  {m.isFormerClub && (
+                    <span className="hidden sm:inline-block shrink-0 border border-[var(--rule-strong)] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Former club
+                    </span>
+                  )}
+
                   {m.assignment ? (
                     <button
                       type="button"
                       onClick={() => openModal(m)}
-                      className="h-[28px] px-2.5 rounded-[2px] border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[11px] font-bold uppercase tracking-[0.04em] whitespace-nowrap transition-colors shrink-0"
+                      className="h-[26px] px-2.5 rounded-[2px] border border-[var(--paper)] bg-[var(--paper)] text-[var(--ink)] font-mono text-[10px] font-bold uppercase tracking-[0.04em] whitespace-nowrap transition-colors shrink-0"
                     >
-                      ✓ {m.assignment.scoutName} · {m.assignment.mode}
+                      ✓ {m.assignment.scoutName}
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => openModal(m)}
-                      className="h-[28px] px-3 rounded-[2px] border border-[var(--rule-strong)] bg-transparent hover:border-[var(--text-dim)] text-[var(--text)] font-mono text-[11px] uppercase tracking-[0.04em] whitespace-nowrap transition-colors shrink-0"
+                      className="h-[26px] px-2.5 rounded-[2px] border border-[var(--rule-strong)] bg-transparent hover:border-[var(--text-dim)] text-[var(--text)] font-mono text-[10px] uppercase tracking-[0.04em] whitespace-nowrap transition-colors shrink-0"
                     >
                       + Scout
                     </button>

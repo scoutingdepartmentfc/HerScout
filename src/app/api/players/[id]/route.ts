@@ -6,6 +6,7 @@ import { ratingRow } from "@/lib/internationalCompetitions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { invalidatePlayersSnapshots } from "@/lib/playersSnapshot";
 import { knownPosition } from "@/lib/mainPosition";
+import { loadPlayerValues, valueFieldsOf } from "@/lib/marketValueServer";
 
 // Fields that can be edited by hand from the profile (stored in players.manual_overrides)
 const EDITABLE: Record<string, "text" | "number" | "date" | "list"> = {
@@ -128,7 +129,9 @@ export async function GET(
         current_league_name,
         current_league_logo_url,
         updated_at,
-        teams ( id, name, badge_url, league_name, league_logo_url, sd_team_id, sd_name )
+        market_value_updated_at,
+        sd_updated_at,
+        teams ( id, name, badge_url, tier, league_name, league_logo_url, sd_team_id, sd_name )
       `)
       .eq("id", playerId)
       .single();
@@ -139,7 +142,7 @@ export async function GET(
         *,
         seasons ( name, start_date, end_date, is_active ),
         competitions ( name, logo_url, country, tier, strength_coef ),
-        teams ( id, name, badge_url, league_name, league_logo_url, sd_team_id, sd_name )
+        teams ( id, name, badge_url, tier, league_name, league_logo_url, sd_team_id, sd_name )
       `)
       .eq("player_id", playerId)
       .order("updated_at", { ascending: false });
@@ -493,23 +496,41 @@ export async function GET(
           .select(`
             id, match_date, status, week, venue_name, time_confirmed,
             home_team_id, away_team_id,
-            home_team:teams!home_team_id ( id, name, badge_url ),
-            away_team:teams!away_team_id ( id, name, badge_url ),
+            home_team:teams!home_team_id ( id, name, badge_url, tier ),
+            away_team:teams!away_team_id ( id, name, badge_url, tier ),
             competitions ( id, name, logo_url )
           `)
           .or(orFilter)
           .neq("status", "Played")
           .gte("match_date", nowIso)
           .order("match_date", { ascending: true })
-          .limit(3);
+          .limit(5);
 
         const assignByMatch = new Map<string, any>(
           (!assignmentsRes.error ? assignmentsRes.data || [] : []).map((a: any) => [a.match_id, a])
         );
+        const formerIds = new Set<string>();
+        const formerNames = new Set<string>();
+        for (const s of seasonStats) {
+          if (s.team_id && s.team_id !== effectiveTeamId) formerIds.add(s.team_id);
+          if (s.teams?.name && s.teams.name !== effectiveTeamName) formerNames.add(String(s.teams.name).toLowerCase());
+        }
+        for (const tr of transfers.data || []) {
+          if (tr.from_team_id && tr.from_team_id !== effectiveTeamId) formerIds.add(tr.from_team_id);
+          if (tr.to_team_id && tr.to_team_id !== effectiveTeamId) formerIds.add(tr.to_team_id);
+        }
+        for (const mv of marketValues.data || []) {
+          if (mv.club_name && mv.club_name !== effectiveTeamName) formerNames.add(String(mv.club_name).toLowerCase());
+        }
+
         upcomingMatches = (upData || []).map((m: any) => {
           const isHome = teamIdsToCheck.includes(m.home_team_id);
           const opp = isHome ? m.away_team : m.home_team;
           const asg = assignByMatch.get(m.id) || null;
+          const oppName = opp?.name || "Opponent";
+          const isFormerClub = Boolean(
+            (opp?.id && formerIds.has(opp.id)) || formerNames.has(oppName.toLowerCase())
+          );
           return {
             id: m.id,
             date: m.match_date,
@@ -519,7 +540,13 @@ export async function GET(
             isHome,
             competition: m.competitions?.name || "Match",
             competitionLogoUrl: m.competitions?.logo_url || null,
-            opponent: { id: opp?.id, name: opp?.name || "Opponent", badgeUrl: opp?.badge_url || null },
+            opponent: {
+              id: opp?.id,
+              name: oppName,
+              badgeUrl: opp?.badge_url || null,
+              tier: opp?.tier || null,
+            },
+            isFormerClub,
             assignment: asg
               ? { id: asg.id, scoutName: asg.scout_name, mode: asg.mode, status: asg.status }
               : null,
@@ -549,6 +576,9 @@ export async function GET(
         }))
       : [];
 
+    const pv = await loadPlayerValues().catch(() => null);
+    const vf = pv ? valueFieldsOf(pv, p) : null;
+
     const scraped = {
       id: p.id,
       name: p.name,
@@ -568,7 +598,11 @@ export async function GET(
       weight: p.weight,
       preferredFoot: p.preferred_foot,
       placeOfBirth: p.place_of_birth,
-      marketValue: p.market_value,
+      marketValue: vf?.marketValue ?? p.market_value,
+      valueEst: vf?.valueEst ?? null,
+      valueLow: vf?.valueLow ?? null,
+      valueHigh: vf?.valueHigh ?? null,
+      valueDate: vf?.valueDate ?? p.market_value_updated_at ?? null,
       contractUntil: p.contract_expires,
       joinedOn: p.joined_on,
       sdUrl: p.sd_url,
@@ -590,6 +624,7 @@ export async function GET(
       currentSeason,
       matchLog,
       marketValues: marketValues.data || [],
+      marketValueUpdatedAt: p.market_value_updated_at || p.sd_updated_at || null,
       transfers: transfers.data || [],
       nationalTeams: nationalTeams.data || [],
       injuries: !injuries.error ? injuries.data || [] : [],

@@ -89,8 +89,11 @@ export const CareerStatsBlock: React.FC<CareerStatsBlockProps> = ({ seasonStats,
             </span>
             <span className="mt-2 max-w-full text-[13px] font-semibold leading-tight text-[var(--text)]">{c.teamName}</span>
             <span className="mt-1 font-mono text-[10.5px] uppercase text-[var(--text-muted)]">{c.span}</span>
-            <span className="min-h-[15px] font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+            <span className="min-h-[15px] font-mono text-[10.5px] uppercase text-[var(--text-muted)] inline-flex items-center gap-1 justify-center">
               {[c.level, c.inclB && "incl. B"].filter(Boolean).join(" · ")}
+              <span className="border border-[var(--rule-strong)] px-1 py-[1px] text-[9px] text-[var(--text)]">
+                {(c as any).tier || "T–"}
+              </span>
             </span>
             <span className="mt-1 font-num text-[13px] text-[var(--text)]">
               {c.apps} <small className="font-mono text-[9.5px] text-[var(--text-muted)]">APPS</small> · {c.goals}{" "}
@@ -154,6 +157,9 @@ export const CareerStatsBlock: React.FC<CareerStatsBlockProps> = ({ seasonStats,
                           <span className="truncate text-[13.5px] font-semibold text-[var(--text)]">{r.teamName}</span>
                           <span className="truncate font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
                             {[r.leagueName, r.level].filter(Boolean).join(" · ")}
+                          </span>
+                          <span className="shrink-0 border border-[var(--rule-strong)] px-1 py-[1px] font-mono text-[9px] uppercase text-[var(--text)]">
+                            {(r as any).tier || "T–"}
                           </span>
                           {r.otherComps.length > 0 && (
                             <span className="shrink-0 font-mono text-[10px] text-[var(--text-dim)]">{r.otherComps.join(" · ")}</span>
@@ -230,7 +236,9 @@ export const CareerStatsBlock: React.FC<CareerStatsBlockProps> = ({ seasonStats,
         </div>
       }
     >
-      <div className="mb-2 font-mono text-[10.5px] uppercase tracking-[0.03em] text-[var(--text-muted)]">{count} · {source}</div>
+      <div className="mb-2 font-mono text-[10.5px] uppercase tracking-[0.03em] text-[var(--text-muted)]">
+        {count} · rating from 25/26 · {source}
+      </div>
       {rows.length === 0 ? (
         <div className="py-6 text-center text-xs text-[var(--text-muted)]">
           {scope === "league" ? "No league seasons recorded." : "No career stats recorded."}

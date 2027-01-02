@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { ExpandableCard } from "./ExpandableCard";
 import { InjuryAnatomy, InjuryItem } from "@/components/scouting/InjuryAnatomy";
+import { computeInjuryRisk } from "@/lib/injuryRisk";
 
 interface InjuryMedicalBlockProps {
   injuries: InjuryItem[];
@@ -49,12 +50,20 @@ export const InjuryMedicalBlock: React.FC<InjuryMedicalBlockProps> = ({
   injured = false,
 }) => {
   const [zoneFilter, setZoneFilter] = useState<string | null>(null);
+  const [showRiskTip, setShowRiskTip] = useState(false);
 
-  const totalDays = injuries.reduce((acc, i) => acc + (i.days || 0), 0);
-  const risk = totalDays >= 120 || injuries.length >= 4 ? "high" : totalDays >= 45 || injuries.length >= 2 ? "medium" : "low";
+  const sortedInjuries = useMemo(
+    () => [...injuries].sort((a, b) => String(b.from_date).localeCompare(String(a.from_date))),
+    [injuries]
+  );
+
+  const totalDays = sortedInjuries.reduce((acc, i) => acc + (i.days || 0), 0);
+  const riskInfo = useMemo(() => computeInjuryRisk(sortedInjuries, injured), [sortedInjuries, injured]);
+  const risk = riskInfo.level;
   const availPct = availabilityNote != null ? Math.round(availabilityNote) : Math.max(60, 100 - Math.min(40, Math.round(totalDays / 6)));
+  const shortSeasonLbl = seasonLabel && /\d{2}\/\d{2}/.test(seasonLabel) ? seasonLabel : "26/27";
 
-  const zones = injuries.map((inj, idx) => ({
+  const zones = sortedInjuries.map((inj, idx) => ({
     inj,
     ...classifyShortZone(inj.injury, idx),
     serious: (inj.days || 0) >= 30 || !inj.until_date,
@@ -69,7 +78,7 @@ export const InjuryMedicalBlock: React.FC<InjuryMedicalBlockProps> = ({
 
   const visibleInjuries = zoneFilter
     ? zones.filter((z) => z.key === zoneFilter).map((z) => z.inj)
-    : injuries;
+    : sortedInjuries;
 
   const fmtMonth = (dStr: string) =>
     new Date(dStr).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
@@ -90,20 +99,53 @@ export const InjuryMedicalBlock: React.FC<InjuryMedicalBlockProps> = ({
               {injured ? "Injured" : "Available"}
             </div>
           </div>
-          <div>
-            <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">Risk</div>
+          <div className="relative">
+            <div
+              className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] inline-flex items-center gap-1 cursor-help"
+              onMouseEnter={() => setShowRiskTip(true)}
+              onMouseLeave={() => setShowRiskTip(false)}
+            >
+              <span>Risk</span>
+              <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border border-[var(--rule-strong)] text-[9px]">i</span>
+            </div>
             <div className="font-num text-[17px] font-medium text-[var(--text)] capitalize mt-0.5">{risk}</div>
+
+            {showRiskTip && (
+              <div className="absolute left-0 top-full mt-1 z-30 w-72 border border-[var(--rule-strong)] bg-[#0C0C0C] p-3 shadow-2xl space-y-1.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)] border-b border-[var(--rule)] pb-1">
+                  RISK · {risk.toUpperCase()} · {riskInfo.points} PTS · LAST 24 MONTHS
+                </div>
+                {riskInfo.breakdown.length === 0 ? (
+                  <div className="text-[11px] text-[var(--text-muted)]">0 risk points in last 24 months.</div>
+                ) : (
+                  riskInfo.breakdown.map((b, idx) => (
+                    <div key={idx} className="flex items-center justify-between text-[11.5px] text-[var(--text)]">
+                      <span>{b.label}</span>
+                      <span className="font-mono font-bold">+{b.points}</span>
+                    </div>
+                  ))
+                )}
+                {riskInfo.historyNotes.length > 0 && (
+                  <div className="pt-1 border-t border-[var(--rule)] font-mono text-[9.5px] uppercase text-[var(--text-muted)]">
+                    HISTORY NOTE: {riskInfo.historyNotes.join(", ")} (NOT SCORED, OLDER THAN 3 YEARS)
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <div>
-            <div className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
-              {seasonLabel || "Availability"}
+            <div
+              className="font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--text-muted)] cursor-help"
+              title="Share of her team's matches this season in which she was available (not injured or ill)"
+            >
+              Available {shortSeasonLbl}
             </div>
             <div className="font-num text-[17px] font-medium text-[var(--text)] mt-0.5">{availPct}%</div>
           </div>
         </div>
 
-        {/* Injury history table */}
-        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+        {/* Injury history table (max 4 visible, scroll for more) */}
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1 max-h-[175px]">
           {visibleInjuries.length === 0 ? (
             <div className="py-4 text-xs text-[var(--text-muted)]">
               Clean medical record — no recorded injuries.
@@ -133,6 +175,11 @@ export const InjuryMedicalBlock: React.FC<InjuryMedicalBlockProps> = ({
             </table>
           )}
         </div>
+        {visibleInjuries.length > 4 && (
+          <div className="font-mono text-[9.5px] uppercase tracking-[0.06em] text-[var(--text-dim)] text-center pt-1 border-t border-[var(--rule)]">
+            Scroll or ⤢ for all {visibleInjuries.length} injuries
+          </div>
+        )}
       </div>
     </ExpandableCard>
   );
